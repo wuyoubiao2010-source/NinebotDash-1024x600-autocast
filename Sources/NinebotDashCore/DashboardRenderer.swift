@@ -40,6 +40,23 @@ public struct BrakeLightBarState {
     public var widthRatio: Double = 0.035    // bar width as fraction of screen width
     public var heightRatio: Double = 0.7     // bar height as fraction of screen height
     public init() {}
+    public init(
+        active: Bool,
+        lit: Bool,
+        red: Double,
+        green: Double,
+        blue: Double,
+        widthRatio: Double,
+        heightRatio: Double
+    ) {
+        self.active = active
+        self.lit = lit
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.widthRatio = widthRatio
+        self.heightRatio = heightRatio
+    }
 }
 
 /// Pure offscreen CoreGraphics + CoreText renderer targeting 848x480 BGRA CVPixelBuffer.
