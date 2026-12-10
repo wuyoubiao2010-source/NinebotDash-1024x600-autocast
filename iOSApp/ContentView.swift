@@ -2327,6 +2327,62 @@ private struct SettingsSheet: View {
                         }
                         .padding(.vertical, 4)
                     }
+                    Toggle(isOn: $controller.brakeBeepEnabled) {
+                        SettingsLabel(
+                            title: "刹车提示音（嘟嘟嘟）",
+                            subtitle: "减速时合成蜂鸣提示，音调与响频均可调节；不影响音乐与语音播报",
+                            icon: "bell.and.waves.left.and.right",
+                            tint: DS.red
+                        )
+                    }
+                    if controller.brakeBeepEnabled {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("音调")
+                                Slider(value: $controller.brakeBeepToneHz, in: 400...1800)
+                                Text("\(Int(controller.brakeBeepToneHz)) Hz")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 52, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("响频")
+                                Slider(value: $controller.brakeBeepHz, in: 0.5...8)
+                                Text(String(format: "%.1f次/秒", controller.brakeBeepHz))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 66, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("音量")
+                                Slider(value: $controller.brakeBeepVolume, in: 0...1)
+                                Text(String(format: "%.0f%%", controller.brakeBeepVolume * 100))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 38, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("刹车灵敏度")
+                                Slider(value: $controller.brakeBeepSensitivity, in: 1...30)
+                                Text(String(format: "%.0f", controller.brakeBeepSensitivity))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 30, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("缓冲时长")
+                                Slider(value: $controller.brakeBeepHoldSec, in: 0.5...6)
+                                Text(String(format: "%.1f秒", controller.brakeBeepHoldSec))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            Text("减速触发蜂鸣；停止刹车 \(String(format: "%.1f", controller.brakeBeepHoldSec)) 秒后停止；数值越小越灵敏，低于 5 km/h 不响")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     Toggle(isOn: $controller.imuFusionEnabled) {
                         SettingsLabel(title: "车速灵敏度优化", subtitle: "融合手机惯导，让起步、刹车时车速更跟手（推荐）", icon: "gyroscope", tint: DS.accent)
                     }

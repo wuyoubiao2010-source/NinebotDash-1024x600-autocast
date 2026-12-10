@@ -34,6 +34,17 @@ private struct MotorWhineConfig {
     var holdSec: Double = 2.5
 }
 
+/// Configuration for the synthesized braking beep ("嘟嘟嘟"), passed into the render loop.
+private struct BrakeBeepConfig {
+    var enabled: Bool = false
+    var toneHz: Double = 900        // pitch of each beep
+    var beepHz: Double = 3.0        // beeps per second
+    var sensitivity: Double = 8.0   // min deceleration (km/h per second) to trigger
+    var minSpeed: Double = 5.0      // only beep above this speed
+    var holdSec: Double = 1.5       // keep beeping this long after braking stops
+    var volume: Double = 0.7        // 0...1
+}
+
 /// Dedicated non-MainActor offscreen rendering & streaming loop so lock-screen/background
 /// frames keep running smoothly with clean actor isolation.
 private final class RenderPipeline {
@@ -53,6 +64,13 @@ private final class RenderPipeline {
     /// Uptime of the most recently detected acceleration; the whine is held until holdSec elapses.
     private var lastWhineAccelUptime: Double = 0
     private var motorWhineConfig = MotorWhineConfig()
+    /// Braking beep engine + state (rising/falling speed edge detection).
+    private let brakeBeep = BrakeBeepEngine()
+    private var lastBrakeSpeed: Double = 0
+    private var lastBrakeUptime: Double = 0
+    private var lastBrakeTriggerUptime: Double = 0
+    private var lastBrakeFeedUptime: Double = 0
+    private var brakeBeepConfig = BrakeBeepConfig()
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
     private let batteryResolver = BatteryTelemetryResolver()
     private let streamer: NinebotStreamer
@@ -159,9 +177,10 @@ private final class RenderPipeline {
         renderer.evictHotThemeSprites(installId: installId)
     }
 
-    /// Immediately silence the motor whine (BLE disconnect / teardown).
+    /// Immediately silence both synthesized sounds (BLE disconnect / teardown).
     func stopMotorWhine() {
         motorWhine.stopImmediately()
+        brakeBeep.stopImmediately()
     }
 
     func update(
@@ -193,6 +212,7 @@ private final class RenderPipeline {
         weatherAlertEnabled: Bool? = nil,
         nitroConfig: NitroBoostConfig? = nil,
         motorWhineConfig: MotorWhineConfig? = nil,
+        brakeBeepConfig: BrakeBeepConfig? = nil,
         phoneDashboardProfile: DashScreenProfile? = nil,
         clearPhoneDashboardProfile: Bool = false
     ) {
@@ -233,6 +253,7 @@ private final class RenderPipeline {
             if let weatherAlertEnabled { self.weatherAlertEnabled = weatherAlertEnabled }
             if let nitroConfig { self.nitroConfig = nitroConfig }
             if let motorWhineConfig { self.motorWhineConfig = motorWhineConfig }
+            if let brakeBeepConfig { self.brakeBeepConfig = brakeBeepConfig }
         }
         if weatherAlertEnabled == false {
             weatherService.clear()
@@ -342,8 +363,10 @@ private final class RenderPipeline {
         var curWallpaperPresentation = WallpaperPresentation()
         var curSelection: ThemeSelection = .builtin(.cyberSport)
         var curWhineCfg = MotorWhineConfig()
+        var curBrakeCfg = BrakeBeepConfig()
         let (curThemeDesc, curModel, curDemo, curDemoNav, curDemoTire, curRangeMode, curPreferBLE, curCtrlCfg, curBmsCfg, curMaxScale, curStreaming, curAntiPreempt, curForeground, curTarget, curBat, curChg, curBatCfg, curXiaoha, curAmapKey, curDarkMap, curSimpleNav) = lock.withLock {
             curWhineCfg = motorWhineConfig
+            curBrakeCfg = brakeBeepConfig
             curWeatherAlert = weatherAlertEnabled
             curNitroCfg = nitroConfig
             curDemoNitroState = demoNitroState
@@ -600,6 +623,44 @@ private final class RenderPipeline {
             } else {
                 motorWhine.setEnabled(true)
                 motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.2)
+            }
+        }
+
+        // --- Braking beep: "嘟嘟嘟" on a falling speed edge, held for a configurable tail ---
+        // Track the speed差分 on every frame (not throttled) so a single BLE deceleration jump
+        // is not missed. Once braking is detected we stamp the moment and keep beeping until
+        // holdSec passes with no fresh deceleration; pitch/rhythm follow the config.
+        if now - lastBrakeUptime > 2.0 || dt <= 0 {
+            lastBrakeSpeed = snap.speedKmh
+            lastBrakeUptime = now
+        }
+        let dtBrake = now - lastBrakeUptime
+        let speedDrop = lastBrakeSpeed - snap.speedKmh
+        let deceleration = dtBrake > 0 ? speedDrop / dtBrake : 0
+        lastBrakeSpeed = snap.speedKmh
+        lastBrakeUptime = now
+        if now - lastBrakeFeedUptime >= 0.06 {
+            lastBrakeFeedUptime = now
+            let brakeEnabled = curBrakeCfg.enabled && !curDemo
+            // A meaningful deceleration, or a clear speed drop between BLE samples.
+            let isBraking = snap.speedKmh >= curBrakeCfg.minSpeed
+                && (deceleration > curBrakeCfg.sensitivity || speedDrop > 0.8)
+            if brakeEnabled && isBraking {
+                lastBrakeTriggerUptime = now
+            }
+            let withinBrakeHold = now - lastBrakeTriggerUptime <= max(0, curBrakeCfg.holdSec)
+            let brakeGain: Float = (brakeEnabled && withinBrakeHold && snap.speedKmh >= curBrakeCfg.minSpeed)
+                ? Float(curBrakeCfg.volume) * Float(min(1.0, 0.55 + 0.45 * min(1.0, deceleration / max(1, curBrakeCfg.sensitivity * 3))))
+                : 0
+            if !brakeEnabled {
+                brakeBeep.setEnabled(false)
+            } else {
+                brakeBeep.setEnabled(true)
+                brakeBeep.update(
+                    toneHz: curBrakeCfg.toneHz,
+                    beepHz: curBrakeCfg.beepHz,
+                    gain: brakeGain
+                )
             }
         }
 
@@ -2116,6 +2177,64 @@ final class DashboardController: ObservableObject {
         ))
     }
 
+    // MARK: - Braking beep settings
+    /// Off by default. Emits a periodic "嘟嘟嘟" beep while braking (falling BLE speed).
+    @Published var brakeBeepEnabled: Bool = false {
+        didSet {
+            guard oldValue != brakeBeepEnabled else { return }
+            UserDefaults.standard.set(brakeBeepEnabled, forKey: "nd_brake_beep_enabled")
+            syncBrakeBeepConfig()
+            appendLog("刹车提示音已\(brakeBeepEnabled ? "开启" : "关闭")", category: "SYS")
+        }
+    }
+    /// Pitch of each beep in Hz (higher = sharper "嘟").
+    @Published var brakeBeepToneHz: Double = 900 {
+        didSet {
+            UserDefaults.standard.set(max(400, min(1800, brakeBeepToneHz)), forKey: "nd_brake_beep_tone_hz")
+            syncBrakeBeepConfig()
+        }
+    }
+    /// Beeps per second (the "嘟…嘟…嘟" rhythm).
+    @Published var brakeBeepHz: Double = 3.0 {
+        didSet {
+            UserDefaults.standard.set(max(0.5, min(8, brakeBeepHz)), forKey: "nd_brake_beep_hz")
+            syncBrakeBeepConfig()
+        }
+    }
+    /// Minimum deceleration (km/h per second) to trigger the beep.
+    @Published var brakeBeepSensitivity: Double = 8.0 {
+        didSet {
+            UserDefaults.standard.set(max(1, min(30, brakeBeepSensitivity)), forKey: "nd_brake_beep_sensitivity")
+            syncBrakeBeepConfig()
+        }
+    }
+    /// Beep volume 0...1.
+    @Published var brakeBeepVolume: Double = 0.7 {
+        didSet {
+            UserDefaults.standard.set(max(0, min(1, brakeBeepVolume)), forKey: "nd_brake_beep_volume")
+            syncBrakeBeepConfig()
+        }
+    }
+    /// Seconds to keep beeping after braking stops (0.5...6).
+    @Published var brakeBeepHoldSec: Double = 1.5 {
+        didSet {
+            UserDefaults.standard.set(max(0.5, min(6, brakeBeepHoldSec)), forKey: "nd_brake_beep_hold_sec")
+            syncBrakeBeepConfig()
+        }
+    }
+
+    private func syncBrakeBeepConfig() {
+        pipeline.update(brakeBeepConfig: BrakeBeepConfig(
+            enabled: brakeBeepEnabled,
+            toneHz: brakeBeepToneHz,
+            beepHz: brakeBeepHz,
+            sensitivity: brakeBeepSensitivity,
+            minSpeed: 5.0,
+            holdSec: brakeBeepHoldSec,
+            volume: brakeBeepVolume
+        ))
+    }
+
     @Published var imuFusionEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(imuFusionEnabled, forKey: "nd_imu_fusion")
@@ -2639,6 +2758,24 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_motor_whine_hold_sec") != nil {
             motorWhineHoldSec = d.double(forKey: "nd_motor_whine_hold_sec")
+        }
+        if d.object(forKey: "nd_brake_beep_enabled") != nil {
+            brakeBeepEnabled = d.bool(forKey: "nd_brake_beep_enabled")
+        }
+        if d.object(forKey: "nd_brake_beep_tone_hz") != nil {
+            brakeBeepToneHz = d.double(forKey: "nd_brake_beep_tone_hz")
+        }
+        if d.object(forKey: "nd_brake_beep_hz") != nil {
+            brakeBeepHz = d.double(forKey: "nd_brake_beep_hz")
+        }
+        if d.object(forKey: "nd_brake_beep_sensitivity") != nil {
+            brakeBeepSensitivity = d.double(forKey: "nd_brake_beep_sensitivity")
+        }
+        if d.object(forKey: "nd_brake_beep_volume") != nil {
+            brakeBeepVolume = d.double(forKey: "nd_brake_beep_volume")
+        }
+        if d.object(forKey: "nd_brake_beep_hold_sec") != nil {
+            brakeBeepHoldSec = d.double(forKey: "nd_brake_beep_hold_sec")
         }
         if d.object(forKey: "nd_weather_alert") != nil {
             weatherAlertEnabled = d.bool(forKey: "nd_weather_alert")
