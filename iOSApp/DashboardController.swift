@@ -30,6 +30,8 @@ private struct MotorWhineConfig {
     var hzPerKmh: Double = 18
     var sensitivity: Double = 3.0
     var minSpeed: Double = 3.0
+    /// Seconds to keep the whine alive after the last detected acceleration (hold/trailing buffer).
+    var holdSec: Double = 2.5
 }
 
 /// Dedicated non-MainActor offscreen rendering & streaming loop so lock-screen/background
@@ -48,6 +50,8 @@ private final class RenderPipeline {
     private var lastWhineUptime: Double = 0
     private var whineAccelSmoothed: Double = 0
     private var lastWhineFeedUptime: Double = 0
+    /// Uptime of the most recently detected acceleration; the whine is held until holdSec elapses.
+    private var lastWhineAccelUptime: Double = 0
     private var motorWhineConfig = MotorWhineConfig()
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
     private let batteryResolver = BatteryTelemetryResolver()
@@ -551,20 +555,21 @@ private final class RenderPipeline {
         }
         wasNitroActive = nitroReading.isActive
 
-        // --- Synthesized motor whine: continuous tone whose pitch tracks BLE speed ---
-        // BLE speed only updates a few times per second, so gating the sound on `accel > sens`
-        // made gain collapse to zero between samples -> the engine stopped/restarted -> stutter.
-        // Now the whine is continuous whenever the vehicle is moving above minSpeed; acceleration
-        // only adds a loudness boost and the pitch always follows speed.
+        // --- Synthesized motor whine: acceleration-triggered with a configurable hold buffer ---
+        // BLE speed updates only a few times per second. We detect acceleration from the rising
+        // speed edge, stamp that moment, and keep the whine alive for `holdSec` afterwards. Once
+        // no fresh acceleration arrives within the window the gain fades to zero; the next
+        // acceleration re-triggers it. Pitch always follows the current speed.
         if now - lastWhineUptime > 2.0 || dt <= 0 {
             lastWhineSpeed = snap.speedKmh
             lastWhineUptime = now
         }
         let dtWhine = now - lastWhineUptime
-        let rawAccel = dtWhine > 0 ? (snap.speedKmh - lastWhineSpeed) / dtWhine : 0
+        // Raw rising edge (not smoothed) so a single BLE speed jump still counts as acceleration.
+        let speedRise = snap.speedKmh - lastWhineSpeed
+        let rawAccel = dtWhine > 0 ? speedRise / dtWhine : 0
         lastWhineSpeed = snap.speedKmh
         lastWhineUptime = now
-        // Light smoothing so single-sample BLE jumps don't cause abrupt loudness steps.
         whineAccelSmoothed += (rawAccel - whineAccelSmoothed) * 0.2
         if now - lastWhineFeedUptime >= 0.06 {
             lastWhineFeedUptime = now
@@ -574,12 +579,20 @@ private final class RenderPipeline {
             let volume = Float(curWhineCfg.volume)
             let sens = curWhineCfg.sensitivity
             let minSpeed = curWhineCfg.minSpeed
-            // Continuous while moving: base level rises with speed, hard acceleration adds more.
-            // Never drops to zero between BLE samples, so the tone stays steady.
+            let holdSec = max(0, curWhineCfg.holdSec)
+            // Acceleration trigger: speed must be rising past the sensitivity threshold.
+            // Use raw accel so BLE jumps are not averaged away; also accept a clear speed rise.
+            let isAccelerating = speed >= minSpeed && (rawAccel > sens || speedRise > 0.6)
+            if enabled && isAccelerating {
+                lastWhineAccelUptime = now
+            }
+            let withinHold = now - lastWhineAccelUptime <= holdSec
+            // Keep sounding while inside the hold window (and still above min speed). Volume
+            // ramps with speed; fresh acceleration adds a little extra loudness.
             let speedFactor = min(1.0, max(0, (speed - minSpeed) / 12.0))
             let accelBoost = min(1.0, max(0, (accel - sens) / max(0.5, sens * 3.0)))
-            let envelope: Float = (enabled && speed >= minSpeed)
-                ? Float(0.28 + 0.35 * speedFactor + 0.37 * accelBoost)
+            let envelope: Float = (enabled && withinHold && speed >= minSpeed)
+                ? Float(min(1.0, 0.3 + 0.35 * speedFactor + 0.35 * accelBoost))
                 : 0
             let targetHz = curWhineCfg.baseHz + curWhineCfg.hzPerKmh * min(speed, 120)
             if !enabled {
@@ -2083,6 +2096,13 @@ final class DashboardController: ObservableObject {
             syncMotorWhineConfig()
         }
     }
+    /// Seconds to keep playing after the last acceleration before fading out (0.5...10).
+    @Published var motorWhineHoldSec: Double = 2.5 {
+        didSet {
+            UserDefaults.standard.set(max(0.5, min(10, motorWhineHoldSec)), forKey: "nd_motor_whine_hold_sec")
+            syncMotorWhineConfig()
+        }
+    }
 
     private func syncMotorWhineConfig() {
         pipeline.update(motorWhineConfig: MotorWhineConfig(
@@ -2091,7 +2111,8 @@ final class DashboardController: ObservableObject {
             baseHz: motorWhineBaseHz,
             hzPerKmh: motorWhineHzPerKmh,
             sensitivity: motorWhineSensitivity,
-            minSpeed: motorWhineMinSpeed
+            minSpeed: motorWhineMinSpeed,
+            holdSec: motorWhineHoldSec
         ))
     }
 
@@ -2615,6 +2636,9 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_motor_whine_min_speed") != nil {
             motorWhineMinSpeed = d.double(forKey: "nd_motor_whine_min_speed")
+        }
+        if d.object(forKey: "nd_motor_whine_hold_sec") != nil {
+            motorWhineHoldSec = d.double(forKey: "nd_motor_whine_hold_sec")
         }
         if d.object(forKey: "nd_weather_alert") != nil {
             weatherAlertEnabled = d.bool(forKey: "nd_weather_alert")

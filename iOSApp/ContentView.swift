@@ -2313,7 +2313,15 @@ private struct SettingsSheet: View {
                                     .foregroundStyle(.secondary)
                                     .frame(width: 30, alignment: .trailing)
                             }
-                            Text("数值越小加速时越响；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
+                            HStack {
+                                Text("缓冲时长")
+                                Slider(value: $controller.motorWhineHoldSec, in: 0.5...10)
+                                Text(String(format: "%.1f秒", controller.motorWhineHoldSec))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            Text("加速触发发声；停止加速 \(String(format: "%.1f", controller.motorWhineHoldSec)) 秒后渐弱停止，再加速重新响起；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
