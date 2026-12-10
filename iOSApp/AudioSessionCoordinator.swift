@@ -38,6 +38,7 @@ final class AudioSessionCoordinator {
     private var _onLog: ((String) -> Void)?
     private var keepAliveActive = false
     private var speechWanted = false
+    private var motorWanted = false
     private var speechRestoreWork: DispatchWorkItem?
     private var appliedState: AppliedState?
 
@@ -60,8 +61,8 @@ final class AudioSessionCoordinator {
                 appliedState = AppliedState(active: true, ducking: speechWanted)
                 return false
             }
-            if speechWanted {
-                // Voice guidance is currently speaking; keep session active until speech ends.
+            if speechWanted || motorWanted {
+                // Voice guidance / motor whine is active; keep session alive until it ends.
                 return false
             }
             appliedState = AppliedState(active: false, ducking: false)
@@ -107,6 +108,19 @@ final class AudioSessionCoordinator {
         }
     }
 
+    /// Called by `MotorWhineEngine` while the synthesized motor whine is audible.
+    /// The whine uses `.mixWithOthers` (no ducking itself) and only keeps the shared session active.
+    /// Voice guidance still wins: while speaking, `.duckOthers` lowers the whine along with music.
+    func setMotorActive(_ active: Bool) {
+        let changed: Bool = lock.withLock {
+            let was = motorWanted
+            motorWanted = active
+            return was != active
+        }
+        guard changed else { return }
+        apply(reason: active ? "电机声开启" : "电机声关闭")
+    }
+
     /// Forces release (interruption `.began` / teardown) — no debounce.
     func forceRelease() {
         let changed: Bool = lock.withLock {
@@ -127,11 +141,11 @@ final class AudioSessionCoordinator {
     }
 
     private func applyNow(reason: String) {
-        let (speech, keepAlive, previous): (Bool, Bool, AppliedState?) = lock.withLock {
-            (speechWanted, keepAliveActive, appliedState)
+        let (speech, keepAlive, motor, previous): (Bool, Bool, Bool, AppliedState?) = lock.withLock {
+            (speechWanted, keepAliveActive, motorWanted, appliedState)
         }
 
-        let target = AppliedState(active: speech || keepAlive, ducking: speech)
+        let target = AppliedState(active: speech || keepAlive || motor, ducking: speech)
         if previous == target { return }
 
         let session = AVAudioSession.sharedInstance()

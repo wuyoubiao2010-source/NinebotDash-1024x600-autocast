@@ -2271,6 +2271,54 @@ private struct SettingsSheet: View {
                             tint: DS.amber
                         )
                     }
+                    Toggle(isOn: $controller.motorWhineEnabled) {
+                        SettingsLabel(
+                            title: "电机加速声（吱吱声）",
+                            subtitle: "加速时合成电机啸叫，音调随车速升高；仅在 BLE 车速加速时响起，不影响音乐与语音播报",
+                            icon: "speaker.wave.2.fill",
+                            tint: DS.amber
+                        )
+                    }
+                    if controller.motorWhineEnabled {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("音量")
+                                Slider(value: $controller.motorWhineVolume, in: 0...1)
+                                Text(String(format: "%.0f%%", controller.motorWhineVolume * 100))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 38, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("起始音调")
+                                Slider(value: $controller.motorWhineBaseHz, in: 60...300)
+                                Text("\(Int(controller.motorWhineBaseHz)) Hz")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 52, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("随速升调")
+                                Slider(value: $controller.motorWhineHzPerKmh, in: 0...50)
+                                Text("+\(Int(controller.motorWhineHzPerKmh)) Hz/kmh")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 82, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("触发灵敏度")
+                                Slider(value: $controller.motorWhineSensitivity, in: 0.5...12)
+                                Text(String(format: "%.1f", controller.motorWhineSensitivity))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 30, alignment: .trailing)
+                            }
+                            Text("数值越小越容易触发；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     Toggle(isOn: $controller.imuFusionEnabled) {
                         SettingsLabel(title: "车速灵敏度优化", subtitle: "融合手机惯导，让起步、刹车时车速更跟手（推荐）", icon: "gyroscope", tint: DS.accent)
                     }

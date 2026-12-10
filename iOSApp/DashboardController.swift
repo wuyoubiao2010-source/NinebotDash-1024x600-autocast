@@ -32,6 +32,12 @@ private final class RenderPipeline {
     private let simulator = DemoRideSimulator()
     private let displayAnimator = DisplayTelemetryAnimator()
     private let nitroEngine = NitroBoostEngine()
+    /// Synthesized electric-motor whine driven by BLE speed / acceleration.
+    private let motorWhine = MotorWhineEngine()
+    private var lastWhineSpeed: Double = 0
+    private var lastWhineUptime: Double = 0
+    private var whineAccelSmoothed: Double = 0
+    private var lastWhineFeedUptime: Double = 0
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
     private let batteryResolver = BatteryTelemetryResolver()
     private let streamer: NinebotStreamer
@@ -524,6 +530,49 @@ private final class RenderPipeline {
             onDiagnosticLog?("氮气加速已触发（\(srcLabel) · 余量 \(Int(nitroReading.levelPercent.rounded()))%）", "NOS")
         }
         wasNitroActive = nitroReading.isActive
+
+        // --- Synthesized motor whine: pitch from BLE speed, envelope from acceleration ---
+        let whineCfg = lock.withLock {
+            (motorWhineEnabled, motorWhineVolume, motorWhineBaseHz, motorWhineHzPerKmh,
+             motorWhineSensitivity, motorWhineMinSpeed)
+        }
+        if now - lastWhineUptime > 2.0 || dt <= 0 {
+            lastWhineSpeed = snap.speedKmh
+            lastWhineUptime = now
+        }
+        let dtWhine = now - lastWhineUptime
+        let rawAccel = dtWhine > 0 ? (snap.speedKmh - lastWhineSpeed) / dtWhine : 0
+        lastWhineSpeed = snap.speedKmh
+        lastWhineUptime = now
+        // Smooth acceleration a little to reject single-sample spikes.
+        whineAccelSmoothed += (rawAccel - whineAccelSmoothed) * 0.35
+        if now - lastWhineFeedUptime >= 0.08 {
+            lastWhineFeedUptime = now
+            let enabled = whineCfg.0 && !curDemo
+            let accel = whineAccelSmoothed
+            let speed = snap.speedKmh
+            let volume = Float(whineCfg.1)
+            let baseHz = whineCfg.2
+            let slope = whineCfg.3
+            let sens = whineCfg.4
+            let minSpeed = whineCfg.5
+            // Environmental noise / braking: require meaningful acceleration above threshold and
+            // a minimum speed, then normalize the envelope (full loudness ~ sens*3 km/h/s).
+            let aboveMin = speed >= minSpeed
+            let envelope: Float = (enabled && aboveMin && accel > sens)
+                ? Float(min(1.0, (accel - sens) / max(0.5, sens * 3.0)))
+                : 0
+            let targetHz = baseHz + slope * min(speed, 120)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if !enabled {
+                    self.motorWhine.setEnabled(false)
+                } else {
+                    self.motorWhine.setEnabled(true)
+                    self.motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.12)
+                }
+            }
+        }
 
         // Notify UI only when meaningful battery telemetry changes (ignore sub-second Xiaoha age churn)
         let batSignatureChanged: Bool
@@ -1966,6 +2015,55 @@ final class DashboardController: ObservableObject {
         }
     }
 
+    // MARK: - Motor whine (synthesized acceleration sound)
+    /// Off by default. When on, a continuous motor whine fades in while the vehicle accelerates
+    /// (from BLE speed dv/dt) and its pitch rises with speed. Shared audio session is coordinated
+    /// with voice guidance / background keep-alive; it never interrupts the rider's music.
+    @Published var motorWhineEnabled: Bool = false {
+        didSet {
+            guard oldValue != motorWhineEnabled else { return }
+            UserDefaults.standard.set(motorWhineEnabled, forKey: "nd_motor_whine_enabled")
+            Task { @MainActor in self.motorWhine.setEnabled(motorWhineEnabled) }
+            appendLog("电机加速声已\(motorWhineEnabled ? "开启" : "关闭")", category: "SYS")
+        }
+    }
+    /// 0...1 relative loudness.
+    @Published var motorWhineVolume: Double = 0.6 {
+        didSet {
+            let v = max(0, min(1, motorWhineVolume))
+            motorWhineVolume = v
+            UserDefaults.standard.set(v, forKey: "nd_motor_whine_volume")
+        }
+    }
+    /// Pitch at 0 km/h in Hz (higher = higher-pitched whine).
+    @Published var motorWhineBaseHz: Double = 120 {
+        didSet {
+            motorWhineBaseHz = max(40, min(600, motorWhineBaseHz))
+            UserDefaults.standard.set(motorWhineBaseHz, forKey: "nd_motor_whine_base_hz")
+        }
+    }
+    /// Extra Hz added per km/h.
+    @Published var motorWhineHzPerKmh: Double = 18 {
+        didSet {
+            motorWhineHzPerKmh = max(0, min(80, motorWhineHzPerKmh))
+            UserDefaults.standard.set(motorWhineHzPerKmh, forKey: "nd_motor_whine_slope")
+        }
+    }
+    /// Minimum acceleration (km/h per second) required to start the whine.
+    @Published var motorWhineSensitivity: Double = 3.0 {
+        didSet {
+            motorWhineSensitivity = max(0.5, min(20, motorWhineSensitivity))
+            UserDefaults.standard.set(motorWhineSensitivity, forKey: "nd_motor_whine_sensitivity")
+        }
+    }
+    /// Minimum speed (km/h) before the whine may sound (avoids idle noise).
+    @Published var motorWhineMinSpeed: Double = 3.0 {
+        didSet {
+            motorWhineMinSpeed = max(0, min(40, motorWhineMinSpeed))
+            UserDefaults.standard.set(motorWhineMinSpeed, forKey: "nd_motor_whine_min_speed")
+        }
+    }
+
     @Published var imuFusionEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(imuFusionEnabled, forKey: "nd_imu_fusion")
@@ -2378,6 +2476,9 @@ final class DashboardController: ObservableObject {
     )
 
     deinit {
+        // Let the audio engine tear down its graph (and release the shared session) off the main actor.
+        let whineEngine = self.motorWhine
+        Task { @MainActor in whineEngine.stopImmediately() }
         wifiMonitor.cancel()
         wifiPollTimer?.invalidate()
         autoCastDelayWorkItem?.cancel()
@@ -2466,6 +2567,24 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_gps_enabled") != nil {
             gpsEnabled = d.bool(forKey: "nd_gps_enabled")
+        }
+        if d.object(forKey: "nd_motor_whine_enabled") != nil {
+            motorWhineEnabled = d.bool(forKey: "nd_motor_whine_enabled")
+        }
+        if d.object(forKey: "nd_motor_whine_volume") != nil {
+            motorWhineVolume = d.double(forKey: "nd_motor_whine_volume")
+        }
+        if d.object(forKey: "nd_motor_whine_base_hz") != nil {
+            motorWhineBaseHz = d.double(forKey: "nd_motor_whine_base_hz")
+        }
+        if d.object(forKey: "nd_motor_whine_slope") != nil {
+            motorWhineHzPerKmh = d.double(forKey: "nd_motor_whine_slope")
+        }
+        if d.object(forKey: "nd_motor_whine_sensitivity") != nil {
+            motorWhineSensitivity = d.double(forKey: "nd_motor_whine_sensitivity")
+        }
+        if d.object(forKey: "nd_motor_whine_min_speed") != nil {
+            motorWhineMinSpeed = d.double(forKey: "nd_motor_whine_min_speed")
         }
         if d.object(forKey: "nd_weather_alert") != nil {
             weatherAlertEnabled = d.bool(forKey: "nd_weather_alert")
@@ -4155,6 +4274,9 @@ final class DashboardController: ObservableObject {
                         }
                     }
                 } else if !newState.isConnected {
+                    // BLE telemetry is gone: stop the motor whine instead of letting it hang at the last gain.
+                    self.motorWhine.setEnabled(false)
+                    self.motorWhine.stopImmediately()
                     self.lastObservedDisStatusRaw = nil
                     if !self.isBLEActive {
                         // Only clear power-off memory on explicit disconnect / terminal failure;
