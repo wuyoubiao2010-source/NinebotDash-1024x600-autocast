@@ -16,7 +16,6 @@ import Foundation
 ///   render tick; the engine smooths both (one-pole) to avoid clicks and pitch jumps.
 /// - The shared `AVAudioSession` is coordinated by `AudioSessionCoordinator` so the whine coexists
 ///   with background keep-alive audio and is ducked while voice guidance speaks.
-@MainActor
 final class MotorWhineEngine {
     /// Value-type snapshot shared with the audio render thread.
     private struct Params {
