@@ -202,12 +202,12 @@ public struct DashScreenProfile: Equatable, Sendable {
         screenSize: .sevenInch
     )
 
-    /// ZEEHO 6.2-inch TFT (`1024x480`, full-canvas profile for temporary casting tests without Ninebot keepouts).
+    /// ZEEHO 6.2-inch TFT (`1024x600`, full-canvas profile for temporary casting tests without Ninebot keepouts).
     public static let zeehoSixTwoInch = DashScreenProfile(
         id: "zeeho_6.2inch",
-        displayName: "极核 6.2 寸 (1024×480)",
+        displayName: "极核 6.2 寸 (1024×600)",
         width: 1024.0,
-        height: 480.0,
+        height: 600.0,
         physicalInches: 6.2,
         topInset: 0.0,
         floatingAnchor: .none,

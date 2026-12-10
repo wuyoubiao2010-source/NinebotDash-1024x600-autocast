@@ -80,12 +80,12 @@ enum class NinebotDashboardModel(
         shortBadge = "极核 6.2\"",
         shortActionTitle = "极核 6.2 寸仪表",
         width = 1024,
-        height = 480,
+        height = 600,
         codec = NinebotTransportCodec.H264_ZEEHO_TCP,
         defaultIp = "192.168.0.1",
         maxFps = 60,
         recommendedFps = 25,
-        specSummary = "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
+        specSummary = "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
     ),
     /**
      * 极核 AE3 5 寸：仪表上报 1600×770，PXC/TCP 反向直连（兼容 10921/10920 与 10711/10710 回连）。

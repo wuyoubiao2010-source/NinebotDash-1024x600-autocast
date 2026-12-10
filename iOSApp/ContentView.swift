@@ -2061,6 +2061,26 @@ private struct SettingsSheet: View {
                                 .font(.caption.monospacedDigit())
                         }
                     }
+                    Toggle(isOn: $controller.autoCastOnTrustedWiFi) {
+                        SettingsLabel(
+                            title: "连接信任 Wi-Fi 后台自动投屏",
+                            subtitle: "无需蓝牙凭证：连上下列网段的 Wi-Fi 即自动开播，App 退到后台/锁屏也会投屏（进程须保持运行，不能被手动杀掉）",
+                            icon: "wifi.circle.fill",
+                            tint: DS.green
+                        )
+                    }
+                    if controller.autoCastOnTrustedWiFi {
+                        TextField("信任网段前缀，如 192.168.43.,10.0.0.", text: $controller.trustedWiFiSubnetPrefixes)
+                            .textFieldStyle(.roundedBorder)
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
+                            .font(.caption.monospacedDigit())
+                        LabeledContent("本机 Wi-Fi IP", value: controller.localIP)
+                            .font(.caption.monospacedDigit())
+                        Text("填本机 IP 的前三段加英文句点作为网段（多个用英文逗号分隔）。只有匹配这些网段的 Wi-Fi 才会触发，避免在其他场所误投。")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                     Toggle(isOn: $controller.antiPreemptKeepalive) {
                         SettingsLabel(title: "防官方投屏抢屏", subtitle: "停车时保持画面持续刷新，避免后台「九号出行」抢回画面", icon: "shield.lefthalf.filled", tint: DS.amber)
                     }
@@ -2242,6 +2262,14 @@ private struct SettingsSheet: View {
                             }
                             .padding(.vertical, 4)
                         }
+                    }
+                    Toggle(isOn: $controller.gpsEnabled) {
+                        SettingsLabel(
+                            title: "本机 GPS 定位",
+                            subtitle: "关闭后彻底停止定位，灵动岛蓝色定位箭头消失；车速改由蓝牙遥测或模拟数据提供（未连蓝牙时无车速）",
+                            icon: "location.slash",
+                            tint: DS.amber
+                        )
                     }
                     Toggle(isOn: $controller.imuFusionEnabled) {
                         SettingsLabel(title: "车速灵敏度优化", subtitle: "融合手机惯导，让起步、刹车时车速更跟手（推荐）", icon: "gyroscope", tint: DS.accent)

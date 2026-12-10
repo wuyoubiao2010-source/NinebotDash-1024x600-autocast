@@ -150,7 +150,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable, 
         case .fiveInch: return 480
         case .fourThreeInch: return 272
         case .sevenInch: return 600
-        case .zeehoSixTwoInch: return 480
+        case .zeehoSixTwoInch: return 600
         case .zeehoAE3FiveInch: return 770
         }
     }
@@ -211,7 +211,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable, 
         case .sevenInch:
             return "实验支持 · 原生大屏宽幅显示"
         case .zeehoSixTwoInch:
-            return "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
+            return "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
         case .zeehoAE3FiveInch:
             return "实验测试 · 极核 AE3 5 寸 (1600×770) · PXC/TCP 原生渲染，支持 60 FPS"
         }

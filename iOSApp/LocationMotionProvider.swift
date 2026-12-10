@@ -70,6 +70,9 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
     private var isMotionUpdating: Bool = false
     private var hasLoggedAuthReady: Bool = false
     private var hasLoggedMotionStart: Bool = false
+    /// Master gate for on-device GPS/IMU collection. When false, all location and motion
+    /// updates are stopped so iOS removes the persistent blue location arrow in Dynamic Island.
+    private var gpsEnabledByUser: Bool = true
 
     var onLog: ((String) -> Void)?
 
@@ -108,6 +111,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
             let inBackground = UIApplication.shared.applicationState == .background
             self.isPausedForBackground = inBackground && !self.backgroundLocationEnabled
 
+            guard self.gpsEnabledByUser else { return }
             let status = self.locationManager.authorizationStatus
             if status == .notDetermined {
                 self.locationManager.requestWhenInUseAuthorization()
@@ -129,6 +133,8 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
 
             if enabled {
                 self.isPausedForBackground = false
+                // Never turn on CoreLocation when the user disabled on-device GPS.
+                guard self.gpsEnabledByUser else { return }
                 let status = self.locationManager.authorizationStatus
                 if status == .notDetermined {
                     self.locationManager.requestWhenInUseAuthorization()
@@ -169,6 +175,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
         performOnMain {
             guard self.isStarted, self.isPausedForBackground else { return }
             self.isPausedForBackground = false
+            guard self.gpsEnabledByUser else { return }
             let status = self.locationManager.authorizationStatus
             if status == .authorizedWhenInUse || status == .authorizedAlways {
                 self.applyLocationTrackingState()
@@ -192,6 +199,51 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
             self.isLocationUpdating = false
             self.motionManager.stopDeviceMotionUpdates()
             self.isMotionUpdating = false
+        }
+    }
+
+    /// Master switch for on-device GPS/IMU. Disabling stops CoreLocation updates entirely,
+    /// which removes the persistent blue location arrow iOS shows in the status bar / Dynamic Island.
+    /// Speed/distance/heading then rely on BLE telemetry (when connected) or demo data.
+    /// Re-enabling restores collection using the existing lifecycle state.
+    func setGPSEnabled(_ enabled: Bool) {
+        performOnMain {
+            let changed = self.gpsEnabledByUser != enabled
+            self.gpsEnabledByUser = enabled
+            if enabled {
+                let status = self.locationManager.authorizationStatus
+                if status == .notDetermined {
+                    self.locationManager.requestWhenInUseAuthorization()
+                }
+                if self.isStarted && !self.isPausedForBackground && !self.isLocationUpdating {
+                    self.applyLocationTrackingState()
+                }
+                if self.isStarted {
+                    self.startMotionTrackingIfNeeded()
+                }
+                if changed {
+                    self.onLog?("本机 GPS 已开启（灵动岛定位图标将出现）")
+                }
+            } else {
+                self.locationManager.allowsBackgroundLocationUpdates = false
+                self.locationManager.showsBackgroundLocationIndicator = false
+                self.locationManager.stopUpdatingLocation()
+                if CLLocationManager.headingAvailable() {
+                    self.locationManager.stopUpdatingHeading()
+                }
+                self.isLocationUpdating = false
+                self.motionManager.stopDeviceMotionUpdates()
+                self.isMotionUpdating = false
+                self.lock.withLock {
+                    self.fusion.reset()
+                    self.latestValidCoordinate = nil
+                    self.lastValidLocation = nil
+                    self.lastCourseAnchorLocation = nil
+                }
+                if changed {
+                    self.onLog?("本机 GPS 已关闭（灵动岛定位图标消失，车速改由 BLE/模拟提供）")
+                }
+            }
         }
     }
 
@@ -275,7 +327,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         if status == .authorizedWhenInUse || status == .authorizedAlways {
-            if isStarted && (!isPausedForBackground || backgroundLocationEnabled) {
+            if gpsEnabledByUser && isStarted && (!isPausedForBackground || backgroundLocationEnabled) {
                 isPausedForBackground = false
                 applyLocationTrackingState()
             }
@@ -290,6 +342,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard gpsEnabledByUser else { return }
         guard !isPausedForBackground || backgroundLocationEnabled else { return }
         guard let loc = locations.last else { return }
         let acc = loc.horizontalAccuracy
@@ -434,6 +487,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        guard gpsEnabledByUser else { return }
         guard !isPausedForBackground || backgroundLocationEnabled else { return }
         guard newHeading.headingAccuracy >= 0 && newHeading.headingAccuracy <= 35.0 else { return }
         let deg = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
@@ -489,6 +543,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
     }
 
     private func applyLocationTrackingState() {
+        guard gpsEnabledByUser else { return }
         locationManager.allowsBackgroundLocationUpdates = backgroundLocationEnabled
         locationManager.showsBackgroundLocationIndicator = backgroundLocationEnabled
         if !isLocationUpdating {
@@ -501,6 +556,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
     }
 
     private func startMotionTrackingIfNeeded() {
+        guard gpsEnabledByUser else { return }
         guard !isMotionUpdating else { return }
         guard motionManager.isDeviceMotionAvailable else {
             if !hasLoggedMotionStart {

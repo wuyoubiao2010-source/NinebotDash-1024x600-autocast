@@ -144,9 +144,9 @@ data class DashScreenProfile(
 
         val ZEEHO_SIX_TWO_INCH = DashScreenProfile(
             id = "zeeho_6.2inch",
-            displayName = "极核 6.2 寸 (1024×480)",
+            displayName = "极核 6.2 寸 (1024×600)",
             width = 1024.0,
-            height = 480.0,
+            height = 600.0,
             physicalInches = 6.2,
             topInset = 0.0,
             floatingAnchor = KeepoutAnchor.NONE,

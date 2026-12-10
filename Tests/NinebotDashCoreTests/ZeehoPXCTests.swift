@@ -16,7 +16,7 @@ final class ZeehoPXCTests: XCTestCase {
         XCTAssertTrue(DashboardBrand.zeeho.isCastingSupported)
         XCTAssertEqual(model.screenSize, .sixTwoInch)
         XCTAssertEqual(model.width, 1024)
-        XCTAssertEqual(model.height, 480)
+        XCTAssertEqual(model.height, 600)
         XCTAssertEqual(model.codec, .h264ZeehoTCP)
         XCTAssertEqual(model.defaultIP, "192.168.0.1")
         XCTAssertEqual(model.maxFps, 60)
@@ -33,7 +33,7 @@ final class ZeehoPXCTests: XCTestCase {
             XCTAssertFalse(nb.availableFpsOptions.contains(60))
         }
 
-        // All themes render cleanly at 1024x480 for temporary testing
+        // All themes render cleanly at 1024x600 (full-bleed) for temporary testing
         let renderer = DashboardRenderer()
         let snap = TelemetrySnapshot(
             speedKmh: 62.5, maxSpeedKmh: 78.0, avgSpeedKmh: 41.2,
@@ -47,10 +47,10 @@ final class ZeehoPXCTests: XCTestCase {
                 XCTAssertTrue(theme.compatibility.supports(model: model), "\(theme.rawValue) should support ZEEHO 6.2\"")
             }
             let pb = renderer.renderPixelBuffer(snapshot: snap, theme: theme, screenProfile: model.screenProfile)
-            XCTAssertNotNil(pb, "\(theme.rawValue) failed to render at 1024x480")
+            XCTAssertNotNil(pb, "\(theme.rawValue) failed to render at 1024x600")
             if let pb {
                 XCTAssertEqual(CVPixelBufferGetWidth(pb), 1024)
-                XCTAssertEqual(CVPixelBufferGetHeight(pb), 480)
+                XCTAssertEqual(CVPixelBufferGetHeight(pb), 600)
             }
         }
         XCTAssertFalse(DashboardTheme.gearShift.compatibility.supports(model: model), "gearshift is Ninebot BLE exclusive and must not support ZEEHO 6.2\"")
@@ -59,11 +59,11 @@ final class ZeehoPXCTests: XCTestCase {
     func testZeeho62MediaSizeNegotiation() {
         XCTAssertEqual(
             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 480)),
-            ZeehoFrameSize(width: 1024, height: 480)
+            ZeehoFrameSize(width: 1024, height: 600)
         )
         XCTAssertEqual(
             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 488)),
-            ZeehoFrameSize(width: 1024, height: 480)
+            ZeehoFrameSize(width: 1024, height: 600)
         )
         XCTAssertEqual(
             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 484)),
@@ -173,8 +173,8 @@ final class ZeehoPXCTests: XCTestCase {
     func testZeehoLoopbackHandshakeAndPullVideoFlow() throws {
         let identity = try ZeehoPXCIdentity.generate()
         for (reported, expected) in [
-            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 480)),
-            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 480)),
+            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 600)),
+            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 600)),
             (ZeehoFrameSize(width: 1024, height: 484), ZeehoFrameSize(width: 1024, height: 484)),
             (ZeehoFrameSize(width: 1600, height: 770), ZeehoFrameSize(width: 1600, height: 770))
         ] {
@@ -389,8 +389,9 @@ final class ZeehoPXCTests: XCTestCase {
         XCTAssertTrue(observedStopControl, "Expected graceful 0x20590 control=0 on close")
     }
 
-    func testZeehoFullRangeEncoderAt1024x484SixtyFpsAndIsotropicViewport() throws {
-        // 1. Verify isotropic 848x432 -> 942x480 viewport keeps pure-black left/right side margins
+    func testZeehoFullRangeEncoderAt1024x484SixtyFpsAndFullBleedViewport() throws {
+        // 1. Verify the 848x432 active workspace is anisotropically stretched to fill the entire
+        //    1024x600 canvas edge-to-edge — no letterbox bars on any side.
         let renderer = DashboardRenderer()
         var snap = TelemetrySnapshot()
         snap.speedKmh = 42
@@ -403,21 +404,9 @@ final class ZeehoPXCTests: XCTestCase {
             return XCTFail("Failed to render MotoSport for ZEEHO 6.2-inch")
         }
         XCTAssertEqual(CVPixelBufferGetWidth(rendered), 1024)
-        XCTAssertEqual(CVPixelBufferGetHeight(rendered), 480)
-        CVPixelBufferLockBaseAddress(rendered, .readOnly)
-        if let base = CVPixelBufferGetBaseAddress(rendered) {
-            let ptr = base.assumingMemoryBound(to: UInt8.self)
-            let bpr = CVPixelBufferGetBytesPerRow(rendered)
-            // Far-left margin x=10, y=240 must be pure black (0,0,0)
-            let leftOff = 240 * bpr + 10 * 4
-            XCTAssertEqual(Int(ptr[leftOff]) + Int(ptr[leftOff + 1]) + Int(ptr[leftOff + 2]), 0)
-            // Far-right margin x=1014, y=240 must be pure black (0,0,0)
-            let rightOff = 240 * bpr + 1014 * 4
-            XCTAssertEqual(Int(ptr[rightOff]) + Int(ptr[rightOff + 1]) + Int(ptr[rightOff + 2]), 0)
-        }
-        CVPixelBufferUnlockBaseAddress(rendered, .readOnly)
+        XCTAssertEqual(CVPixelBufferGetHeight(rendered), 600)
 
-        // 2. Scale 1024x480 -> AE6 1024x484 and encode with ZEEHO full-range 60 FPS encoder
+        // 2. Scale 1024x600 -> AE6 1024x484 and encode with ZEEHO full-range 60 FPS encoder
         let scaler = NinebotFrameScaler()
         guard let ae6Buf = scaler.scalePixelBuffer(rendered, toWidth: 1024, height: 484) else {
             return XCTFail("Failed to scale 1024x480 -> 1024x484")

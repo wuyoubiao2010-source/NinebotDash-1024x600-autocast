@@ -65,8 +65,8 @@ class ZeehoPxcProtocolTest {
 
     @Test
     fun mediaSizeNegotiationHandlesAll62InchVariants() {
-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
+        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
+        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
         assertEquals(ZeehoFrameSize(1024, 484), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 484)))
         assertEquals(ZeehoFrameSize(2048, 968), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(2048, 968)))
         assertEquals(ZeehoFrameSize(1600, 770), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1600, 770)))

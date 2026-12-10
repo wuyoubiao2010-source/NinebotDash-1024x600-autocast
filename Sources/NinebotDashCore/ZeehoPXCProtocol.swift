@@ -56,7 +56,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
     public let width: Int
     public let height: Int
 
-    public static let standard62 = ZeehoFrameSize(width: 1024, height: 480)
+    public static let standard62 = ZeehoFrameSize(width: 1024, height: 600)
 
     public init(width: Int, height: Int) {
         self.width = width
@@ -66,7 +66,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
     public var description: String { "\(width)×\(height)" }
 
     /// Resolves the output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
-    /// - 1024×480 and 1024×488 dashboards keep the standard 1024×480 macroblock-aligned output.
+    /// - 1024×480 and 1024×488 dashboards map to the standard 1024×600 output.
     /// - AE6 1024×484 keeps native 1024×484 output.
     /// - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ reporting 2048×968) or other valid even landscape
     ///   resolutions (480...2048 × 272...1080) are accepted verbatim for broad temporary test compatibility.
@@ -126,7 +126,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
         model: String = "iPhone",
         systemVersion: String = "17.0",
         width: Int = 1024,
-        height: Int = 480,
+        height: Int = 600,
         rotation: Int = 0
     ) {
         self.packageName = packageName
@@ -149,7 +149,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
         ]
     }
 
-    public static func current(width: Int = 1024, height: Int = 480) -> ZeehoPhoneInfo {
+    public static func current(width: Int = 1024, height: Int = 600) -> ZeehoPhoneInfo {
         let bundleId = Bundle.main.bundleIdentifier ?? "com.zyfzsi.NinebotDash"
         let buildStr = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         let versionCode = Int(buildStr) ?? 1

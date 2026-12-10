@@ -1955,6 +1955,17 @@ final class DashboardController: ObservableObject {
         bleClient.setNitroPollingEnabled(cfg.enabled && cfg.mode != .algorithmOnly)
     }
 
+    /// Master switch for on-device GPS/IMU collection. Turning this off stops CoreLocation
+    /// entirely, which removes the persistent blue location arrow in the status bar / Dynamic Island.
+    /// Vehicle speed then relies on BLE telemetry or demo mode instead of GPS.
+    @Published var gpsEnabled: Bool = true {
+        didSet {
+            guard oldValue != gpsEnabled else { return }
+            UserDefaults.standard.set(gpsEnabled, forKey: "nd_gps_enabled")
+            sensorProvider.setGPSEnabled(gpsEnabled)
+        }
+    }
+
     @Published var imuFusionEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(imuFusionEnabled, forKey: "nd_imu_fusion")
@@ -2044,6 +2055,36 @@ final class DashboardController: ObservableObject {
             }
         }
     }
+
+    /// Background auto-cast on a trusted Wi-Fi network (default OFF).
+    /// Independent of Ninebot BLE credentials: when the iPhone (still running this app in background)
+    /// joins a Wi-Fi whose subnet prefix matches `trustedWiFiSubnetPrefixes`, casting starts automatically
+    /// without requiring the app to be opened. This is the only iOS-supported form of "hands-free" casting
+    /// (iOS cannot launch a killed/suspended app on a Wi-Fi event — see ContentView notice).
+    @Published var autoCastOnTrustedWiFi: Bool = false {
+        didSet {
+            guard oldValue != autoCastOnTrustedWiFi else { return }
+            UserDefaults.standard.set(autoCastOnTrustedWiFi, forKey: "nd_auto_cast_trusted_wifi")
+            syncWiFiPollTimer()
+            appendLog("信任 Wi-Fi 后台自动投屏：\(autoCastOnTrustedWiFi ? "已开启" : "已关闭")", category: "SYS")
+            if autoCastOnTrustedWiFi {
+                autoTriggeredForTrustedWiFiKey = nil
+                evaluateDashboardWiFiAutoTrigger(reason: "开启信任 Wi-Fi 自动投屏")
+            }
+        }
+    }
+
+    /// Comma-separated IPv4 subnet prefixes that are trusted for credential-free background auto-cast,
+    /// e.g. "192.168.43.,10.0.0.". Empty means no trusted network (feature stays dormant).
+    @Published var trustedWiFiSubnetPrefixes: String = "" {
+        didSet {
+            guard oldValue != trustedWiFiSubnetPrefixes else { return }
+            UserDefaults.standard.set(trustedWiFiSubnetPrefixes, forKey: "nd_trusted_wifi_subnets")
+            autoTriggeredForTrustedWiFiKey = nil
+            evaluateDashboardWiFiAutoTrigger(reason: "信任 Wi-Fi 网段变更")
+        }
+    }
+    private var autoTriggeredForTrustedWiFiKey: String?
 
     /// Opt-in experimental BLE TFT projection trigger (`0x23:0x71`, default OFF -> strictly read-only).
     @Published var bleProjectionTriggerEnabled: Bool = false {
@@ -2423,6 +2464,9 @@ final class DashboardController: ObservableObject {
         if d.object(forKey: "nd_imu_fusion") != nil {
             imuFusionEnabled = d.bool(forKey: "nd_imu_fusion")
         }
+        if d.object(forKey: "nd_gps_enabled") != nil {
+            gpsEnabled = d.bool(forKey: "nd_gps_enabled")
+        }
         if d.object(forKey: "nd_weather_alert") != nil {
             weatherAlertEnabled = d.bool(forKey: "nd_weather_alert")
         }
@@ -2462,6 +2506,12 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_auto_cast_on_dash_wifi") != nil {
             autoConnectAndCastOnDashboardWiFi = d.bool(forKey: "nd_auto_cast_on_dash_wifi")
+        }
+        if d.object(forKey: "nd_auto_cast_trusted_wifi") != nil {
+            autoCastOnTrustedWiFi = d.bool(forKey: "nd_auto_cast_trusted_wifi")
+        }
+        if let savedTrusted = d.string(forKey: "nd_trusted_wifi_subnets") {
+            trustedWiFiSubnetPrefixes = savedTrusted
         }
         if !d.bool(forKey: "nd_ble_tft_mode_v2_default01") {
             bleProjectionMode = .simpleNavi
@@ -2704,12 +2754,16 @@ final class DashboardController: ObservableObject {
             wifiIP: LocalNetworkAddress.wifiIPv4(),
             configuredTargetIP: targetIP
         )?.sessionKey ?? detectedDashboardWiFi?.sessionKey
+        // For a trusted Wi-Fi outside the known Ninebot subnets, fall back to its own session key so a
+        // manual stop is remembered and the background poll does not immediately re-trigger casting.
+        let effectiveLiveKey = liveKey ?? trustedWiFiMatch()?.2
         if fromDashboardExit {
-            stoppedByDashboardExitForWiFiKey = liveKey
-        } else if recordManualStop, let key = liveKey {
+            stoppedByDashboardExitForWiFiKey = effectiveLiveKey
+        } else if recordManualStop, let key = effectiveLiveKey {
             userManuallyStoppedForWiFiKey = key
             stoppedByDashboardExitForWiFiKey = nil
         }
+        autoTriggeredForTrustedWiFiKey = nil
         lastBlockedAutoTriggerLogKey = nil
         pendingAutoCastWiFiKey = nil
         cancelPendingAutoCastDelay()
@@ -3600,13 +3654,17 @@ final class DashboardController: ObservableObject {
     }
 
     private func syncWiFiPollTimer() {
-        let shouldPoll = (!isInBackgroundState || !powerSavingEnabled) && hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
+        let backgroundPollAllowed = !isInBackgroundState || !powerSavingEnabled || autoCastOnTrustedWiFi
+        let bleAutoCast = hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
+        let shouldPoll = backgroundPollAllowed && (bleAutoCast || autoCastOnTrustedWiFi)
         if shouldPoll {
             guard wifiPollTimer == nil else { return }
             wifiPollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    guard (!self.isInBackgroundState || !self.powerSavingEnabled) && self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi else {
+                    let bgAllowed = !self.isInBackgroundState || !self.powerSavingEnabled || self.autoCastOnTrustedWiFi
+                    let bleCast = self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi
+                    guard bgAllowed && (bleCast || self.autoCastOnTrustedWiFi) else {
                         self.syncWiFiPollTimer()
                         return
                     }
@@ -3649,11 +3707,57 @@ final class DashboardController: ObservableObject {
         evaluateDashboardWiFiAutoTrigger(reason: "应用启动")
     }
 
+    /// Returns (localIP, gatewayIP, sessionKey) when the current Wi-Fi IPv4 matches one of the
+    /// user-configured trusted subnet prefixes (comma separated, e.g. "192.168.43.,10.0.0.").
+    private func trustedWiFiMatch() -> (String, String, String)? {
+        guard autoCastOnTrustedWiFi else { return nil }
+        let prefixes = trustedWiFiSubnetPrefixes
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !prefixes.isEmpty, let ip = LocalNetworkAddress.wifiIPv4() else { return nil }
+        for prefix in prefixes where ip.hasPrefix(prefix) {
+            let parts = ip.split(separator: ".")
+            let gateway = parts.count == 4 ? "\(parts[0]).\(parts[1]).\(parts[2]).1" : ip
+            return (ip, gateway, "trusted:\(ip)->\(gateway)")
+        }
+        return nil
+    }
+
+    /// Credential-free background auto-cast for a trusted Wi-Fi (e.g. an Android car head unit that has no
+    /// Ninebot BLE). Runs whenever the Wi-Fi monitor/poll fires, including while the app is backgrounded
+    /// (as long as its process is alive — iOS cannot relaunch a killed app on a network event).
+    private func evaluateTrustedWiFiAutoCast(reason: String) {
+        guard let match = trustedWiFiMatch() else {
+            if autoTriggeredForTrustedWiFiKey != nil {
+                appendLog("[\(reason)] 信任 Wi-Fi 已断开，重置自动投屏状态", category: "SYS")
+                autoTriggeredForTrustedWiFiKey = nil
+                userManuallyStoppedForWiFiKey = nil
+            }
+            return
+        }
+        let (localIP, gateway, key) = match
+        if userManuallyStoppedForWiFiKey == key { return }
+        guard !isStreamingToNinebot else { return }
+        guard autoTriggeredForTrustedWiFiKey != key else { return }
+        autoTriggeredForTrustedWiFiKey = key
+        // Align target IP to the trusted gateway only when the user has not set a specific host.
+        if targetIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || NinebotDashboardModel.isKnownDefaultIP(targetIP) {
+            targetIP = gateway
+            UserDefaults.standard.set(gateway, forKey: "nd_target_ip")
+        }
+        appendLog("[\(reason)] 已连接信任 Wi-Fi（en0=\(localIP)），后台自动开启投屏 -> \(targetIP)", category: "SYS")
+        startNinebotStreaming()
+    }
+
     /// Switchable feature #1 (iOS): Automatically detects Ninebot dashboard Wi-Fi (`en0` in 192.168.49.x /
     /// 192.168.169.x / 192.168.1.x or configured target subnet), connects BLE, and starts casting.
     /// For ambiguous `192.168.1.x` subnets (which can overlap with home routers), waits for BLE vehicle
     /// authentication before launching UDP streaming to avoid false triggers at home.
     func evaluateDashboardWiFiAutoTrigger(reason: String) {
+        // Trusted Wi-Fi path is independent of Ninebot BLE credentials / brand, so run it first.
+        evaluateTrustedWiFiAutoCast(reason: reason)
         let now = ProcessInfo.processInfo.systemUptime
         let detected = LocalNetworkAddress.detectDashboardWiFi(
             wifiIP: LocalNetworkAddress.wifiIPv4(),

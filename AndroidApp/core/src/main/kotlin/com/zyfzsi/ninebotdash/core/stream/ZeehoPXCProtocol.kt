@@ -20,11 +20,11 @@ data class ZeehoFrameSize(val width: Int, val height: Int) {
     override fun toString(): String = "${width}×${height}"
 
     companion object {
-        val STANDARD_62 = ZeehoFrameSize(1024, 480)
+        val STANDARD_62 = ZeehoFrameSize(1024, 600)
 
         /**
          * Resolves output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
-         * - 1024×480 and 1024×488 keep the standard 1024×480 macroblock-aligned output.
+         * - 1024×480 and 1024×488 map to the standard 1024×600 output.
          * - AE6 1024×484 keeps native 1024×484 output.
          * - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ 2048×968) or valid even landscape
          *   resolutions (480..2048 × 272..1080) are accepted verbatim for broad temporary test compatibility.
