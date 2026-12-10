@@ -45,6 +45,17 @@ private struct BrakeBeepConfig {
     var volume: Double = 0.7        // 0...1
 }
 
+/// Configuration for the side light bars that blink while the braking beep is sounding.
+private struct BrakeLightBarConfig {
+    var enabled: Bool = false
+    var red: Double = 1.0           // 0...1
+    var green: Double = 0.0         // 0...1
+    var blue: Double = 0.0          // 0...1
+    var widthRatio: Double = 0.035  // fraction of screen width
+    var heightRatio: Double = 0.7   // fraction of screen height
+    var blinkHz: Double = 8.0       // fast square-wave blink rate
+}
+
 /// Dedicated non-MainActor offscreen rendering & streaming loop so lock-screen/background
 /// frames keep running smoothly with clean actor isolation.
 private final class RenderPipeline {
@@ -71,6 +82,9 @@ private final class RenderPipeline {
     private var lastBrakeTriggerUptime: Double = 0
     private var lastBrakeFeedUptime: Double = 0
     private var brakeBeepConfig = BrakeBeepConfig()
+    /// Whether the braking beep is currently sounding (drives the blinking side light bars).
+    private var brakeSoundActive: Bool = false
+    private var brakeLightBarConfig = BrakeLightBarConfig()
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
     private let batteryResolver = BatteryTelemetryResolver()
     private let streamer: NinebotStreamer
@@ -181,6 +195,7 @@ private final class RenderPipeline {
     func stopMotorWhine() {
         motorWhine.stopImmediately()
         brakeBeep.stopImmediately()
+        renderer.setBrakeLightBar(BrakeLightBarState())
     }
 
     func update(
@@ -213,6 +228,7 @@ private final class RenderPipeline {
         nitroConfig: NitroBoostConfig? = nil,
         motorWhineConfig: MotorWhineConfig? = nil,
         brakeBeepConfig: BrakeBeepConfig? = nil,
+        brakeLightBarConfig: BrakeLightBarConfig? = nil,
         phoneDashboardProfile: DashScreenProfile? = nil,
         clearPhoneDashboardProfile: Bool = false
     ) {
@@ -254,6 +270,7 @@ private final class RenderPipeline {
             if let nitroConfig { self.nitroConfig = nitroConfig }
             if let motorWhineConfig { self.motorWhineConfig = motorWhineConfig }
             if let brakeBeepConfig { self.brakeBeepConfig = brakeBeepConfig }
+            if let brakeLightBarConfig { self.brakeLightBarConfig = brakeLightBarConfig }
         }
         if weatherAlertEnabled == false {
             weatherService.clear()
@@ -662,6 +679,8 @@ private final class RenderPipeline {
                     gain: brakeGain
                 )
             }
+            // The side light bars follow the beep's on/off window exactly.
+            brakeSoundActive = brakeGain > 0.001
         }
 
         // Notify UI only when meaningful battery telemetry changes (ignore sub-second Xiaoha age churn)
@@ -878,6 +897,19 @@ private final class RenderPipeline {
         let needRender = curForeground || needHTTPJPEG || shouldSendNinebot
         var cgImage: CGImage?
         if needRender {
+            // Feed the braking side light bars: active only while the beep is sounding,
+            // blinking fast via a square wave derived from uptime.
+            let barCfg = lock.withLock { brakeLightBarConfig }
+            let blinkOn = (now * max(0.5, barCfg.blinkHz)).truncatingRemainder(dividingBy: 1.0) < 0.5
+            renderer.setBrakeLightBar(BrakeLightBarState(
+                active: barCfg.enabled && brakeSoundActive,
+                lit: blinkOn,
+                red: barCfg.red,
+                green: barCfg.green,
+                blue: barCfg.blue,
+                widthRatio: barCfg.widthRatio,
+                heightRatio: barCfg.heightRatio
+            ))
             let activeProfile = (!curStreaming && curPhoneProfile != nil)
                 ? curPhoneProfile!
                 : curModel.screenProfile
@@ -2235,6 +2267,47 @@ final class DashboardController: ObservableObject {
         ))
     }
 
+    // MARK: - Braking side light bar settings
+    /// Left/right blinking bars shown only while the braking beep is sounding.
+    @Published var brakeBarEnabled: Bool = false {
+        didSet {
+            guard oldValue != brakeBarEnabled else { return }
+            UserDefaults.standard.set(brakeBarEnabled, forKey: "nd_brake_bar_enabled")
+            syncBrakeLightBarConfig()
+            appendLog("刹车灯带已\(brakeBarEnabled ? "开启" : "关闭")", category: "SYS")
+        }
+    }
+    @Published var brakeBarRed: Double = 1.0 {
+        didSet { UserDefaults.standard.set(max(0, min(1, brakeBarRed)), forKey: "nd_brake_bar_red"); syncBrakeLightBarConfig() }
+    }
+    @Published var brakeBarGreen: Double = 0.0 {
+        didSet { UserDefaults.standard.set(max(0, min(1, brakeBarGreen)), forKey: "nd_brake_bar_green"); syncBrakeLightBarConfig() }
+    }
+    @Published var brakeBarBlue: Double = 0.0 {
+        didSet { UserDefaults.standard.set(max(0, min(1, brakeBarBlue)), forKey: "nd_brake_bar_blue"); syncBrakeLightBarConfig() }
+    }
+    @Published var brakeBarWidth: Double = 0.035 {
+        didSet { UserDefaults.standard.set(max(0.005, min(0.4, brakeBarWidth)), forKey: "nd_brake_bar_width"); syncBrakeLightBarConfig() }
+    }
+    @Published var brakeBarHeight: Double = 0.7 {
+        didSet { UserDefaults.standard.set(max(0.02, min(1.0, brakeBarHeight)), forKey: "nd_brake_bar_height"); syncBrakeLightBarConfig() }
+    }
+    @Published var brakeBarBlinkHz: Double = 8.0 {
+        didSet { UserDefaults.standard.set(max(0.5, min(16, brakeBarBlinkHz)), forKey: "nd_brake_bar_blink_hz"); syncBrakeLightBarConfig() }
+    }
+
+    private func syncBrakeLightBarConfig() {
+        pipeline.update(brakeLightBarConfig: BrakeLightBarConfig(
+            enabled: brakeBarEnabled,
+            red: brakeBarRed,
+            green: brakeBarGreen,
+            blue: brakeBarBlue,
+            widthRatio: brakeBarWidth,
+            heightRatio: brakeBarHeight,
+            blinkHz: brakeBarBlinkHz
+        ))
+    }
+
     @Published var imuFusionEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(imuFusionEnabled, forKey: "nd_imu_fusion")
@@ -2776,6 +2849,27 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_brake_beep_hold_sec") != nil {
             brakeBeepHoldSec = d.double(forKey: "nd_brake_beep_hold_sec")
+        }
+        if d.object(forKey: "nd_brake_bar_enabled") != nil {
+            brakeBarEnabled = d.bool(forKey: "nd_brake_bar_enabled")
+        }
+        if d.object(forKey: "nd_brake_bar_red") != nil {
+            brakeBarRed = d.double(forKey: "nd_brake_bar_red")
+        }
+        if d.object(forKey: "nd_brake_bar_green") != nil {
+            brakeBarGreen = d.double(forKey: "nd_brake_bar_green")
+        }
+        if d.object(forKey: "nd_brake_bar_blue") != nil {
+            brakeBarBlue = d.double(forKey: "nd_brake_bar_blue")
+        }
+        if d.object(forKey: "nd_brake_bar_width") != nil {
+            brakeBarWidth = d.double(forKey: "nd_brake_bar_width")
+        }
+        if d.object(forKey: "nd_brake_bar_height") != nil {
+            brakeBarHeight = d.double(forKey: "nd_brake_bar_height")
+        }
+        if d.object(forKey: "nd_brake_bar_blink_hz") != nil {
+            brakeBarBlinkHz = d.double(forKey: "nd_brake_bar_blink_hz")
         }
         if d.object(forKey: "nd_weather_alert") != nil {
             weatherAlertEnabled = d.bool(forKey: "nd_weather_alert")

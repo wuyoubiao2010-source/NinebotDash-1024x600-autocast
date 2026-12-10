@@ -29,6 +29,19 @@ public struct NitroEffectOverride {
     }
 }
 
+/// State for the braking side light bars. Fed from the render loop each frame so the bars
+/// are baked into the encoded frame (visible both on the phone preview and the cast receiver).
+public struct BrakeLightBarState {
+    public var active: Bool = false          // true while the "嘟嘟嘟" beep hold window is open
+    public var lit: Bool = false             // current blink phase (fast square-wave)
+    public var red: Double = 1.0             // 0...1
+    public var green: Double = 0.0           // 0...1
+    public var blue: Double = 0.0            // 0...1
+    public var widthRatio: Double = 0.035    // bar width as fraction of screen width
+    public var heightRatio: Double = 0.7     // bar height as fraction of screen height
+    public init() {}
+}
+
 /// Pure offscreen CoreGraphics + CoreText renderer targeting 848x480 BGRA CVPixelBuffer.
 /// All 5 themes live in `Sources/NinebotDashCore/Themes/*.swift` (single source of truth
 /// shared with Android via `Tools/sync_themes.py`) and draw strictly through `DashCanvas`.
@@ -79,6 +92,16 @@ public final class DashboardRenderer {
     private let nitroFX = NitroOverlayFXState()
     public var nitroEffectOverride: NitroEffectOverride? = nil
     public var hotThemeStore: HotThemeStore? = nil
+    /// Braking side light bars, updated from the render loop (see `setBrakeLightBar`).
+    private var brakeLightBar = BrakeLightBarState()
+    private let brakeLightBarLock = NSLock()
+
+    /// Thread-safe update of the braking light bar state (called off the render queue).
+    public func setBrakeLightBar(_ state: BrakeLightBarState) {
+        brakeLightBarLock.lock()
+        brakeLightBar = state
+        brakeLightBarLock.unlock()
+    }
 
     public init(
         spriteCacheByteLimit: Int = DashboardRenderer.defaultSpriteCacheByteLimit,
@@ -392,6 +415,7 @@ public final class DashboardRenderer {
         if drawKeepoutGuides {
             drawKeepoutDebugOverlay(canvas: canvas)
         }
+        drawBrakeLightBars(ctx: ctx, screen: screenProfile)
         return buffer
     }
     /// Renders a telemetry frame into a newly leased 32BGRA CVPixelBuffer matching `screenProfile`.
@@ -563,7 +587,40 @@ public final class DashboardRenderer {
         if drawKeepoutGuides {
             drawKeepoutDebugOverlay(canvas: canvas)
         }
+        drawBrakeLightBars(ctx: ctx, screen: screenProfile)
         return buffer
+    }
+
+    /// Draws the two fast-blinking side light bars (left + right) into the finished frame.
+    /// Called with the CTM in logical screen coordinates (top-left origin, 0..width x 0..height).
+    private func drawBrakeLightBars(ctx: CGContext, screen: DashScreenProfile) {
+        brakeLightBarLock.lock()
+        let state = brakeLightBar
+        brakeLightBarLock.unlock()
+        guard state.active else { return }
+
+        let w = Double(screen.width)
+        let h = Double(screen.height)
+        let barW = max(2.0, w * min(0.4, max(0.005, state.widthRatio)))
+        let barH = max(2.0, h * min(1.0, max(0.02, state.heightRatio)))
+        let y = (h - barH) / 2.0
+        let r = CGFloat(min(1, max(0, state.red)))
+        let g = CGFloat(min(1, max(0, state.green)))
+        let b = CGFloat(min(1, max(0, state.blue)))
+        let coreAlpha: CGFloat = state.lit ? 1.0 : 0.10
+        let glowAlpha: CGFloat = state.lit ? 0.40 : 0.04
+
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        // Soft glow behind each bar.
+        let pad = barW * 0.9
+        ctx.setFillColor(red: r, green: g, blue: b, alpha: glowAlpha)
+        ctx.fill(CGRect(x: -pad, y: y - pad, width: barW + 2 * pad, height: barH + 2 * pad))
+        ctx.fill(CGRect(x: w - barW - pad, y: y - pad, width: barW + 2 * pad, height: barH + 2 * pad))
+        // Solid core bars.
+        ctx.setFillColor(red: r, green: g, blue: b, alpha: coreAlpha)
+        ctx.fill(CGRect(x: 0, y: y, width: barW, height: barH))
+        ctx.fill(CGRect(x: w - barW, y: y, width: barW, height: barH))
     }
 
     /// Extracts a CGImage snapshot from a rendered 848x480 32BGRA pixel buffer.

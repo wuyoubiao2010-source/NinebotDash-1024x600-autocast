@@ -2383,6 +2383,79 @@ private struct SettingsSheet: View {
                         }
                         .padding(.vertical, 4)
                     }
+                    Toggle(isOn: $controller.brakeBarEnabled) {
+                        SettingsLabel(
+                            title: "刹车闪烁灯带",
+                            subtitle: "嘟嘟声响起时，屏幕左右两侧各显示一条快速闪烁的灯带；随投屏同步显示",
+                            icon: "arrow.left.and.right",
+                            tint: DS.red
+                        )
+                    }
+                    if controller.brakeBarEnabled {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("颜色")
+                                Spacer()
+                                ColorPicker("", selection: Binding(
+                                    get: { Color(red: controller.brakeBarRed, green: controller.brakeBarGreen, blue: controller.brakeBarBlue) },
+                                    set: {
+                                        let c = UIColor($0)
+                                        var r: CGFloat = 1, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                                        if c.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                                            controller.brakeBarRed = Double(r)
+                                            controller.brakeBarGreen = Double(g)
+                                            controller.brakeBarBlue = Double(b)
+                                        }
+                                    }
+                                ))
+                                .labelsHidden()
+                                .frame(width: 46, height: 28)
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(Color(red: controller.brakeBarRed, green: controller.brakeBarGreen, blue: controller.brakeBarBlue))
+                                    .frame(width: 28, height: 28)
+                            }
+                            HStack {
+                                Text("红")
+                                Slider(value: $controller.brakeBarRed, in: 0...1)
+                                Text("\(Int(controller.brakeBarRed * 255))")
+                                    .font(.caption2).foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("绿")
+                                Slider(value: $controller.brakeBarGreen, in: 0...1)
+                                Text("\(Int(controller.brakeBarGreen * 255))")
+                                    .font(.caption2).foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("蓝")
+                                Slider(value: $controller.brakeBarBlue, in: 0...1)
+                                Text("\(Int(controller.brakeBarBlue * 255))")
+                                    .font(.caption2).foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("宽度")
+                                Slider(value: $controller.brakeBarWidth, in: 0.005...0.4)
+                                Text(String(format: "%.1f%%", controller.brakeBarWidth * 100))
+                                    .font(.caption2).foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("高度")
+                                Slider(value: $controller.brakeBarHeight, in: 0.02...1.0)
+                                Text(String(format: "%.0f%%", controller.brakeBarHeight * 100))
+                                    .font(.caption2).foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("闪烁速度")
+                                Slider(value: $controller.brakeBarBlinkHz, in: 0.5...16)
+                                Text(String(format: "%.1f次/秒", controller.brakeBarBlinkHz))
+                                    .font(.caption2).foregroundStyle(.secondary).frame(width: 60, alignment: .trailing)
+                            }
+                            Text("需先开启上方“刹车提示音”；灯带仅在嘟嘟声响起时闪烁显示，投屏到车机同步可见")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     Toggle(isOn: $controller.imuFusionEnabled) {
                         SettingsLabel(title: "车速灵敏度优化", subtitle: "融合手机惯导，让起步、刹车时车速更跟手（推荐）", icon: "gyroscope", tint: DS.accent)
                     }
