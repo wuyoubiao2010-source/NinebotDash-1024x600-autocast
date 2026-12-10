@@ -2039,10 +2039,13 @@ final class DashboardController: ObservableObject {
         }
     }
     /// 0...1 relative loudness.
+    // NOTE: These slider-backed @Published values must NOT be reassigned inside didSet.
+    // Slider writes the binding during a SwiftUI view update; assigning the property again
+    // re-publishes objectWillChange during that update, which crashes the app. Slider ranges
+    // already constrain the values, so we only persist the clamped value and sync the engine.
     @Published var motorWhineVolume: Double = 0.6 {
         didSet {
             let v = max(0, min(1, motorWhineVolume))
-            motorWhineVolume = v
             UserDefaults.standard.set(v, forKey: "nd_motor_whine_volume")
             syncMotorWhineConfig()
         }
@@ -2050,32 +2053,28 @@ final class DashboardController: ObservableObject {
     /// Pitch at 0 km/h in Hz (higher = higher-pitched whine).
     @Published var motorWhineBaseHz: Double = 120 {
         didSet {
-            motorWhineBaseHz = max(40, min(600, motorWhineBaseHz))
-            UserDefaults.standard.set(motorWhineBaseHz, forKey: "nd_motor_whine_base_hz")
+            UserDefaults.standard.set(max(40, min(600, motorWhineBaseHz)), forKey: "nd_motor_whine_base_hz")
             syncMotorWhineConfig()
         }
     }
     /// Extra Hz added per km/h.
     @Published var motorWhineHzPerKmh: Double = 18 {
         didSet {
-            motorWhineHzPerKmh = max(0, min(80, motorWhineHzPerKmh))
-            UserDefaults.standard.set(motorWhineHzPerKmh, forKey: "nd_motor_whine_slope")
+            UserDefaults.standard.set(max(0, min(80, motorWhineHzPerKmh)), forKey: "nd_motor_whine_slope")
             syncMotorWhineConfig()
         }
     }
     /// Minimum acceleration (km/h per second) required to start the whine.
     @Published var motorWhineSensitivity: Double = 3.0 {
         didSet {
-            motorWhineSensitivity = max(0.5, min(20, motorWhineSensitivity))
-            UserDefaults.standard.set(motorWhineSensitivity, forKey: "nd_motor_whine_sensitivity")
+            UserDefaults.standard.set(max(0.5, min(20, motorWhineSensitivity)), forKey: "nd_motor_whine_sensitivity")
             syncMotorWhineConfig()
         }
     }
     /// Minimum speed (km/h) before the whine may sound (avoids idle noise).
     @Published var motorWhineMinSpeed: Double = 3.0 {
         didSet {
-            motorWhineMinSpeed = max(0, min(40, motorWhineMinSpeed))
-            UserDefaults.standard.set(motorWhineMinSpeed, forKey: "nd_motor_whine_min_speed")
+            UserDefaults.standard.set(max(0, min(40, motorWhineMinSpeed)), forKey: "nd_motor_whine_min_speed")
             syncMotorWhineConfig()
         }
     }
