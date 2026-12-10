@@ -2503,8 +2503,8 @@ final class DashboardController: ObservableObject {
     )
 
     deinit {
-        // Let the render loop tear down the audio graph (and release the shared session).
-        pipeline.stopMotorWhine()
+        // The render loop (and its audio engine) is released with this controller; the engine's
+        // own deinit releases the shared audio session, so no MainActor access is needed here.
         wifiMonitor.cancel()
         wifiPollTimer?.invalidate()
         autoCastDelayWorkItem?.cancel()

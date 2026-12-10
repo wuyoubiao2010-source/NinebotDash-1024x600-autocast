@@ -70,6 +70,13 @@ final class MotorWhineEngine {
         stopGraph()
     }
 
+    deinit {
+        // Release the shared audio session when the engine is torn down (e.g. controller deinit).
+        if isRunning {
+            AudioSessionCoordinator.shared.setMotorActive(false)
+        }
+    }
+
     private func setParams(_ p: Params) {
         paramsLock.lock()
         params = p
