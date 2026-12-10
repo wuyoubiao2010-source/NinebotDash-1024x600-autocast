@@ -22,6 +22,16 @@ final class DashboardPreviewStore: ObservableObject {
     @Published var image: CGImage?
 }
 
+/// Configuration for the synthesized motor whine, passed from the controller into the render loop.
+private struct MotorWhineConfig {
+    var enabled: Bool = false
+    var volume: Double = 0.6
+    var baseHz: Double = 120
+    var hzPerKmh: Double = 18
+    var sensitivity: Double = 3.0
+    var minSpeed: Double = 3.0
+}
+
 /// Dedicated non-MainActor offscreen rendering & streaming loop so lock-screen/background
 /// frames keep running smoothly with clean actor isolation.
 private final class RenderPipeline {
@@ -38,6 +48,7 @@ private final class RenderPipeline {
     private var lastWhineUptime: Double = 0
     private var whineAccelSmoothed: Double = 0
     private var lastWhineFeedUptime: Double = 0
+    private var motorWhineConfig = MotorWhineConfig()
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
     private let batteryResolver = BatteryTelemetryResolver()
     private let streamer: NinebotStreamer
@@ -144,6 +155,11 @@ private final class RenderPipeline {
         renderer.evictHotThemeSprites(installId: installId)
     }
 
+    /// Immediately silence the motor whine (BLE disconnect / teardown).
+    func stopMotorWhine() {
+        motorWhine.stopImmediately()
+    }
+
     func update(
         themeSelection: ThemeSelection? = nil,
         themeDescriptor: AnyThemeDescriptor? = nil,
@@ -172,6 +188,7 @@ private final class RenderPipeline {
         navSimpleModeEnabled: Bool? = nil,
         weatherAlertEnabled: Bool? = nil,
         nitroConfig: NitroBoostConfig? = nil,
+        motorWhineConfig: MotorWhineConfig? = nil,
         phoneDashboardProfile: DashScreenProfile? = nil,
         clearPhoneDashboardProfile: Bool = false
     ) {
@@ -211,6 +228,7 @@ private final class RenderPipeline {
             if let navSimpleModeEnabled { self.navSimpleModeEnabled = navSimpleModeEnabled }
             if let weatherAlertEnabled { self.weatherAlertEnabled = weatherAlertEnabled }
             if let nitroConfig { self.nitroConfig = nitroConfig }
+            if let motorWhineConfig { self.motorWhineConfig = motorWhineConfig }
         }
         if weatherAlertEnabled == false {
             weatherService.clear()
@@ -319,7 +337,9 @@ private final class RenderPipeline {
         var curWallpaperThemeId: String? = nil
         var curWallpaperPresentation = WallpaperPresentation()
         var curSelection: ThemeSelection = .builtin(.cyberSport)
+        var curWhineCfg = MotorWhineConfig()
         let (curThemeDesc, curModel, curDemo, curDemoNav, curDemoTire, curRangeMode, curPreferBLE, curCtrlCfg, curBmsCfg, curMaxScale, curStreaming, curAntiPreempt, curForeground, curTarget, curBat, curChg, curBatCfg, curXiaoha, curAmapKey, curDarkMap, curSimpleNav) = lock.withLock {
+            curWhineCfg = motorWhineConfig
             curWeatherAlert = weatherAlertEnabled
             curNitroCfg = nitroConfig
             curDemoNitroState = demoNitroState
@@ -532,10 +552,6 @@ private final class RenderPipeline {
         wasNitroActive = nitroReading.isActive
 
         // --- Synthesized motor whine: pitch from BLE speed, envelope from acceleration ---
-        let whineCfg = lock.withLock {
-            (motorWhineEnabled, motorWhineVolume, motorWhineBaseHz, motorWhineHzPerKmh,
-             motorWhineSensitivity, motorWhineMinSpeed)
-        }
         if now - lastWhineUptime > 2.0 || dt <= 0 {
             lastWhineSpeed = snap.speedKmh
             lastWhineUptime = now
@@ -548,29 +564,24 @@ private final class RenderPipeline {
         whineAccelSmoothed += (rawAccel - whineAccelSmoothed) * 0.35
         if now - lastWhineFeedUptime >= 0.08 {
             lastWhineFeedUptime = now
-            let enabled = whineCfg.0 && !curDemo
+            let enabled = curWhineCfg.enabled && !curDemo
             let accel = whineAccelSmoothed
             let speed = snap.speedKmh
-            let volume = Float(whineCfg.1)
-            let baseHz = whineCfg.2
-            let slope = whineCfg.3
-            let sens = whineCfg.4
-            let minSpeed = whineCfg.5
-            // Environmental noise / braking: require meaningful acceleration above threshold and
-            // a minimum speed, then normalize the envelope (full loudness ~ sens*3 km/h/s).
+            let volume = Float(curWhineCfg.volume)
+            let sens = curWhineCfg.sensitivity
+            let minSpeed = curWhineCfg.minSpeed
+            // Require meaningful acceleration above threshold and a minimum speed, then normalize
+            // the envelope (full loudness ~ sens*3 km/h/s).
             let aboveMin = speed >= minSpeed
             let envelope: Float = (enabled && aboveMin && accel > sens)
                 ? Float(min(1.0, (accel - sens) / max(0.5, sens * 3.0)))
                 : 0
-            let targetHz = baseHz + slope * min(speed, 120)
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if !enabled {
-                    self.motorWhine.setEnabled(false)
-                } else {
-                    self.motorWhine.setEnabled(true)
-                    self.motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.12)
-                }
+            let targetHz = curWhineCfg.baseHz + curWhineCfg.hzPerKmh * min(speed, 120)
+            if !enabled {
+                motorWhine.setEnabled(false)
+            } else {
+                motorWhine.setEnabled(true)
+                motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.12)
             }
         }
 
@@ -2023,7 +2034,7 @@ final class DashboardController: ObservableObject {
         didSet {
             guard oldValue != motorWhineEnabled else { return }
             UserDefaults.standard.set(motorWhineEnabled, forKey: "nd_motor_whine_enabled")
-            Task { @MainActor in self.motorWhine.setEnabled(motorWhineEnabled) }
+            syncMotorWhineConfig()
             appendLog("电机加速声已\(motorWhineEnabled ? "开启" : "关闭")", category: "SYS")
         }
     }
@@ -2033,6 +2044,7 @@ final class DashboardController: ObservableObject {
             let v = max(0, min(1, motorWhineVolume))
             motorWhineVolume = v
             UserDefaults.standard.set(v, forKey: "nd_motor_whine_volume")
+            syncMotorWhineConfig()
         }
     }
     /// Pitch at 0 km/h in Hz (higher = higher-pitched whine).
@@ -2040,6 +2052,7 @@ final class DashboardController: ObservableObject {
         didSet {
             motorWhineBaseHz = max(40, min(600, motorWhineBaseHz))
             UserDefaults.standard.set(motorWhineBaseHz, forKey: "nd_motor_whine_base_hz")
+            syncMotorWhineConfig()
         }
     }
     /// Extra Hz added per km/h.
@@ -2047,6 +2060,7 @@ final class DashboardController: ObservableObject {
         didSet {
             motorWhineHzPerKmh = max(0, min(80, motorWhineHzPerKmh))
             UserDefaults.standard.set(motorWhineHzPerKmh, forKey: "nd_motor_whine_slope")
+            syncMotorWhineConfig()
         }
     }
     /// Minimum acceleration (km/h per second) required to start the whine.
@@ -2054,6 +2068,7 @@ final class DashboardController: ObservableObject {
         didSet {
             motorWhineSensitivity = max(0.5, min(20, motorWhineSensitivity))
             UserDefaults.standard.set(motorWhineSensitivity, forKey: "nd_motor_whine_sensitivity")
+            syncMotorWhineConfig()
         }
     }
     /// Minimum speed (km/h) before the whine may sound (avoids idle noise).
@@ -2061,7 +2076,19 @@ final class DashboardController: ObservableObject {
         didSet {
             motorWhineMinSpeed = max(0, min(40, motorWhineMinSpeed))
             UserDefaults.standard.set(motorWhineMinSpeed, forKey: "nd_motor_whine_min_speed")
+            syncMotorWhineConfig()
         }
+    }
+
+    private func syncMotorWhineConfig() {
+        pipeline.update(motorWhineConfig: MotorWhineConfig(
+            enabled: motorWhineEnabled,
+            volume: motorWhineVolume,
+            baseHz: motorWhineBaseHz,
+            hzPerKmh: motorWhineHzPerKmh,
+            sensitivity: motorWhineSensitivity,
+            minSpeed: motorWhineMinSpeed
+        ))
     }
 
     @Published var imuFusionEnabled: Bool = true {
@@ -2476,9 +2503,8 @@ final class DashboardController: ObservableObject {
     )
 
     deinit {
-        // Let the audio engine tear down its graph (and release the shared session) off the main actor.
-        let whineEngine = self.motorWhine
-        Task { @MainActor in whineEngine.stopImmediately() }
+        // Let the render loop tear down the audio graph (and release the shared session).
+        pipeline.stopMotorWhine()
         wifiMonitor.cancel()
         wifiPollTimer?.invalidate()
         autoCastDelayWorkItem?.cancel()
@@ -4275,8 +4301,7 @@ final class DashboardController: ObservableObject {
                     }
                 } else if !newState.isConnected {
                     // BLE telemetry is gone: stop the motor whine instead of letting it hang at the last gain.
-                    self.motorWhine.setEnabled(false)
-                    self.motorWhine.stopImmediately()
+                    self.pipeline.stopMotorWhine()
                     self.lastObservedDisStatusRaw = nil
                     if !self.isBLEActive {
                         // Only clear power-off memory on explicit disconnect / terminal failure;
