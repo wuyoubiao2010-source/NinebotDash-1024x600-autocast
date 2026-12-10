@@ -2274,7 +2274,7 @@ private struct SettingsSheet: View {
                     Toggle(isOn: $controller.motorWhineEnabled) {
                         SettingsLabel(
                             title: "电机加速声（吱吱声）",
-                            subtitle: "加速时合成电机啸叫，音调随车速升高；仅在 BLE 车速加速时响起，不影响音乐与语音播报",
+                            subtitle: "行驶中合成持续电机啸叫，音调随车速升高；加速时更响亮，不影响音乐与语音播报",
                             icon: "speaker.wave.2.fill",
                             tint: DS.amber
                         )
@@ -2306,14 +2306,14 @@ private struct SettingsSheet: View {
                                     .frame(width: 82, alignment: .trailing)
                             }
                             HStack {
-                                Text("触发灵敏度")
+                                Text("加速增响")
                                 Slider(value: $controller.motorWhineSensitivity, in: 0.5...12)
                                 Text(String(format: "%.1f", controller.motorWhineSensitivity))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 30, alignment: .trailing)
                             }
-                            Text("数值越小越容易触发；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
+                            Text("数值越小加速时越响；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }

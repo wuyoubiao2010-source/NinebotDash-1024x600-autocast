@@ -551,7 +551,11 @@ private final class RenderPipeline {
         }
         wasNitroActive = nitroReading.isActive
 
-        // --- Synthesized motor whine: pitch from BLE speed, envelope from acceleration ---
+        // --- Synthesized motor whine: continuous tone whose pitch tracks BLE speed ---
+        // BLE speed only updates a few times per second, so gating the sound on `accel > sens`
+        // made gain collapse to zero between samples -> the engine stopped/restarted -> stutter.
+        // Now the whine is continuous whenever the vehicle is moving above minSpeed; acceleration
+        // only adds a loudness boost and the pitch always follows speed.
         if now - lastWhineUptime > 2.0 || dt <= 0 {
             lastWhineSpeed = snap.speedKmh
             lastWhineUptime = now
@@ -560,9 +564,9 @@ private final class RenderPipeline {
         let rawAccel = dtWhine > 0 ? (snap.speedKmh - lastWhineSpeed) / dtWhine : 0
         lastWhineSpeed = snap.speedKmh
         lastWhineUptime = now
-        // Smooth acceleration a little to reject single-sample spikes.
-        whineAccelSmoothed += (rawAccel - whineAccelSmoothed) * 0.35
-        if now - lastWhineFeedUptime >= 0.08 {
+        // Light smoothing so single-sample BLE jumps don't cause abrupt loudness steps.
+        whineAccelSmoothed += (rawAccel - whineAccelSmoothed) * 0.2
+        if now - lastWhineFeedUptime >= 0.06 {
             lastWhineFeedUptime = now
             let enabled = curWhineCfg.enabled && !curDemo
             let accel = whineAccelSmoothed
@@ -570,18 +574,19 @@ private final class RenderPipeline {
             let volume = Float(curWhineCfg.volume)
             let sens = curWhineCfg.sensitivity
             let minSpeed = curWhineCfg.minSpeed
-            // Require meaningful acceleration above threshold and a minimum speed, then normalize
-            // the envelope (full loudness ~ sens*3 km/h/s).
-            let aboveMin = speed >= minSpeed
-            let envelope: Float = (enabled && aboveMin && accel > sens)
-                ? Float(min(1.0, (accel - sens) / max(0.5, sens * 3.0)))
+            // Continuous while moving: base level rises with speed, hard acceleration adds more.
+            // Never drops to zero between BLE samples, so the tone stays steady.
+            let speedFactor = min(1.0, max(0, (speed - minSpeed) / 12.0))
+            let accelBoost = min(1.0, max(0, (accel - sens) / max(0.5, sens * 3.0)))
+            let envelope: Float = (enabled && speed >= minSpeed)
+                ? Float(0.28 + 0.35 * speedFactor + 0.37 * accelBoost)
                 : 0
             let targetHz = curWhineCfg.baseHz + curWhineCfg.hzPerKmh * min(speed, 120)
             if !enabled {
                 motorWhine.setEnabled(false)
             } else {
                 motorWhine.setEnabled(true)
-                motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.12)
+                motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.2)
             }
         }
 
