@@ -13,7 +13,7 @@ import Foundation
 enum MotorEngineSound: String, CaseIterable, Identifiable {
     case motor          // default electric motor whine (synthesized)
     case jet            // jet / airplane engine (synthesized, deep filtered roar)
-    case jetClassic     // V1.8.2 original first-version jet (raw white-noise hiss, synthesized)
+    case jetClassic     // V1.8.3 first-version jet, hi-fi (de-hissed, synthesized)
     case jetScreech1    // V1.8.1 jet takeoff screech - subtle (synthesized)
     case jetScreech2    // V1.8.1 jet takeoff screech - standard (synthesized)
     case jetScreech3    // V1.8.1 jet takeoff screech - intense (synthesized)
@@ -27,7 +27,7 @@ enum MotorEngineSound: String, CaseIterable, Identifiable {
         switch self {
         case .motor: return "默认 · 电机啸叫"
         case .jet: return "飞机引擎"
-        case .jetClassic: return "飞机引擎 · 初代原版"
+        case .jetClassic: return "飞机引擎 · 初代高音质"
         case .jetScreech1: return "飞机起飞尖叫 · 轻微"
         case .jetScreech2: return "飞机起飞尖叫 · 标准"
         case .jetScreech3: return "飞机起飞尖叫 · 强烈"
@@ -95,6 +95,13 @@ final class MotorWhineEngine {
     private var jetHPX: Double = 0
     private var jetHPY: Double = 0
     private let jetDCR: Double = 0.995
+
+    // V1.8.3 classic-jet hi-fi state. Same 2-pole LPF + DC-block idea as `.jet`,
+    // but kept in its own variables so switching voices never cross-fades state.
+    private var classicLP1: Double = 0
+    private var classicLP2: Double = 0
+    private var classicHPX: Double = 0
+    private var classicHPY: Double = 0
 
     // V1.8.1 jet-takeoff screech state. The screech uses its OWN slowed phase so the
     // high harmonics stay well below Nyquist even at highway speed (the main `phase`
@@ -182,6 +189,11 @@ final class MotorWhineEngine {
         jetNoiseCoeff = 1.0 - exp(-2.0 * Double.pi * 700.0 / sampleRate)
         jetHPX = 0
         jetHPY = 0
+        // Classic hi-fi filter state (same 700 Hz LPF coefficient).
+        classicLP1 = 0
+        classicLP2 = 0
+        classicHPX = 0
+        classicHPY = 0
         screechPhase = 0
         screechHPX = 0
         screechHPY = 0
@@ -226,7 +238,7 @@ final class MotorWhineEngine {
                         s = self.renderJetSample(ph: ph, noise: noise)
 
                     case .jetClassic:
-                        // V1.8.2 original first-version jet: raw white-noise hiss + rumble + whistle.
+                        // V1.8.3 first-version jet, hi-fi: de-hissed airflow + rumble + whistle.
                         s = self.renderJetClassicSample(ph: ph, noise: noise)
 
                     case .jetScreech1, .jetScreech2, .jetScreech3:
@@ -291,18 +303,32 @@ final class MotorWhineEngine {
         return y
     }
 
-    /// V1.8.2 — the ORIGINAL first-version jet synthesis (user asked to bring it back
-    /// as its own selectable option). This is intentionally the raw, un-filtered
-    /// algorithm from V1.7.5/V1.7.8: deep subharmonic rumble + a single high whistle
-    /// + RAW LCG white noise directly added (`noise * 0.22`), with the slow throb.
-    /// No low-pass shaping and no DC blocker — that is exactly the "沙沙气流感"
-    /// of the very first version. Pure function, no self state, keeps the render
-    /// closure light for the Swift type checker.
+    /// V1.8.3 — hi-fi version of the first-generation jet. The user wanted the
+    /// original simple timbre (two subharmonic rumbles + a single turbine whistle
+    /// + the slow throb) but WITHOUT the沙沙杂音. So the body/whistle/throb envelope
+    /// are kept exactly as in V1.7.5, while the RAW white noise (`noise * 0.22`)
+    /// that caused the hiss is replaced by a two-pole ~700 Hz low-pass filtered
+    /// airflow. A tanh soft-limiter (no hard clipping) and a DC blocker finish it,
+    /// matching the clean character of `.jet` while retaining the classic shape.
+    /// Extracted as its own method to keep the render closure light for the type checker.
     private func renderJetClassicSample(ph: Double, noise: Double) -> Double {
+        // Two-pole LPF on raw noise -> smooth airflow (no broadband hiss).
+        classicLP1 += jetNoiseCoeff * (noise - classicLP1)
+        classicLP2 += jetNoiseCoeff * (classicLP1 - classicLP2)
+        let airflow = classicLP2 * 1.7
+
+        // First-version skeleton, unchanged formula.
         let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
         let whistle = sin(ph * 5.0) * 0.18
-        let s = (rumble + whistle + noise * 0.22) * (0.9 + 0.1 * sin(ph * 0.007))
-        return s
+        let env = 0.9 + 0.1 * sin(ph * 0.007)
+        let pre = (rumble + whistle + airflow) * env
+
+        // Soft saturation then DC block: no clipping, no sub-bias.
+        let sat = tanh(pre * 1.3)
+        let y = sat - classicHPX + jetDCR * classicHPY
+        classicHPX = sat
+        classicHPY = y
+        return y
     }
 
     /// V1.8.1 — jet takeoff "尖叫/吱吱" screech synthesis (S1 subtle / S2 standard / S3 intense).
