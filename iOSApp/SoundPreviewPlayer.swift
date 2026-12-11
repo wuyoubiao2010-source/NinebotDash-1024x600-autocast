@@ -22,11 +22,14 @@ final class SoundPreviewPlayer {
     /// four voices are real field recordings shared with the engine renderer.
     private func resourceName(for sound: MotorEngineSound) -> String {
         switch sound {
-        case .motor:      return "motor_preview"
-        case .jet:        return "jet_engine"
-        case .hellcat:    return "dodge_hellcat_engine"
-        case .tractor:    return "tractor_engine"
-        case .combustion: return "combustion_engine"
+        case .motor:        return "motor_preview"
+        case .jet:          return "jet_engine"
+        case .jetScreech1:  return "jet_screech_s1"
+        case .jetScreech2:  return "jet_screech_s2"
+        case .jetScreech3:  return "jet_screech_s3"
+        case .hellcat:      return "dodge_hellcat_engine"
+        case .tractor:      return "tractor_engine"
+        case .combustion:   return "combustion_engine"
         }
     }
 

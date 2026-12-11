@@ -11,11 +11,14 @@ import Foundation
 /// and `.combustion` play REAL field recordings bundled as audio assets; each
 /// sample is pitch-shifted with vehicle speed (tape-style) in the render loop.
 enum MotorEngineSound: String, CaseIterable, Identifiable {
-    case motor       // default electric motor whine (synthesized)
-    case jet         // jet / airplane engine (synthesized)
-    case hellcat     // big-block V8 muscle car (real recording)
-    case tractor     // farm tractor chug (real recording)
-    case combustion  // internal-combustion engine (real recording)
+    case motor          // default electric motor whine (synthesized)
+    case jet            // jet / airplane engine (synthesized, deep filtered roar)
+    case jetScreech1    // V1.8.1 jet takeoff screech - subtle (synthesized)
+    case jetScreech2    // V1.8.1 jet takeoff screech - standard (synthesized)
+    case jetScreech3    // V1.8.1 jet takeoff screech - intense (synthesized)
+    case hellcat        // big-block V8 muscle car (real recording)
+    case tractor        // farm tractor chug (real recording)
+    case combustion     // internal-combustion engine (real recording)
 
     var id: String { rawValue }
 
@@ -23,17 +26,22 @@ enum MotorEngineSound: String, CaseIterable, Identifiable {
         switch self {
         case .motor: return "默认 · 电机啸叫"
         case .jet: return "飞机引擎"
+        case .jetScreech1: return "飞机起飞尖叫 · 轻微"
+        case .jetScreech2: return "飞机起飞尖叫 · 标准"
+        case .jetScreech3: return "飞机起飞尖叫 · 强烈"
         case .hellcat: return "道奇 地狱猫 · 真实录音"
         case .tractor: return "拖拉机 · 真实录音"
         case .combustion: return "燃油内燃机 · 真实录音"
         }
     }
 
+    /// V1.8.1 — screech voices are synthesized live (like `.motor`/`.jet`); their
+    /// bundled mp3s are used for the settings "试听" preview only, not as the
+    /// live looping source, so this stays nil for them.
     /// Bundled recording asset name (nil for synthesized voices).
     var recordingAsset: String? {
         switch self {
-        case .motor: return nil
-        case .jet: return nil
+        case .motor, .jet, .jetScreech1, .jetScreech2, .jetScreech3: return nil
         case .hellcat: return "dodge_hellcat_engine"
         case .tractor: return "tractor_engine"
         case .combustion: return "combustion_engine"
@@ -85,6 +93,14 @@ final class MotorWhineEngine {
     private var jetHPX: Double = 0
     private var jetHPY: Double = 0
     private let jetDCR: Double = 0.995
+
+    // V1.8.1 jet-takeoff screech state. The screech uses its OWN slowed phase so the
+    // high harmonics stay well below Nyquist even at highway speed (the main `phase`
+    // tracks smoothHz which can reach ~2 kHz, where a x46 partial would alias into a
+    // harsh hiss). Drive phase stays in a musical 85–200 Hz band mapped from speed.
+    private var screechPhase: Double = 0
+    private var screechHPX: Double = 0
+    private var screechHPY: Double = 0
 
     // Real field-recording samples, one per recorded voice, keyed by enum rawValue.
     // Decoded once on the main thread when the graph starts; the render block only
@@ -164,6 +180,9 @@ final class MotorWhineEngine {
         jetNoiseCoeff = 1.0 - exp(-2.0 * Double.pi * 700.0 / sampleRate)
         jetHPX = 0
         jetHPY = 0
+        screechPhase = 0
+        screechHPX = 0
+        screechHPY = 0
         loadAllRecordedSamplesIfNeeded()
 
         let node = AVAudioSourceNode { [weak self] _, _, frameCount, abl -> OSStatus in
@@ -203,6 +222,10 @@ final class MotorWhineEngine {
                     case .jet:
                         // V1.7.9 high-fidelity jet: smooth filtered roar + layered turbine whine.
                         s = self.renderJetSample(ph: ph, noise: noise)
+
+                    case .jetScreech1, .jetScreech2, .jetScreech3:
+                        // V1.8.1 jet takeoff screech (S1/S2/S3) with vibrato + beat.
+                        s = self.renderJetScreechSample(sound: p.sound, noise: noise)
 
                     case .hellcat, .tractor, .combustion:
                         // Real field recordings, pitch-shifted with speed (see renderRecordedSample).
@@ -262,6 +285,69 @@ final class MotorWhineEngine {
         return y
     }
 
+    /// V1.8.1 — jet takeoff "尖叫/吱吱" screech synthesis (S1 subtle / S2 standard / S3 intense).
+    /// Reproduces the approved试听 timbre: a low rumble bed plus a phase-modulated high
+    /// turbine screech with vibrato (the "吱吱" wobble) and a close-detuned beat partner.
+    ///
+    /// Crucial anti-aliasing design: this voice drives its OWN phase at a musical
+    /// `driveHz` (85–200 Hz, mapped from vehicle speed) rather than the main `phase`
+    /// which tracks `smoothHz` up to ~2 kHz. With partials up to x46, staying under
+    /// 200 Hz keeps every harmonic below ~9.2 kHz — well under the 22 kHz Nyquist —
+    /// so the screech stays clean and never degenerates into hiss at high speed.
+    /// Extracted as its own method to keep the render closure light for the type checker.
+    /// Called only from the render thread; touches only self-owned state.
+    private func renderJetScreechSample(sound: MotorEngineSound, noise: Double) -> Double {
+        // Speed-derived drive in a safe musical band. smoothHz = baseHz + hzPerKmh*speed
+        // (default 120 + 18*kmh). Map that to 85..200 Hz for the screech fundamental.
+        let driveHz = min(200.0, max(85.0, 85.0 + (smoothHz - 120.0) * 0.05))
+        screechPhase += 2.0 * Double.pi * driveHz / sampleRate
+        if screechPhase > 2.0 * Double.pi { screechPhase -= 2.0 * Double.pi }
+        let ph = screechPhase
+
+        // Per-level screech parameters (match the approved preview exactly).
+        let k: Double, det: Double, vib: Double, vr: Double, w: Double
+        let extras: [(Double, Double)]
+        switch sound {
+        case .jetScreech1:
+            k = 13.0; det = 0.06; vib = 1.6; vr = 0.07; w = 0.42
+            extras = [(19.0, 0.45), (26.0, 0.22)]
+        case .jetScreech2:
+            k = 16.0; det = 0.08; vib = 2.8; vr = 0.09; w = 0.55
+            extras = [(24.0, 0.55), (32.0, 0.30)]
+        case .jetScreech3:
+            k = 19.0; det = 0.11; vib = 4.2; vr = 0.11; w = 0.68
+            extras = [(28.0, 0.65), (37.0, 0.38), (46.0, 0.20)]
+        default:
+            k = 16.0; det = 0.08; vib = 2.8; vr = 0.09; w = 0.55
+            extras = [(24.0, 0.55), (32.0, 0.30)]
+        }
+
+        // Low rumble bed (identical across levels) keeps the engine body grounded.
+        let rumble = 0.34 * sin(ph * 0.5) + 0.22 * sin(ph * 0.25 + 0.3) + 0.11 * sin(ph * 0.503)
+
+        // Phase-modulated high screech + close detune partner -> shimmering "吱吱".
+        let wobble = vib * sin(ph * vr)
+        var screech = sin(ph * k + wobble) + 0.85 * sin(ph * (k + det) + wobble)
+        for (hk, amp) in extras {
+            screech += amp * sin(ph * hk + wobble * 0.6)
+        }
+        // Screech swells as the engine spools up.
+        let spool = min(1.0, max(0.0, (smoothHz - 120.0) / 2160.0))
+        let sw = w * (0.55 + 0.45 * spool)
+
+        let env = 0.86 + 0.14 * sin(ph * 0.006)
+        // Noise stays dark: reuse the two-pole ~700 Hz low-pass state (same coeff).
+        jetNoiseLP1 += jetNoiseCoeff * (noise - jetNoiseLP1)
+        jetNoiseLP2 += jetNoiseCoeff * (jetNoiseLP1 - jetNoiseLP2)
+        let roar = jetNoiseLP2 * 3.2
+
+        let saturated = tanh(((rumble + screech * sw) * env + roar * 0.14) * 1.3)
+        let y = saturated - screechHPX + jetDCR * screechHPY
+        screechHPX = saturated
+        screechHPY = y
+        return y
+    }
+
     /// Produce one sample from the selected real recording with linear interpolation.
     /// The sample advance rate follows `smoothHz` (tape-style pitch shifting) so the
     /// engine note rises with vehicle speed. If a recording is unavailable, falls back
@@ -293,6 +379,8 @@ final class MotorWhineEngine {
         switch sound {
         case .jet:
             return renderJetSample(ph: ph, noise: noise)
+        case .jetScreech1, .jetScreech2, .jetScreech3:
+            return renderJetScreechSample(sound: sound, noise: noise)
         case .hellcat:
             pulsePhase += 2.0 * Double.pi * (smoothHz * 2.0) / sampleRate
             if pulsePhase > 2.0 * Double.pi { pulsePhase -= 2.0 * Double.pi }
