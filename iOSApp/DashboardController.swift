@@ -28,7 +28,10 @@ private struct MotorWhineConfig {
     var volume: Double = 0.6
     var baseHz: Double = 120
     var hzPerKmh: Double = 18
-    var sensitivity: Double = 3.0
+    /// Positive acceleration (km/h per second) required to trigger the whine.
+    /// The real acceleration a = Δv/Δt is computed from consecutive BLE speed samples;
+    /// acceleration is detected when a reaches this adjustable threshold.
+    var posAccel: Double = 3.0
     var minSpeed: Double = 3.0
     /// Seconds to keep the whine alive after the last detected acceleration (hold/trailing buffer).
     var holdSec: Double = 2.5
@@ -73,7 +76,9 @@ private final class RenderPipeline {
     private let motorWhine = MotorWhineEngine()
     private var lastWhineSpeed: Double = 0
     private var lastWhineUptime: Double = 0
-    private var whineAccelSmoothed: Double = 0
+    /// Most recent measured positive acceleration (km/h per second), from real Δv/Δt.
+    /// Used for the trigger test and the volume envelope; refreshed on each BLE speed sample.
+    private var lastMeasuredAccel: Double = 0
     private var lastWhineFeedUptime: Double = 0
     /// Uptime of the most recently detected acceleration; the whine is held until holdSec elapses.
     private var lastWhineAccelUptime: Double = 0
@@ -601,34 +606,43 @@ private final class RenderPipeline {
         }
         wasNitroActive = nitroReading.isActive
 
-        // --- Synthesized motor whine: acceleration-triggered with a configurable hold buffer ---
-        // BLE speed updates only a few times per second. We detect acceleration from the rising
-        // speed edge, stamp that moment, and keep the whine alive for `holdSec` afterwards. Once
-        // no fresh acceleration arrives within the window the gain fades to zero; the next
-        // acceleration re-triggers it. Pitch always follows the current speed.
-        if now - lastWhineUptime > 2.0 || dt <= 0 {
-            lastWhineSpeed = snap.speedKmh
+        // --- Synthesized motor whine: driven by real positive acceleration a = Δv/Δt ---
+        // BLE speed arrives in discrete samples. Compute acceleration only when the value
+        // actually changes, using the REAL gap between changes (not the ~16ms render step),
+        // so the adjustable positive-acceleration threshold reflects physical acceleration.
+        // Once triggered we hold the whine until holdSec elapses with no fresh acceleration.
+        let speedNowWhine = snap.speedKmh
+        let speedDeltaWhine = speedNowWhine - lastWhineSpeed
+        if abs(speedDeltaWhine) > 0.05 {
+            // A genuine new speed sample: derive acceleration from real speed & time.
+            let dtSampleWhine = now - lastWhineUptime
+            if dtSampleWhine > 0 {
+                let accel = speedDeltaWhine / dtSampleWhine   // km/h per second; positive when speeding up
+                lastMeasuredAccel = max(0, accel)             // acceleration magnitude
+            }
+            lastWhineSpeed = speedNowWhine
             lastWhineUptime = now
+        } else if now - lastWhineUptime > 2.0 || dt <= 0 {
+            // No movement for a long time: resync baseline, forget stale acceleration.
+            lastWhineSpeed = speedNowWhine
+            lastWhineUptime = now
+            lastMeasuredAccel = 0
+        } else if now - lastWhineUptime > 0.35 {
+            // Speed steady after an acceleration event: decay measured acceleration so it
+            // stops re-triggering; the hold window keeps the whine going briefly.
+            lastMeasuredAccel = max(0, lastMeasuredAccel - dt * max(2, lastMeasuredAccel * 2))
         }
-        let dtWhine = now - lastWhineUptime
-        // Raw rising edge (not smoothed) so a single BLE speed jump still counts as acceleration.
-        let speedRise = snap.speedKmh - lastWhineSpeed
-        let rawAccel = dtWhine > 0 ? speedRise / dtWhine : 0
-        lastWhineSpeed = snap.speedKmh
-        lastWhineUptime = now
-        whineAccelSmoothed += (rawAccel - whineAccelSmoothed) * 0.2
         if now - lastWhineFeedUptime >= 0.06 {
             lastWhineFeedUptime = now
             let enabled = curWhineCfg.enabled && !curDemo
-            let accel = whineAccelSmoothed
+            let accel = lastMeasuredAccel
             let speed = snap.speedKmh
             let volume = Float(curWhineCfg.volume)
-            let sens = curWhineCfg.sensitivity
+            let posAccel = curWhineCfg.posAccel
             let minSpeed = curWhineCfg.minSpeed
             let holdSec = max(0, curWhineCfg.holdSec)
-            // Acceleration trigger: speed must be rising past the sensitivity threshold.
-            // Use raw accel so BLE jumps are not averaged away; also accept a clear speed rise.
-            let isAccelerating = speed >= minSpeed && (rawAccel > sens || speedRise > 0.6)
+            // Trigger when the measured positive acceleration reaches the adjustable threshold.
+            let isAccelerating = speed >= minSpeed && accel >= posAccel
             if enabled && isAccelerating {
                 lastWhineAccelUptime = now
             }
@@ -636,7 +650,7 @@ private final class RenderPipeline {
             // Keep sounding while inside the hold window (and still above min speed). Volume
             // ramps with speed; fresh acceleration adds a little extra loudness.
             let speedFactor = min(1.0, max(0, (speed - minSpeed) / 12.0))
-            let accelBoost = min(1.0, max(0, (accel - sens) / max(0.5, sens * 3.0)))
+            let accelBoost = min(1.0, max(0, (accel - posAccel) / max(0.5, posAccel * 3.0)))
             let envelope: Float = (enabled && withinHold && speed >= minSpeed)
                 ? Float(min(1.0, 0.3 + 0.35 * speedFactor + 0.35 * accelBoost))
                 : 0
@@ -2194,10 +2208,12 @@ final class DashboardController: ObservableObject {
             syncMotorWhineConfig()
         }
     }
-    /// Minimum acceleration (km/h per second) required to start the whine.
-    @Published var motorWhineSensitivity: Double = 3.0 {
+    /// Positive acceleration (km/h per second) required to start the whine.
+    /// The real a = Δv/Δt is computed from consecutive speed samples; the whine triggers
+    /// when acceleration reaches this value. Smaller = more sensitive.
+    @Published var motorPosAccel: Double = 3.0 {
         didSet {
-            UserDefaults.standard.set(max(0.5, min(20, motorWhineSensitivity)), forKey: "nd_motor_whine_sensitivity")
+            UserDefaults.standard.set(max(0.5, min(20, motorPosAccel)), forKey: "nd_motor_pos_accel")
             syncMotorWhineConfig()
         }
     }
@@ -2222,7 +2238,7 @@ final class DashboardController: ObservableObject {
             volume: motorWhineVolume,
             baseHz: motorWhineBaseHz,
             hzPerKmh: motorWhineHzPerKmh,
-            sensitivity: motorWhineSensitivity,
+            posAccel: motorPosAccel,
             minSpeed: motorWhineMinSpeed,
             holdSec: motorWhineHoldSec
         ))
@@ -2844,8 +2860,11 @@ final class DashboardController: ObservableObject {
         if d.object(forKey: "nd_motor_whine_slope") != nil {
             motorWhineHzPerKmh = d.double(forKey: "nd_motor_whine_slope")
         }
-        if d.object(forKey: "nd_motor_whine_sensitivity") != nil {
-            motorWhineSensitivity = d.double(forKey: "nd_motor_whine_sensitivity")
+        if d.object(forKey: "nd_motor_pos_accel") != nil {
+            motorPosAccel = d.double(forKey: "nd_motor_pos_accel")
+        } else if d.object(forKey: "nd_motor_whine_sensitivity") != nil {
+            // Migrate legacy sensitivity value into the new positive-acceleration threshold.
+            motorPosAccel = d.double(forKey: "nd_motor_whine_sensitivity")
         }
         if d.object(forKey: "nd_motor_whine_min_speed") != nil {
             motorWhineMinSpeed = d.double(forKey: "nd_motor_whine_min_speed")

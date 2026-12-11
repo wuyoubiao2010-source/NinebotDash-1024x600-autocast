@@ -2306,9 +2306,9 @@ private struct SettingsSheet: View {
                                     .frame(width: 82, alignment: .trailing)
                             }
                             HStack {
-                                Text("加速增响")
-                                Slider(value: $controller.motorWhineSensitivity, in: 0.5...12)
-                                Text(String(format: "%.1f", controller.motorWhineSensitivity))
+                                Text("加速度阈值")
+                                Slider(value: $controller.motorPosAccel, in: 0.5...12)
+                                Text(String(format: "%.1f", controller.motorPosAccel))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 30, alignment: .trailing)
@@ -2321,7 +2321,7 @@ private struct SettingsSheet: View {
                                     .foregroundStyle(.secondary)
                                     .frame(width: 44, alignment: .trailing)
                             }
-                            Text("加速触发发声；停止加速 \(String(format: "%.1f", controller.motorWhineHoldSec)) 秒后渐弱停止，再加速重新响起；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
+                            Text("实时加速度=速度变化÷时间(km/h/s)，加速达到阈值才响；停止加速 \(String(format: "%.1f", controller.motorWhineHoldSec)) 秒后渐弱停止，再加速重新响起；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
