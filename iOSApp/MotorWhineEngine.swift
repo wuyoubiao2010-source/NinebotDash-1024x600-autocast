@@ -7,24 +7,36 @@ import AVFoundation
 import Foundation
 
 /// Selectable engine timbres for the acceleration sound.
-/// `.motor` and the generic timbres are pure synthesis; `.hellcat` plays a REAL
-/// field recording of a big-block V8 bundled as an audio asset (Dodge Hellcat).
+/// `.motor` (the default) stays pure synthesis. `.jet`, `.hellcat`, `.tractor`
+/// and `.combustion` play REAL field recordings bundled as audio assets; each
+/// sample is pitch-shifted with vehicle speed (tape-style) in the render loop.
 enum MotorEngineSound: String, CaseIterable, Identifiable {
-    case motor       // default electric motor whine
-    case jet         // jet / airplane engine
-    case hellcat     // big-block V8 muscle car
-    case tractor     // farm tractor chug
-    case combustion  // internal-combustion engine
+    case motor       // default electric motor whine (synthesized)
+    case jet         // jet / airplane engine (real recording)
+    case hellcat     // big-block V8 muscle car (real recording)
+    case tractor     // farm tractor chug (real recording)
+    case combustion  // internal-combustion engine (real recording)
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .motor: return "默认 · 电机啸叫"
-        case .jet: return "飞机引擎"
+        case .jet: return "飞机引擎 · 真实录音"
         case .hellcat: return "道奇 地狱猫 · 真实录音"
-        case .tractor: return "拖拉机"
-        case .combustion: return "燃油内燃机"
+        case .tractor: return "拖拉机 · 真实录音"
+        case .combustion: return "燃油内燃机 · 真实录音"
+        }
+    }
+
+    /// Bundled recording asset name (nil for the synthesized default voice).
+    var recordingAsset: String? {
+        switch self {
+        case .motor: return nil
+        case .jet: return "jet_engine"
+        case .hellcat: return "dodge_hellcat_engine"
+        case .tractor: return "tractor_engine"
+        case .combustion: return "combustion_engine"
         }
     }
 }
@@ -62,12 +74,14 @@ final class MotorWhineEngine {
     private var smoothHz: Double = 120
     private var sampleRate: Double = 44100
 
-    // Real field-recording samples for the Dodge Hellcat voice. Decoded once on the
-    // main thread when the graph starts; the render block only reads this immutable
-    // buffer, so no file I/O or allocation happens on the real-time audio thread.
-    private var hellcatSamples: [Float] = []
-    private var hellcatSampleRate: Double = 22050
+    // Real field-recording samples, one per recorded voice, keyed by enum rawValue.
+    // Decoded once on the main thread when the graph starts; the render block only
+    // reads these immutable buffers, so no file I/O or allocation happens on the
+    // real-time audio thread. `.motor` is intentionally absent (pure synthesis).
+    private var recordedSamples: [String: [Float]] = [:]
+    private var recordedSampleRates: [String: Double] = [:]
     private var samplePos: Double = 0
+    private var activeSampleKey: String = ""
 
     /// Whether the user switch is on. When off, the controller stops calling update and we wind down.
     private var enabled = false
@@ -131,7 +145,8 @@ final class MotorWhineEngine {
         pulsePhase = 0
         noiseSeed = 0x9E3779B9
         samplePos = 0
-        loadHellcatSamplesIfNeeded()
+        activeSampleKey = ""
+        loadAllRecordedSamplesIfNeeded()
 
         let node = AVAudioSourceNode { [weak self] _, _, frameCount, abl -> OSStatus in
             guard let self else { return noErr }
@@ -167,32 +182,9 @@ final class MotorWhineEngine {
                         s = sin(ph) + 0.34 * sin(2 * ph) + 0.12 * sin(3 * ph)
                         s *= 0.92 + 0.08 * sin(ph * 0.013)
 
-                    case .jet:
-                        // Jet engine: deep rumble + broadband hiss + a high turbine whistle.
-                        let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
-                        let whistle = sin(ph * 5.0) * 0.18
-                        s = rumble + whistle + noise * 0.22
-                        s *= 0.9 + 0.1 * sin(ph * 0.007)
-
-                    case .hellcat:
-                        // REAL Dodge Hellcat V8 recording (see renderHellcatSample).
-                        s = self.renderHellcatSample(noise: noise)
-
-                    case .tractor:
-                        // Tractor: slow, heavy "putt-putt" amplitude chopping on a low tone.
-                        self.pulsePhase += 2.0 * Double.pi * 9.0 / self.sampleRate  // ~9 Hz chug
-                        if self.pulsePhase > 2.0 * Double.pi { self.pulsePhase -= 2.0 * Double.pi }
-                        let chop = 0.35 + 0.65 * max(0, sin(self.pulsePhase)) * max(0, sin(self.pulsePhase))
-                        let low = sin(ph * 0.5) + 0.25 * sin(ph)
-                        s = low * chop + noise * 0.08
-
-                    case .combustion:
-                        // Internal combustion: four-stroke pulse train with rich harmonics.
-                        self.pulsePhase += 2.0 * Double.pi * 14.0 / self.sampleRate // ~14 Hz firing
-                        if self.pulsePhase > 2.0 * Double.pi { self.pulsePhase -= 2.0 * Double.pi }
-                        let firing = exp(-6.0 * (1.0 + sin(self.pulsePhase)))       // sharp exhaust puff
-                        let harmonics = sin(ph * 0.5) * 0.4 + sin(ph) * 0.3 + sin(2 * ph) * 0.15
-                        s = harmonics + firing * 0.4 + noise * 0.05
+                    case .jet, .hellcat, .tractor, .combustion:
+                        // Real field recordings, pitch-shifted with speed (see renderRecordedSample).
+                        s = self.renderRecordedSample(sound: p.sound, noise: noise, ph: ph)
                     }
                     samples[i] = Float(max(-1.0, min(1.0, s))) * self.smoothGain * 0.5
                 }
@@ -213,22 +205,23 @@ final class MotorWhineEngine {
         }
     }
 
-    /// Produce one sample from the real Dodge Hellcat V8 recording with linear
-    /// interpolation. The sample advance rate follows `smoothHz` (tape-style pitch
-    /// shifting) so the engine note rises with vehicle speed. Falls back to a
-    /// synthesized big-block V8 if the asset could not be loaded.
+    /// Produce one sample from the selected real recording with linear interpolation.
+    /// The sample advance rate follows `smoothHz` (tape-style pitch shifting) so the
+    /// engine note rises with vehicle speed. If a recording is unavailable, falls back
+    /// to a lightweight synthesis characteristic of that voice.
     /// Called from the real-time render thread; touches only its own state.
-    private func renderHellcatSample(noise: Double) -> Double {
-        let samples = hellcatSamples
-        guard samples.count > 1 else {
-            pulsePhase += 2.0 * Double.pi * (smoothHz * 2.0) / sampleRate
-            if pulsePhase > 2.0 * Double.pi { pulsePhase -= 2.0 * Double.pi }
-            let g = sin(phase * 0.5) * 0.55 + sin(phase) * 0.3 + sin(phase * 1.5) * 0.15
-            let lumpy = 0.75 + 0.25 * sin(pulsePhase)
-            return g * lumpy + noise * 0.06
+    private func renderRecordedSample(sound: MotorEngineSound, noise: Double, ph: Double) -> Double {
+        let key = sound.rawValue
+        if activeSampleKey != key {
+            activeSampleKey = key
+            samplePos = 0
+        }
+        guard let samples = recordedSamples[key], samples.count > 1 else {
+            return renderFallback(sound: sound, noise: noise, ph: ph)
         }
         let rate = max(0.7, min(2.4, smoothHz / 120.0))
-        samplePos += rate * hellcatSampleRate / sampleRate
+        let srcRate = recordedSampleRates[key] ?? 22050
+        samplePos += rate * srcRate / sampleRate
         let n = Double(samples.count)
         while samplePos >= n { samplePos -= n }
         let i0 = Int(samplePos)
@@ -238,39 +231,70 @@ final class MotorWhineEngine {
         return Double(v) * 0.95 + noise * 0.01
     }
 
-    /// Decode the bundled real-engine recording once into a mono Float array on the
+    /// Synthesis fallback used only when a bundled recording cannot be decoded.
+    private func renderFallback(sound: MotorEngineSound, noise: Double, ph: Double) -> Double {
+        switch sound {
+        case .jet:
+            let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
+            let whistle = sin(ph * 5.0) * 0.18
+            return (rumble + whistle + noise * 0.22) * (0.9 + 0.1 * sin(ph * 0.007))
+        case .hellcat:
+            pulsePhase += 2.0 * Double.pi * (smoothHz * 2.0) / sampleRate
+            if pulsePhase > 2.0 * Double.pi { pulsePhase -= 2.0 * Double.pi }
+            let growl = sin(ph * 0.5) * 0.55 + sin(ph) * 0.3 + sin(ph * 1.5) * 0.15
+            return growl * (0.75 + 0.25 * sin(pulsePhase)) + noise * 0.06
+        case .tractor:
+            pulsePhase += 2.0 * Double.pi * 9.0 / sampleRate
+            if pulsePhase > 2.0 * Double.pi { pulsePhase -= 2.0 * Double.pi }
+            let chop = 0.35 + 0.65 * max(0, sin(pulsePhase)) * max(0, sin(pulsePhase))
+            return (sin(ph * 0.5) + 0.25 * sin(ph)) * chop + noise * 0.08
+        case .combustion:
+            pulsePhase += 2.0 * Double.pi * 14.0 / sampleRate
+            if pulsePhase > 2.0 * Double.pi { pulsePhase -= 2.0 * Double.pi }
+            let firing = exp(-6.0 * (1.0 + sin(pulsePhase)))
+            let harmonics = sin(ph * 0.5) * 0.4 + sin(ph) * 0.3 + sin(2 * ph) * 0.15
+            return harmonics + firing * 0.4 + noise * 0.05
+        case .motor:
+            return sin(ph) + 0.34 * sin(2 * ph) + 0.12 * sin(3 * ph)
+        }
+    }
+
+    /// Decode every bundled real-engine recording once into mono Float arrays on the
     /// calling (main) thread. Uses AVAudioFile's processing format so compressed
-    /// sources (mp3) decode correctly; the render loop only reads the immutable buffer.
-    private func loadHellcatSamplesIfNeeded() {
-        guard hellcatSamples.isEmpty,
-              let url = Bundle.main.url(forResource: "dodge_hellcat_engine", withExtension: "mp3")
-        else { return }
-        do {
-            let file = try AVAudioFile(forReading: url)
-            let fmt = file.processingFormat
-            let targetRate = fmt.sampleRate > 0 ? fmt.sampleRate : 22050
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(file.length)) else { return }
-            try file.read(into: buffer)
-            guard let ch = buffer.floatChannelData else { return }
-            let channels = Int(fmt.channelCount)
-            let frames = Int(buffer.frameLength)
-            var mono = [Float](repeating: 0, count: frames)
-            for i in 0..<frames {
-                var acc: Float = 0
-                for c in 0..<channels { acc += ch[c][i] }
-                mono[i] = acc / Float(max(1, channels))
+    /// sources (mp3) decode correctly; the render loop only reads immutable buffers.
+    private func loadAllRecordedSamplesIfNeeded() {
+        for sound in [MotorEngineSound.jet, .hellcat, .tractor, .combustion] {
+            guard let asset = sound.recordingAsset,
+                  recordedSamples[sound.rawValue] == nil,
+                  let url = Bundle.main.url(forResource: asset, withExtension: "mp3")
+            else { continue }
+            do {
+                let file = try AVAudioFile(forReading: url)
+                let fmt = file.processingFormat
+                let targetRate = fmt.sampleRate > 0 ? fmt.sampleRate : 22050
+                guard let buffer = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(file.length)) else { continue }
+                try file.read(into: buffer)
+                guard let ch = buffer.floatChannelData else { continue }
+                let channels = Int(fmt.channelCount)
+                let frames = Int(buffer.frameLength)
+                var mono = [Float](repeating: 0, count: frames)
+                for i in 0..<frames {
+                    var acc: Float = 0
+                    for c in 0..<channels { acc += ch[c][i] }
+                    mono[i] = acc / Float(max(1, channels))
+                }
+                // Normalize peak to ~0.9 to keep consistent loudness across voices.
+                var peak: Float = 0
+                for v in mono { peak = max(peak, abs(v)) }
+                if peak > 0.001 {
+                    let g: Float = 0.9 / peak
+                    for i in 0..<mono.count { mono[i] *= g }
+                }
+                recordedSamples[sound.rawValue] = mono
+                recordedSampleRates[sound.rawValue] = targetRate
+            } catch {
+                // Leave absent; render loop will use synthesis fallback for this voice.
             }
-            // Normalize peak to ~0.9 to keep a consistent loudness.
-            var peak: Float = 0
-            for v in mono { peak = max(peak, abs(v)) }
-            if peak > 0.001 {
-                let g: Float = 0.9 / peak
-                for i in 0..<mono.count { mono[i] *= g }
-            }
-            hellcatSamples = mono
-            hellcatSampleRate = targetRate
-        } catch {
-            hellcatSamples = []
         }
     }
 

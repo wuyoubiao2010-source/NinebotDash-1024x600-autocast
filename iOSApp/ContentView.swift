@@ -2281,11 +2281,24 @@ private struct SettingsSheet: View {
                     }
                     if controller.motorWhineEnabled {
                         VStack(alignment: .leading, spacing: 10) {
-                            Picker("音效", selection: $controller.motorSound) {
-                                ForEach(MotorEngineSound.allCases) { sound in
-                                    Text(sound.label).tag(sound)
+                            HStack(spacing: 12) {
+                                Picker("音效", selection: $controller.motorSound) {
+                                    ForEach(MotorEngineSound.allCases) { sound in
+                                        Text(sound.label).tag(sound)
+                                    }
                                 }
+                                Button {
+                                    SoundPreviewPlayer.shared.preview(controller.motorSound)
+                                } label: {
+                                    Label("试听", systemImage: "play.circle.fill")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
+                            Text("点“试听”可听当前所选音效的样例；行驶时音调会随车速升高")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                             HStack {
                                 Text("音量")
                                 Slider(value: $controller.motorWhineVolume, in: 0...1)
