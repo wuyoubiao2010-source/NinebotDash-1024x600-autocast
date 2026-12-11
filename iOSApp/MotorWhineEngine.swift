@@ -6,9 +6,9 @@
 import AVFoundation
 import Foundation
 
-/// Selectable engine timbres for the synthesized acceleration sound.
-/// `.motor` is the original default electric-motor whine; the rest are different
-/// synthesized engine characters (all pure synthesis, no audio assets).
+/// Selectable engine timbres for the acceleration sound.
+/// `.motor` and the generic timbres are pure synthesis; `.hellcat` plays a REAL
+/// field recording of a big-block V8 bundled as an audio asset (Dodge Hellcat).
 enum MotorEngineSound: String, CaseIterable, Identifiable {
     case motor       // default electric motor whine
     case jet         // jet / airplane engine
@@ -22,7 +22,7 @@ enum MotorEngineSound: String, CaseIterable, Identifiable {
         switch self {
         case .motor: return "默认 · 电机啸叫"
         case .jet: return "飞机引擎"
-        case .hellcat: return "福特野马 地狱猫"
+        case .hellcat: return "道奇 地狱猫 · 真实录音"
         case .tractor: return "拖拉机"
         case .combustion: return "燃油内燃机"
         }
@@ -61,6 +61,13 @@ final class MotorWhineEngine {
     private var smoothGain: Float = 0
     private var smoothHz: Double = 120
     private var sampleRate: Double = 44100
+
+    // Real field-recording samples for the Dodge Hellcat voice. Decoded once on the
+    // main thread when the graph starts; the render block only reads this immutable
+    // buffer, so no file I/O or allocation happens on the real-time audio thread.
+    private var hellcatSamples: [Float] = []
+    private var hellcatSampleRate: Double = 22050
+    private var samplePos: Double = 0
 
     /// Whether the user switch is on. When off, the controller stops calling update and we wind down.
     private var enabled = false
@@ -123,6 +130,8 @@ final class MotorWhineEngine {
         phase = 0
         pulsePhase = 0
         noiseSeed = 0x9E3779B9
+        samplePos = 0
+        loadHellcatSamplesIfNeeded()
 
         let node = AVAudioSourceNode { [weak self] _, _, frameCount, abl -> OSStatus in
             guard let self else { return noErr }
@@ -166,12 +175,8 @@ final class MotorWhineEngine {
                         s *= 0.9 + 0.1 * sin(ph * 0.007)
 
                     case .hellcat:
-                        // Big-block V8: low growl, odd/even harmonics and a lumpy idle pulse.
-                        self.pulsePhase += 2.0 * Double.pi * (self.smoothHz * 2.0) / self.sampleRate
-                        if self.pulsePhase > 2.0 * Double.pi { self.pulsePhase -= 2.0 * Double.pi }
-                        let growl = sin(ph * 0.5) * 0.55 + sin(ph) * 0.3 + sin(ph * 1.5) * 0.15
-                        let lumpy = 0.75 + 0.25 * sin(self.pulsePhase)
-                        s = growl * lumpy + noise * 0.06
+                        // REAL Dodge Hellcat V8 recording (see renderHellcatSample).
+                        s = self.renderHellcatSample(noise: noise)
 
                     case .tractor:
                         // Tractor: slow, heavy "putt-putt" amplitude chopping on a low tone.
@@ -205,6 +210,67 @@ final class MotorWhineEngine {
         } catch {
             engine = nil
             isRunning = false
+        }
+    }
+
+    /// Produce one sample from the real Dodge Hellcat V8 recording with linear
+    /// interpolation. The sample advance rate follows `smoothHz` (tape-style pitch
+    /// shifting) so the engine note rises with vehicle speed. Falls back to a
+    /// synthesized big-block V8 if the asset could not be loaded.
+    /// Called from the real-time render thread; touches only its own state.
+    private func renderHellcatSample(noise: Double) -> Double {
+        let samples = hellcatSamples
+        guard samples.count > 1 else {
+            pulsePhase += 2.0 * Double.pi * (smoothHz * 2.0) / sampleRate
+            if pulsePhase > 2.0 * Double.pi { pulsePhase -= 2.0 * Double.pi }
+            let g = sin(phase * 0.5) * 0.55 + sin(phase) * 0.3 + sin(phase * 1.5) * 0.15
+            let lumpy = 0.75 + 0.25 * sin(pulsePhase)
+            return g * lumpy + noise * 0.06
+        }
+        let rate = max(0.7, min(2.4, smoothHz / 120.0))
+        samplePos += rate * hellcatSampleRate / sampleRate
+        let n = Double(samples.count)
+        while samplePos >= n { samplePos -= n }
+        let i0 = Int(samplePos)
+        let i1 = (i0 + 1) % samples.count
+        let frac = Float(samplePos - Double(i0))
+        let v = samples[i0] * (1.0 - frac) + samples[i1] * frac
+        return Double(v) * 0.95 + noise * 0.01
+    }
+
+    /// Decode the bundled real-engine recording once into a mono Float array on the
+    /// calling (main) thread. Uses AVAudioFile's processing format so compressed
+    /// sources (mp3) decode correctly; the render loop only reads the immutable buffer.
+    private func loadHellcatSamplesIfNeeded() {
+        guard hellcatSamples.isEmpty,
+              let url = Bundle.main.url(forResource: "dodge_hellcat_engine", withExtension: "mp3")
+        else { return }
+        do {
+            let file = try AVAudioFile(forReading: url)
+            let fmt = file.processingFormat
+            let targetRate = fmt.sampleRate > 0 ? fmt.sampleRate : 22050
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(file.length)) else { return }
+            try file.read(into: buffer)
+            guard let ch = buffer.floatChannelData else { return }
+            let channels = Int(fmt.channelCount)
+            let frames = Int(buffer.frameLength)
+            var mono = [Float](repeating: 0, count: frames)
+            for i in 0..<frames {
+                var acc: Float = 0
+                for c in 0..<channels { acc += ch[c][i] }
+                mono[i] = acc / Float(max(1, channels))
+            }
+            // Normalize peak to ~0.9 to keep a consistent loudness.
+            var peak: Float = 0
+            for v in mono { peak = max(peak, abs(v)) }
+            if peak > 0.001 {
+                let g: Float = 0.9 / peak
+                for i in 0..<mono.count { mono[i] *= g }
+            }
+            hellcatSamples = mono
+            hellcatSampleRate = targetRate
+        } catch {
+            hellcatSamples = []
         }
     }
 

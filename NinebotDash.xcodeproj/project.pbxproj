@@ -127,6 +127,7 @@
 		134270D61F73D55892F3F69B /* AudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */; };
 		A1B2C3D4E5F60718293A4B5D /* MotorWhineEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */; };
 		B2C3D4E5F60718293A4B5C6E /* BrakeBeepEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* BrakeBeepEngine.swift */; };
+		F1A2B3C4D5E60718293A4F02 /* dodge_hellcat_engine.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4F01 /* dodge_hellcat_engine.mp3 */; };
 		AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */; };
 		121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */; };
 		F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */; };
@@ -383,6 +384,7 @@
 		A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioSessionCoordinator.swift"; path = "iOSApp/AudioSessionCoordinator.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MotorWhineEngine.swift"; path = "iOSApp/MotorWhineEngine.swift"; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* BrakeBeepEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BrakeBeepEngine.swift"; path = "iOSApp/BrakeBeepEngine.swift"; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4F01 /* dodge_hellcat_engine.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "dodge_hellcat_engine.mp3"; path = "iOSApp/dodge_hellcat_engine.mp3"; sourceTree = "<group>"; };
 		767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BLESettingsView.swift"; path = "iOSApp/BLESettingsView.swift"; sourceTree = "<group>"; };
 		D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackgroundKeepAlive.swift"; path = "iOSApp/BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
 		CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BatterySettingsView.swift"; path = "iOSApp/BatterySettingsView.swift"; sourceTree = "<group>"; };
@@ -780,6 +782,7 @@
 				A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */,
 				A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */,
 				B2C3D4E5F60718293A4B5C6D /* BrakeBeepEngine.swift */,
+				F1A2B3C4D5E60718293A4F01 /* dodge_hellcat_engine.mp3 */,
 				767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */,
 				D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */,
 				CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */,
@@ -892,6 +895,7 @@
 				0AFAC2D722BC8BE11E3A43CD /* bf3_scepter.png in Resources */,
 				5E01885A7D324EAFF15B31C1 /* bf3_tail.png in Resources */,
 				E4230F76FBBCBB92C5F84620 /* bigfish_ahoge.png in Resources */,
+				F1A2B3C4D5E60718293A4F02 /* dodge_hellcat_engine.mp3 in Resources */,
 				1CB9113B9681A592C39630E8 /* bigfish_arm_wave.png in Resources */,
 				E824CCCD0E71D5250F54BE73 /* bigfish_body.png in Resources */,
 				D03E37CC581BC2B0BF9C4964 /* bigfish_fin_l.png in Resources */,
