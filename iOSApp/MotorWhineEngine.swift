@@ -7,12 +7,12 @@ import AVFoundation
 import Foundation
 
 /// Selectable engine timbres for the acceleration sound.
-/// `.motor` (the default) stays pure synthesis. `.jet`, `.hellcat`, `.tractor`
+/// `.motor` (the default) and `.jet` are pure synthesis. `.hellcat`, `.tractor`
 /// and `.combustion` play REAL field recordings bundled as audio assets; each
 /// sample is pitch-shifted with vehicle speed (tape-style) in the render loop.
 enum MotorEngineSound: String, CaseIterable, Identifiable {
     case motor       // default electric motor whine (synthesized)
-    case jet         // jet / airplane engine (real recording)
+    case jet         // jet / airplane engine (synthesized)
     case hellcat     // big-block V8 muscle car (real recording)
     case tractor     // farm tractor chug (real recording)
     case combustion  // internal-combustion engine (real recording)
@@ -22,18 +22,18 @@ enum MotorEngineSound: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .motor: return "默认 · 电机啸叫"
-        case .jet: return "飞机引擎 · 真实录音"
+        case .jet: return "飞机引擎"
         case .hellcat: return "道奇 地狱猫 · 真实录音"
         case .tractor: return "拖拉机 · 真实录音"
         case .combustion: return "燃油内燃机 · 真实录音"
         }
     }
 
-    /// Bundled recording asset name (nil for the synthesized default voice).
+    /// Bundled recording asset name (nil for synthesized voices).
     var recordingAsset: String? {
         switch self {
         case .motor: return nil
-        case .jet: return "jet_engine"
+        case .jet: return nil
         case .hellcat: return "dodge_hellcat_engine"
         case .tractor: return "tractor_engine"
         case .combustion: return "combustion_engine"
@@ -182,7 +182,14 @@ final class MotorWhineEngine {
                         s = sin(ph) + 0.34 * sin(2 * ph) + 0.12 * sin(3 * ph)
                         s *= 0.92 + 0.08 * sin(ph * 0.013)
 
-                    case .jet, .hellcat, .tractor, .combustion:
+                    case .jet:
+                        // Jet engine: synthesized deep rumble + broadband hiss + turbine whistle.
+                        let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
+                        let whistle = sin(ph * 5.0) * 0.18
+                        s = rumble + whistle + noise * 0.22
+                        s *= 0.9 + 0.1 * sin(ph * 0.007)
+
+                    case .hellcat, .tractor, .combustion:
                         // Real field recordings, pitch-shifted with speed (see renderRecordedSample).
                         s = self.renderRecordedSample(sound: p.sound, noise: noise, ph: ph)
                     }
@@ -263,7 +270,7 @@ final class MotorWhineEngine {
     /// calling (main) thread. Uses AVAudioFile's processing format so compressed
     /// sources (mp3) decode correctly; the render loop only reads immutable buffers.
     private func loadAllRecordedSamplesIfNeeded() {
-        for sound in [MotorEngineSound.jet, .hellcat, .tractor, .combustion] {
+        for sound in [MotorEngineSound.hellcat, .tractor, .combustion] {
             guard let asset = sound.recordingAsset,
                   recordedSamples[sound.rawValue] == nil,
                   let url = Bundle.main.url(forResource: asset, withExtension: "mp3")
