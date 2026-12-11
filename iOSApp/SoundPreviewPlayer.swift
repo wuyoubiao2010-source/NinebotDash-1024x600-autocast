@@ -24,6 +24,7 @@ final class SoundPreviewPlayer {
         switch sound {
         case .motor:        return "motor_preview"
         case .jet:          return "jet_engine"
+        case .jetClassic:   return "jet_classic"
         case .jetScreech1:  return "jet_screech_s1"
         case .jetScreech2:  return "jet_screech_s2"
         case .jetScreech3:  return "jet_screech_s3"

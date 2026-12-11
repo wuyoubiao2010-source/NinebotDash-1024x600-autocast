@@ -13,6 +13,7 @@ import Foundation
 enum MotorEngineSound: String, CaseIterable, Identifiable {
     case motor          // default electric motor whine (synthesized)
     case jet            // jet / airplane engine (synthesized, deep filtered roar)
+    case jetClassic     // V1.8.2 original first-version jet (raw white-noise hiss, synthesized)
     case jetScreech1    // V1.8.1 jet takeoff screech - subtle (synthesized)
     case jetScreech2    // V1.8.1 jet takeoff screech - standard (synthesized)
     case jetScreech3    // V1.8.1 jet takeoff screech - intense (synthesized)
@@ -26,6 +27,7 @@ enum MotorEngineSound: String, CaseIterable, Identifiable {
         switch self {
         case .motor: return "默认 · 电机啸叫"
         case .jet: return "飞机引擎"
+        case .jetClassic: return "飞机引擎 · 初代原版"
         case .jetScreech1: return "飞机起飞尖叫 · 轻微"
         case .jetScreech2: return "飞机起飞尖叫 · 标准"
         case .jetScreech3: return "飞机起飞尖叫 · 强烈"
@@ -41,7 +43,7 @@ enum MotorEngineSound: String, CaseIterable, Identifiable {
     /// Bundled recording asset name (nil for synthesized voices).
     var recordingAsset: String? {
         switch self {
-        case .motor, .jet, .jetScreech1, .jetScreech2, .jetScreech3: return nil
+        case .motor, .jet, .jetClassic, .jetScreech1, .jetScreech2, .jetScreech3: return nil
         case .hellcat: return "dodge_hellcat_engine"
         case .tractor: return "tractor_engine"
         case .combustion: return "combustion_engine"
@@ -223,6 +225,10 @@ final class MotorWhineEngine {
                         // V1.7.9 high-fidelity jet: smooth filtered roar + layered turbine whine.
                         s = self.renderJetSample(ph: ph, noise: noise)
 
+                    case .jetClassic:
+                        // V1.8.2 original first-version jet: raw white-noise hiss + rumble + whistle.
+                        s = self.renderJetClassicSample(ph: ph, noise: noise)
+
                     case .jetScreech1, .jetScreech2, .jetScreech3:
                         // V1.8.1 jet takeoff screech (S1/S2/S3) with vibrato + beat.
                         s = self.renderJetScreechSample(sound: p.sound, noise: noise)
@@ -283,6 +289,20 @@ final class MotorWhineEngine {
         jetHPX = saturated
         jetHPY = y
         return y
+    }
+
+    /// V1.8.2 — the ORIGINAL first-version jet synthesis (user asked to bring it back
+    /// as its own selectable option). This is intentionally the raw, un-filtered
+    /// algorithm from V1.7.5/V1.7.8: deep subharmonic rumble + a single high whistle
+    /// + RAW LCG white noise directly added (`noise * 0.22`), with the slow throb.
+    /// No low-pass shaping and no DC blocker — that is exactly the "沙沙气流感"
+    /// of the very first version. Pure function, no self state, keeps the render
+    /// closure light for the Swift type checker.
+    private func renderJetClassicSample(ph: Double, noise: Double) -> Double {
+        let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
+        let whistle = sin(ph * 5.0) * 0.18
+        let s = (rumble + whistle + noise * 0.22) * (0.9 + 0.1 * sin(ph * 0.007))
+        return s
     }
 
     /// V1.8.1 — jet takeoff "尖叫/吱吱" screech synthesis (S1 subtle / S2 standard / S3 intense).
@@ -379,6 +399,8 @@ final class MotorWhineEngine {
         switch sound {
         case .jet:
             return renderJetSample(ph: ph, noise: noise)
+        case .jetClassic:
+            return renderJetClassicSample(ph: ph, noise: noise)
         case .jetScreech1, .jetScreech2, .jetScreech3:
             return renderJetScreechSample(sound: sound, noise: noise)
         case .hellcat:
