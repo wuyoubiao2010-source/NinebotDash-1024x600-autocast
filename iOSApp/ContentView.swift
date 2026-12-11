@@ -2362,12 +2362,12 @@ private struct SettingsSheet: View {
                                     .frame(width: 38, alignment: .trailing)
                             }
                             HStack {
-                                Text("刹车灵敏度")
-                                Slider(value: $controller.brakeBeepSensitivity, in: 1...30)
-                                Text(String(format: "%.0f", controller.brakeBeepSensitivity))
+                                Text("负加速度阈值")
+                                Slider(value: $controller.brakeNegAccel, in: 0.5...30)
+                                Text(String(format: "%.1f", controller.brakeNegAccel))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 30, alignment: .trailing)
+                                    .frame(width: 34, alignment: .trailing)
                             }
                             HStack {
                                 Text("缓冲时长")
@@ -2377,7 +2377,7 @@ private struct SettingsSheet: View {
                                     .foregroundStyle(.secondary)
                                     .frame(width: 44, alignment: .trailing)
                             }
-                            Text("减速触发蜂鸣；停止刹车 \(String(format: "%.1f", controller.brakeBeepHoldSec)) 秒后停止；数值越小越灵敏，低于 5 km/h 不响")
+                            Text("实时负加速度=速度变化÷时间(km/h/s)，减速达到阈值才响；停止刹车 \(String(format: "%.1f", controller.brakeBeepHoldSec)) 秒后停止；阈值越小越灵敏，低于 5 km/h 不响")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }

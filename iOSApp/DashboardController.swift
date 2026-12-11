@@ -39,7 +39,10 @@ private struct BrakeBeepConfig {
     var enabled: Bool = false
     var toneHz: Double = 900        // pitch of each beep
     var beepHz: Double = 3.0        // beeps per second
-    var sensitivity: Double = 8.0   // min deceleration (km/h per second) to trigger
+    /// Magnitude of negative acceleration (km/h per second) required to trigger.
+    /// The real acceleration a = Δv/Δt is computed from consecutive BLE speed samples;
+    /// braking is detected when -a (deceleration) reaches this adjustable threshold.
+    var negAccel: Double = 5.0
     var minSpeed: Double = 5.0      // only beep above this speed
     var holdSec: Double = 1.5       // keep beeping this long after braking stops
     var volume: Double = 0.7        // 0...1
@@ -81,6 +84,9 @@ private final class RenderPipeline {
     private var lastBrakeUptime: Double = 0
     private var lastBrakeTriggerUptime: Double = 0
     private var lastBrakeFeedUptime: Double = 0
+    /// Most recent measured deceleration magnitude (km/h per second), from real Δv/Δt.
+    /// Used for the trigger test and the volume envelope; refreshed on each BLE speed sample.
+    private var lastMeasuredDecel: Double = 0
     private var brakeBeepConfig = BrakeBeepConfig()
     /// Whether the braking beep is currently sounding (drives the blinking side light bars).
     private var brakeSoundActive: Bool = false
@@ -643,31 +649,44 @@ private final class RenderPipeline {
             }
         }
 
-        // --- Braking beep: "嘟嘟嘟" on a falling speed edge, held for a configurable tail ---
-        // Track the speed差分 on every frame (not throttled) so a single BLE deceleration jump
-        // is not missed. Once braking is detected we stamp the moment and keep beeping until
-        // holdSec passes with no fresh deceleration; pitch/rhythm follow the config.
-        if now - lastBrakeUptime > 2.0 || dt <= 0 {
-            lastBrakeSpeed = snap.speedKmh
+        // --- Braking beep: "嘟嘟嘟" driven by real negative acceleration a = Δv/Δt ---
+        // BLE speed arrives in discrete samples. Compute acceleration only when the value
+        // actually changes, using the REAL gap between changes (not the ~16ms render step),
+        // so the adjustable negative-acceleration threshold reflects physical braking.
+        // Once triggered we hold the beep until holdSec elapses with no fresh deceleration.
+        let speedNow = snap.speedKmh
+        let speedDelta = speedNow - lastBrakeSpeed
+        if abs(speedDelta) > 0.05 {
+            // A genuine new speed sample: derive acceleration from real speed & time.
+            let dtSample = now - lastBrakeUptime
+            if dtSample > 0 {
+                let accel = speedDelta / dtSample      // km/h per second; negative when slowing
+                lastMeasuredDecel = max(0, -accel)     // deceleration magnitude
+            }
+            lastBrakeSpeed = speedNow
             lastBrakeUptime = now
+        } else if now - lastBrakeUptime > 2.0 || dt <= 0 {
+            // No movement for a long time: resync baseline, forget stale deceleration.
+            lastBrakeSpeed = speedNow
+            lastBrakeUptime = now
+            lastMeasuredDecel = 0
+        } else if now - lastBrakeUptime > 0.35 {
+            // Speed steady after a braking event: decay measured deceleration so it stops
+            // re-triggering; the hold window keeps the beep going briefly.
+            lastMeasuredDecel = max(0, lastMeasuredDecel - dt * max(2, lastMeasuredDecel * 2))
         }
-        let dtBrake = now - lastBrakeUptime
-        let speedDrop = lastBrakeSpeed - snap.speedKmh
-        let deceleration = dtBrake > 0 ? speedDrop / dtBrake : 0
-        lastBrakeSpeed = snap.speedKmh
-        lastBrakeUptime = now
         if now - lastBrakeFeedUptime >= 0.06 {
             lastBrakeFeedUptime = now
             let brakeEnabled = curBrakeCfg.enabled && !curDemo
-            // A meaningful deceleration, or a clear speed drop between BLE samples.
+            // Trigger when the measured negative acceleration reaches the adjustable threshold.
             let isBraking = snap.speedKmh >= curBrakeCfg.minSpeed
-                && (deceleration > curBrakeCfg.sensitivity || speedDrop > 0.8)
+                && lastMeasuredDecel >= curBrakeCfg.negAccel
             if brakeEnabled && isBraking {
                 lastBrakeTriggerUptime = now
             }
             let withinBrakeHold = now - lastBrakeTriggerUptime <= max(0, curBrakeCfg.holdSec)
             let brakeGain: Float = (brakeEnabled && withinBrakeHold && snap.speedKmh >= curBrakeCfg.minSpeed)
-                ? Float(curBrakeCfg.volume) * Float(min(1.0, 0.55 + 0.45 * min(1.0, deceleration / max(1, curBrakeCfg.sensitivity * 3))))
+                ? Float(curBrakeCfg.volume) * Float(min(1.0, 0.55 + 0.45 * min(1.0, lastMeasuredDecel / max(1, curBrakeCfg.negAccel * 3))))
                 : 0
             if !brakeEnabled {
                 brakeBeep.setEnabled(false)
@@ -2233,10 +2252,12 @@ final class DashboardController: ObservableObject {
             syncBrakeBeepConfig()
         }
     }
-    /// Minimum deceleration (km/h per second) to trigger the beep.
-    @Published var brakeBeepSensitivity: Double = 8.0 {
+    /// Negative-acceleration magnitude (km/h per second) required to trigger the beep.
+    /// The real a = Δv/Δt is computed from consecutive speed samples; braking triggers
+    /// when the deceleration magnitude reaches this value. Smaller = more sensitive.
+    @Published var brakeNegAccel: Double = 5.0 {
         didSet {
-            UserDefaults.standard.set(max(1, min(30, brakeBeepSensitivity)), forKey: "nd_brake_beep_sensitivity")
+            UserDefaults.standard.set(max(0.5, min(30, brakeNegAccel)), forKey: "nd_brake_neg_accel")
             syncBrakeBeepConfig()
         }
     }
@@ -2260,7 +2281,7 @@ final class DashboardController: ObservableObject {
             enabled: brakeBeepEnabled,
             toneHz: brakeBeepToneHz,
             beepHz: brakeBeepHz,
-            sensitivity: brakeBeepSensitivity,
+            negAccel: brakeNegAccel,
             minSpeed: 5.0,
             holdSec: brakeBeepHoldSec,
             volume: brakeBeepVolume
@@ -2841,8 +2862,11 @@ final class DashboardController: ObservableObject {
         if d.object(forKey: "nd_brake_beep_hz") != nil {
             brakeBeepHz = d.double(forKey: "nd_brake_beep_hz")
         }
-        if d.object(forKey: "nd_brake_beep_sensitivity") != nil {
-            brakeBeepSensitivity = d.double(forKey: "nd_brake_beep_sensitivity")
+        if d.object(forKey: "nd_brake_neg_accel") != nil {
+            brakeNegAccel = d.double(forKey: "nd_brake_neg_accel")
+        } else if d.object(forKey: "nd_brake_beep_sensitivity") != nil {
+            // Migrate legacy sensitivity value into the new negative-acceleration threshold.
+            brakeNegAccel = d.double(forKey: "nd_brake_beep_sensitivity")
         }
         if d.object(forKey: "nd_brake_beep_volume") != nil {
             brakeBeepVolume = d.double(forKey: "nd_brake_beep_volume")
