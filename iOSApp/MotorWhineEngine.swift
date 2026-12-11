@@ -74,6 +74,18 @@ final class MotorWhineEngine {
     private var smoothHz: Double = 120
     private var sampleRate: Double = 44100
 
+    // Jet (V1.7.9 high-fidelity resynthesis) state, kept per-engine and only
+    // touched on the real-time render thread. A two-pole low-pass turns the
+    // raw LCG white noise into a smooth low/mid roar (removing the harsh hiss
+    // that read as "static" in V1.7.8), and a DC blocker removes the subharmonic
+    // bias introduced by tanh saturation so the low end stays tight.
+    private var jetNoiseLP1: Double = 0
+    private var jetNoiseLP2: Double = 0
+    private var jetNoiseCoeff: Double = 0.1   // recomputed from sampleRate at graph start
+    private var jetHPX: Double = 0
+    private var jetHPY: Double = 0
+    private let jetDCR: Double = 0.995
+
     // Real field-recording samples, one per recorded voice, keyed by enum rawValue.
     // Decoded once on the main thread when the graph starts; the render block only
     // reads these immutable buffers, so no file I/O or allocation happens on the
@@ -146,6 +158,12 @@ final class MotorWhineEngine {
         noiseSeed = 0x9E3779B9
         samplePos = 0
         activeSampleKey = ""
+        // Jet filter coefficients / state (700 Hz two-pole low-pass at this rate).
+        jetNoiseLP1 = 0
+        jetNoiseLP2 = 0
+        jetNoiseCoeff = 1.0 - exp(-2.0 * Double.pi * 700.0 / sampleRate)
+        jetHPX = 0
+        jetHPY = 0
         loadAllRecordedSamplesIfNeeded()
 
         let node = AVAudioSourceNode { [weak self] _, _, frameCount, abl -> OSStatus in
@@ -183,11 +201,8 @@ final class MotorWhineEngine {
                         s *= 0.92 + 0.08 * sin(ph * 0.013)
 
                     case .jet:
-                        // Jet engine: synthesized deep rumble + broadband hiss + turbine whistle.
-                        let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
-                        let whistle = sin(ph * 5.0) * 0.18
-                        s = rumble + whistle + noise * 0.22
-                        s *= 0.9 + 0.1 * sin(ph * 0.007)
+                        // V1.7.9 high-fidelity jet: smooth filtered roar + layered turbine whine.
+                        s = self.renderJetSample(ph: ph, noise: noise)
 
                     case .hellcat, .tractor, .combustion:
                         // Real field recordings, pitch-shifted with speed (see renderRecordedSample).
@@ -210,6 +225,37 @@ final class MotorWhineEngine {
             engine = nil
             isRunning = false
         }
+    }
+
+    /// V1.7.9 high-fidelity jet engine synthesis.
+    /// The old V1.7.8 voice added raw LCG white noise directly (`noise * 0.22`),
+    /// which produced a harsh broadband hiss perceived as "static/杂音". Here the
+    /// noise is first shaped by a two-pole ~700 Hz low-pass into a smooth roar,
+    /// the rumble uses three gently detuned subharmonics for natural beating,
+    /// turbine whine is a small stack of higher partials, and a soft tanh
+    /// saturation plus a DC blocker keep the output clean and click-free.
+    /// Extracted into its own method so the real-time AVAudioSourceNode closure
+    /// stays small enough for the Swift type checker.
+    /// Called only from the render thread; touches only self-owned state.
+    private func renderJetSample(ph: Double, noise: Double) -> Double {
+        // Two-pole low-pass on raw white noise -> smooth low/mid roar (no hiss).
+        jetNoiseLP1 += jetNoiseCoeff * (noise - jetNoiseLP1)
+        jetNoiseLP2 += jetNoiseCoeff * (jetNoiseLP1 - jetNoiseLP2)
+        let roar = jetNoiseLP2 * 3.2
+
+        // Layered subharmonic rumble, slightly detuned for natural beating.
+        let rumble = 0.42 * sin(ph * 0.5) + 0.26 * sin(ph * 0.25 + 0.3) + 0.14 * sin(ph * 0.503)
+        // Turbine whine: higher partials that rise with pitch, purely tonal.
+        let whine = 0.10 * sin(ph * 3.0) + 0.06 * sin(ph * 5.0) + 0.03 * sin(ph * 7.0)
+        // Slow throb envelope.
+        let env = 0.88 + 0.12 * sin(ph * 0.006)
+
+        let saturated = tanh(((rumble + whine) * env + roar * 0.20) * 1.3)
+        // DC blocker: strip the subharmonic/bias introduced by saturation.
+        let y = saturated - jetHPX + jetDCR * jetHPY
+        jetHPX = saturated
+        jetHPY = y
+        return y
     }
 
     /// Produce one sample from the selected real recording with linear interpolation.
@@ -242,9 +288,7 @@ final class MotorWhineEngine {
     private func renderFallback(sound: MotorEngineSound, noise: Double, ph: Double) -> Double {
         switch sound {
         case .jet:
-            let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
-            let whistle = sin(ph * 5.0) * 0.18
-            return (rumble + whistle + noise * 0.22) * (0.9 + 0.1 * sin(ph * 0.007))
+            return renderJetSample(ph: ph, noise: noise)
         case .hellcat:
             pulsePhase += 2.0 * Double.pi * (smoothHz * 2.0) / sampleRate
             if pulsePhase > 2.0 * Double.pi { pulsePhase -= 2.0 * Double.pi }
