@@ -19,6 +19,15 @@ import NinebotDashCore
 /// `.duckOthers`. While `BackgroundKeepAlive` holds the session we must NEVER call
 /// `setActive(false)` when a spoken line finishes — only clear `.duckOthers` to restore the
 /// rider's music while preserving lock-screen streaming.
+/// V1.8.0 — unified master volume multiplier for every user-facing alert sound
+/// (motor whine / engine timbres + braking beep + preview audition). Applied as a
+/// clean scalar at the final output stage so timbre and sound quality are unchanged.
+/// Every engine already clamps its waveform to [-1,1] and caps its envelope at 1.0,
+/// so doubling keeps peaks within full scale (no clipping / distortion).
+enum PromptAudioGain {
+    static let master: Float = 2.0
+}
+
 final class AudioSessionCoordinator {
     static let shared = AudioSessionCoordinator()
 

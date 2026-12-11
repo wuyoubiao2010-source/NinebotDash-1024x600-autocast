@@ -39,7 +39,9 @@ final class SoundPreviewPlayer {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
             let p = try AVAudioPlayer(contentsOf: url)
-            p.volume = 0.85
+            // V1.8.0: raise audition volume to the max clean level. Preview mp3s already
+            // peak near full scale, so 1.0 is the loudest setting without clipping.
+            p.volume = min(1.0, 0.85 * PromptAudioGain.master)
             p.prepareToPlay()
             p.play()
             player = p

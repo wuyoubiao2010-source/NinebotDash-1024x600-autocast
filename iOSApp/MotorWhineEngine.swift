@@ -208,7 +208,11 @@ final class MotorWhineEngine {
                         // Real field recordings, pitch-shifted with speed (see renderRecordedSample).
                         s = self.renderRecordedSample(sound: p.sound, noise: noise, ph: ph)
                     }
-                    samples[i] = Float(max(-1.0, min(1.0, s))) * self.smoothGain * 0.5
+                    // V1.8.0: unified 2x master volume. `s` is already clamped to [-1,1] and
+                    // smoothGain <= 1.0, so this stays within full scale; the final clamp is a
+                    // belt-and-braces guard against any transient overshoot (no distortion).
+                    let out = Float(max(-1.0, min(1.0, s))) * self.smoothGain * 0.5 * PromptAudioGain.master
+                    samples[i] = max(-1.0, min(1.0, out))
                 }
             }
             return noErr

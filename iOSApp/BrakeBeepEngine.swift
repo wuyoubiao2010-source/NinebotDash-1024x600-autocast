@@ -123,7 +123,11 @@ final class BrakeBeepEngine {
                     }
                     // Slightly square-ish timbre (fundamental + 3rd harmonic) for a clearer "嘟".
                     let wave = sin(self.tonePhase) + 0.22 * sin(3 * self.tonePhase)
-                    samples[i] = Float(wave * gate) * self.smoothGain * 0.32
+                    // V1.8.0: unified 2x master volume (same gain as motor whine / preview).
+                    // Peak wave ~1.22, gate <=1, smoothGain <=1 -> ~0.39 before gain; doubling
+                    // keeps it near 0.78, within full scale. Final clamp guards transients.
+                    let out = Float(wave * gate) * self.smoothGain * 0.32 * PromptAudioGain.master
+                    samples[i] = max(-1.0, min(1.0, out))
                 }
             }
             return noErr
