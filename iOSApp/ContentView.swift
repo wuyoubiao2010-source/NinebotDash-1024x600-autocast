@@ -2281,6 +2281,11 @@ private struct SettingsSheet: View {
                     }
                     if controller.motorWhineEnabled {
                         VStack(alignment: .leading, spacing: 10) {
+                            Picker("音效", selection: $controller.motorSound) {
+                                ForEach(MotorEngineSound.allCases) { sound in
+                                    Text(sound.label).tag(sound)
+                                }
+                            }
                             HStack {
                                 Text("音量")
                                 Slider(value: $controller.motorWhineVolume, in: 0...1)

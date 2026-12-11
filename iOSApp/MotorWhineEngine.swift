@@ -6,7 +6,30 @@
 import AVFoundation
 import Foundation
 
-/// Synthesizes a continuous electric-motor whine ("吱吱声") whose pitch rises with vehicle speed.
+/// Selectable engine timbres for the synthesized acceleration sound.
+/// `.motor` is the original default electric-motor whine; the rest are different
+/// synthesized engine characters (all pure synthesis, no audio assets).
+enum MotorEngineSound: String, CaseIterable, Identifiable {
+    case motor       // default electric motor whine
+    case jet         // jet / airplane engine
+    case hellcat     // big-block V8 muscle car
+    case tractor     // farm tractor chug
+    case combustion  // internal-combustion engine
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .motor: return "默认 · 电机啸叫"
+        case .jet: return "飞机引擎"
+        case .hellcat: return "福特野马 地狱猫"
+        case .tractor: return "拖拉机"
+        case .combustion: return "燃油内燃机"
+        }
+    }
+}
+
+/// Synthesizes a continuous engine sound whose pitch rises with vehicle speed.
 ///
 /// Design notes:
 /// - Pure synthesis via `AVAudioSourceNode`: no bundled audio assets, no rate-adjusted player.
@@ -22,6 +45,7 @@ final class MotorWhineEngine {
         var targetHz: Double = 120
         var gain: Float = 0            // 0...1
         var smoothSeconds: Double = 0.12
+        var sound: MotorEngineSound = .motor
     }
 
     private let paramsLock = NSLock()
@@ -32,6 +56,8 @@ final class MotorWhineEngine {
     private var isRunning = false
 
     private var phase: Double = 0
+    private var pulsePhase: Double = 0      // slow amplitude-modulation phase (engine "putt")
+    private var noiseSeed: UInt32 = 0x9E3779B9  // deterministic LCG for engine noise
     private var smoothGain: Float = 0
     private var smoothHz: Double = 120
     private var sampleRate: Double = 44100
@@ -44,7 +70,7 @@ final class MotorWhineEngine {
     func setEnabled(_ on: Bool) {
         enabled = on
         if !on {
-            setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: cached.smoothSeconds))
+            setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: cached.smoothSeconds, sound: cached.sound))
             scheduleStopWhenSilent()
         }
     }
@@ -52,21 +78,22 @@ final class MotorWhineEngine {
     /// Feed the latest telemetry-derived sound parameters.
     /// - `targetHz`: pitch mapped from speed (Hz)
     /// - `gain`: 0...1 loudness (already includes user volume and acceleration envelope)
-    func update(targetHz: Double, gain: Float, smoothSeconds: Double = 0.12) {
+    /// - `sound`: selected engine timbre
+    func update(targetHz: Double, gain: Float, smoothSeconds: Double = 0.12, sound: MotorEngineSound = .motor) {
         guard enabled, gain > 0 else {
             if isRunning {
-                setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: smoothSeconds))
+                setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: smoothSeconds, sound: sound))
                 scheduleStopWhenSilent()
             }
             return
         }
-        setParams(Params(targetHz: targetHz, gain: gain, smoothSeconds: smoothSeconds))
+        setParams(Params(targetHz: targetHz, gain: gain, smoothSeconds: smoothSeconds, sound: sound))
         startIfNeeded()
     }
 
     func stopImmediately() {
         enabled = false
-        setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: 0.05))
+        setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: 0.05, sound: cached.sound))
         stopGraph()
     }
 
@@ -93,6 +120,9 @@ final class MotorWhineEngine {
         sampleRate = sr
         smoothHz = cached.targetHz > 0 ? cached.targetHz : 120
         smoothGain = 0
+        phase = 0
+        pulsePhase = 0
+        noiseSeed = 0x9E3779B9
 
         let node = AVAudioSourceNode { [weak self] _, _, frameCount, abl -> OSStatus in
             guard let self else { return noErr }
@@ -116,9 +146,50 @@ final class MotorWhineEngine {
                     self.phase += 2.0 * Double.pi * self.smoothHz / self.sampleRate
                     if self.phase > 2.0 * Double.pi { self.phase -= 2.0 * Double.pi }
                     let ph = self.phase
-                    var s = sin(ph) + 0.34 * sin(2 * ph) + 0.12 * sin(3 * ph)
-                    s *= 0.92 + 0.08 * sin(ph * 0.013)   // subtle tremolo for motor character
-                    samples[i] = Float(s) * self.smoothGain * 0.5
+
+                    // Deterministic noise sample (LCG) reused by the noisy engine timbres.
+                    self.noiseSeed = self.noiseSeed &* 1664525 &+ 1013904223
+                    let noise = Double(self.noiseSeed >> 9) / Double(1 << 23) - 1.0  // -1...1
+
+                    var s: Double = 0
+                    switch p.sound {
+                    case .motor:
+                        // Default electric motor whine: bright harmonic stack + subtle tremolo.
+                        s = sin(ph) + 0.34 * sin(2 * ph) + 0.12 * sin(3 * ph)
+                        s *= 0.92 + 0.08 * sin(ph * 0.013)
+
+                    case .jet:
+                        // Jet engine: deep rumble + broadband hiss + a high turbine whistle.
+                        let rumble = sin(ph * 0.5) * 0.5 + sin(ph * 0.25) * 0.3
+                        let whistle = sin(ph * 5.0) * 0.18
+                        s = rumble + whistle + noise * 0.22
+                        s *= 0.9 + 0.1 * sin(ph * 0.007)
+
+                    case .hellcat:
+                        // Big-block V8: low growl, odd/even harmonics and a lumpy idle pulse.
+                        self.pulsePhase += 2.0 * Double.pi * (self.smoothHz * 2.0) / self.sampleRate
+                        if self.pulsePhase > 2.0 * Double.pi { self.pulsePhase -= 2.0 * Double.pi }
+                        let growl = sin(ph * 0.5) * 0.55 + sin(ph) * 0.3 + sin(ph * 1.5) * 0.15
+                        let lumpy = 0.75 + 0.25 * sin(self.pulsePhase)
+                        s = growl * lumpy + noise * 0.06
+
+                    case .tractor:
+                        // Tractor: slow, heavy "putt-putt" amplitude chopping on a low tone.
+                        self.pulsePhase += 2.0 * Double.pi * 9.0 / self.sampleRate  // ~9 Hz chug
+                        if self.pulsePhase > 2.0 * Double.pi { self.pulsePhase -= 2.0 * Double.pi }
+                        let chop = 0.35 + 0.65 * max(0, sin(self.pulsePhase)) * max(0, sin(self.pulsePhase))
+                        let low = sin(ph * 0.5) + 0.25 * sin(ph)
+                        s = low * chop + noise * 0.08
+
+                    case .combustion:
+                        // Internal combustion: four-stroke pulse train with rich harmonics.
+                        self.pulsePhase += 2.0 * Double.pi * 14.0 / self.sampleRate // ~14 Hz firing
+                        if self.pulsePhase > 2.0 * Double.pi { self.pulsePhase -= 2.0 * Double.pi }
+                        let firing = exp(-6.0 * (1.0 + sin(self.pulsePhase)))       // sharp exhaust puff
+                        let harmonics = sin(ph * 0.5) * 0.4 + sin(ph) * 0.3 + sin(2 * ph) * 0.15
+                        s = harmonics + firing * 0.4 + noise * 0.05
+                    }
+                    samples[i] = Float(max(-1.0, min(1.0, s))) * self.smoothGain * 0.5
                 }
             }
             return noErr

@@ -35,6 +35,7 @@ private struct MotorWhineConfig {
     var minSpeed: Double = 3.0
     /// Seconds to keep the whine alive after the last detected acceleration (hold/trailing buffer).
     var holdSec: Double = 2.5
+    var sound: MotorEngineSound = .motor
 }
 
 /// Configuration for the synthesized braking beep ("嘟嘟嘟"), passed into the render loop.
@@ -659,7 +660,7 @@ private final class RenderPipeline {
                 motorWhine.setEnabled(false)
             } else {
                 motorWhine.setEnabled(true)
-                motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.2)
+                motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.2, sound: curWhineCfg.sound)
             }
         }
 
@@ -2182,6 +2183,13 @@ final class DashboardController: ObservableObject {
             appendLog("电机加速声已\(motorWhineEnabled ? "开启" : "关闭")", category: "SYS")
         }
     }
+    /// Selected engine timbre for the acceleration sound.
+    @Published var motorSound: MotorEngineSound = .motor {
+        didSet {
+            UserDefaults.standard.set(motorSound.rawValue, forKey: "nd_motor_sound")
+            syncMotorWhineConfig()
+        }
+    }
     /// 0...1 relative loudness.
     // NOTE: These slider-backed @Published values must NOT be reassigned inside didSet.
     // Slider writes the binding during a SwiftUI view update; assigning the property again
@@ -2240,7 +2248,8 @@ final class DashboardController: ObservableObject {
             hzPerKmh: motorWhineHzPerKmh,
             posAccel: motorPosAccel,
             minSpeed: motorWhineMinSpeed,
-            holdSec: motorWhineHoldSec
+            holdSec: motorWhineHoldSec,
+            sound: motorSound
         ))
     }
 
@@ -2850,6 +2859,9 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_motor_whine_enabled") != nil {
             motorWhineEnabled = d.bool(forKey: "nd_motor_whine_enabled")
+        }
+        if let soundRaw = d.string(forKey: "nd_motor_sound"), let sound = MotorEngineSound(rawValue: soundRaw) {
+            motorSound = sound
         }
         if d.object(forKey: "nd_motor_whine_volume") != nil {
             motorWhineVolume = d.double(forKey: "nd_motor_whine_volume")
