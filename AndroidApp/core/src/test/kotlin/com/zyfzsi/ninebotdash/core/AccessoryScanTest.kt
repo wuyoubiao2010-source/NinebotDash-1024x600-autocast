@@ -30,7 +30,12 @@ import com.zyfzsi.ninebotdash.core.controller.MockSPDFrameBuilder
 import com.zyfzsi.ninebotdash.core.controller.MockSuniuFrameBuilder
 import com.zyfzsi.ninebotdash.core.controller.SPDBLEConstants
 import com.zyfzsi.ninebotdash.core.controller.SPDChecksum
+import com.zyfzsi.ninebotdash.core.controller.FarDriverControllerDriver
+import com.zyfzsi.ninebotdash.core.controller.MockYanxinFrameBuilder
 import com.zyfzsi.ninebotdash.core.controller.SPDControllerDriver
+import com.zyfzsi.ninebotdash.core.controller.YanxinBLEConstants
+import com.zyfzsi.ninebotdash.core.controller.YanxinChecksum
+import com.zyfzsi.ninebotdash.core.controller.YanxinControllerDriver
 import com.zyfzsi.ninebotdash.core.controller.SuniuBLEConstants
 import com.zyfzsi.ninebotdash.core.controller.SuniuControllerDriver
 import com.zyfzsi.ninebotdash.core.controller.TelemetrySourceArbiter
@@ -678,5 +683,217 @@ class AccessoryScanTest {
         )
         assertTrue(mfgOnly.isNinebotCandidate)
         assertNull(ExternalControllerRegistry.matchedKind(mfgOnly))
+    }
+
+    @Test
+    fun yanxinDriverProtocolFramingHandshakeMultiFragmentAndAutoParams() {
+        // 1. Device matching (names, VIT manufacturer data, exclusions, FarDriver isolation)
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(device("yx1", "VITMC1024")))
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(device("yx2", "X800")))
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(device("yx3", "Y500S_01")))
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(device("yx4", "YX7280")))
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(device("yx5", "BLE_VIT_01")))
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(device("yx6", "YANXIN_84")))
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(device("yx7", "雁鑫X800")))
+        assertNull(ExternalControllerRegistry.matchedKind(device("yd1", "YD_2353")))
+
+        val renamedWithVitMfg = BLEDiscoveredDevice(
+            id = "yx-mfg-1",
+            name = "MyCustomBike",
+            rssi = -58,
+            advertisesNUS = false,
+            advertisedServiceUUIDs = listOf("FFE0"),
+            manufacturerDataHex = "56495459585A4E0102"
+        )
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(renamedWithVitMfg))
+        assertEquals(2, YanxinBLEConstants.detectCustomerId(renamedWithVitMfg.manufacturerDataHex))
+        assertFalse(FarDriverControllerDriver().matchesDiscoveredDevice(renamedWithVitMfg))
+
+        val unnamedVitFFE0 = BLEDiscoveredDevice(
+            id = "yx-mfg-2",
+            name = "Controller BLE",
+            rssi = -60,
+            advertisesNUS = false,
+            advertisedServiceUUIDs = listOf("FFE0"),
+            manufacturerDataHex = "56495400",
+            nameSource = BLEDiscoveredDevice.NameSource.PLACEHOLDER
+        )
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(unnamedVitFFE0))
+        assertFalse(FarDriverControllerDriver().matchesDiscoveredDevice(unnamedVitFFE0))
+
+        val scan = AccessoryScanResults { ExternalControllerRegistry.matchedKind(it) != null }
+        scan.record(BLEDiscoveredDevice(id = "yx-split", name = "MyBike", rssi = -65, advertisesNUS = false))
+        assertTrue(scan.matchingDevices.isEmpty())
+        scan.record(BLEDiscoveredDevice(id = "yx-split", name = "MyBike", rssi = -63, advertisesNUS = false, manufacturerDataHex = "56495459585A4E"))
+        assertEquals(listOf("yx-split"), scan.matchingDevices.map { it.id })
+
+        val vit14 = device("yx-14", "VITMC123456789")
+        assertFalse(vit14.looksLikeNinebotSN)
+        assertFalse(vit14.isNinebotCandidate)
+        assertEquals(ExternalControllerKind.YANXIN, ExternalControllerRegistry.matchedKind(vit14))
+
+        // 2. Wire framing & CRC16/MODBUS
+        assertFalse(YanxinBLEConstants.FALLBACK_SERVICE_UUIDS.contains(NinebotNUSConstants.SERVICE_UUID))
+        val hsFrame = YanxinChecksum.buildHandshakeFrame(password = "A1b!", customerId = 2, commandByte = 0x1F)
+        assertEquals(14, hsFrame.size)
+        assertTrue(YanxinChecksum.isValidWireFrame(hsFrame))
+        assertEquals(0xAA, hsFrame[0].toInt() and 0xFF)
+        assertEquals(12, hsFrame[1].toInt() and 0xFF)
+        assertEquals(0x31, hsFrame[3].toInt() and 0xFF)
+        assertArrayEquals(
+            byteArrayOf(0x01, 0x1F, 0x41, 0x31, 0x62, 0x21, 0x00, 0x02),
+            hsFrame.copyOfRange(4, 12)
+        )
+
+        // 3. Handshake fallback (err_code 5 -> 0x0F), multi-fragment heartbeat, power stage gate, auto-params
+        val cfg = ExternalControllerConfig(
+            enabled = true,
+            kind = ExternalControllerKind.YANXIN,
+            wheelCircumferenceMeters = 1.50,
+            gearRatio = 1.0
+        )
+        val driver = YanxinControllerDriver()
+        var tel = ExternalControllerTelemetry()
+        val initFrames = driver.initialReadOnlyFrames(cfg)
+        assertEquals(1, initFrames.size)
+        assertEquals(0x1F, initFrames[0].data[5].toInt() and 0xFF)
+
+        val nowMs = 100_000L
+        tel = driver.ingestNotification(MockYanxinFrameBuilder.errorReply(0x1F, 5), tel, cfg, nowMs, 10.05).telemetry
+        val fallbackPlan = driver.nextReadOnlyFrames(10.10, 10.0, null, 10.0, tel, cfg)
+        assertEquals(1, fallbackPlan.frames.size)
+        assertEquals(0x0F, fallbackPlan.frames[0].data[5].toInt() and 0xFF)
+
+        val hsRes = driver.ingestNotification(MockYanxinFrameBuilder.handshakeReply(0x0F), tel, cfg, nowMs, 10.15)
+        tel = hsRes.telemetry
+        assertEquals(1, hsRes.validFrames)
+        assertFalse(hsRes.speedUpdated)
+
+        val hbPlan = driver.nextReadOnlyFrames(10.20, 10.0, null, 10.10, tel, cfg)
+        assertEquals(1, hbPlan.frames.size)
+        assertEquals(0x01, hbPlan.frames[0].data[5].toInt() and 0xFF)
+
+        val hbFragments = MockYanxinFrameBuilder.heartbeatReply(
+            busVoltageVolts = 74.2,
+            busCurrentAmps = -12.5,
+            motorSpeedRpm = -800,
+            phaseCurrentAmps = 65.4,
+            mosTempC = 41.3,
+            motorTempC = -60.0,
+            gearRaw = 5,
+            brakeActive = true,
+            powerStageEnabled = true,
+            faultState32 = 1L shl 20,
+            maxFragmentPayload = 18
+        )
+        assertEquals(3, hbFragments.size)
+        var wire = byteArrayOf(0xAA.toByte(), 0x05, 0xFF.toByte())
+        for (f in hbFragments) wire += f
+        var idx = 0
+        var sawSpeed = false
+        while (idx < wire.size) {
+            val end = minOf(wire.size, idx + 7)
+            val res = driver.ingestNotification(wire.copyOfRange(idx, end), tel, cfg, nowMs, 10.30)
+            tel = res.telemetry
+            sawSpeed = sawSpeed || res.speedUpdated
+            idx = end
+        }
+        assertTrue(sawSpeed)
+        assertEquals(74.2, tel.packVoltageVolts ?: 0.0, 0.05)
+        assertEquals(-12.5, tel.lineCurrentAmps ?: 0.0, 0.05)
+        assertEquals(74.2 * -12.5, tel.powerWatts ?: 0.0, 1.0)
+        assertEquals(65.4, tel.phaseACurrentAmps ?: 0.0, 0.05)
+        assertEquals(72.0, tel.speedKmh ?: 0.0, 0.05)
+        assertEquals(41, tel.controllerTempC)
+        assertNull(tel.motorTempC)
+        assertEquals(4, tel.gear)
+        assertEquals(true, tel.brakeActive)
+        assertTrue((tel.faultFlags ?: 0) != 0)
+
+        var idleWire = ByteArray(0)
+        for (f in MockYanxinFrameBuilder.heartbeatReply(
+            busVoltageVolts = 72.0,
+            busCurrentAmps = 1.8,
+            motorSpeedRpm = 0,
+            phaseCurrentAmps = 3.2,
+            mosTempC = 28.0,
+            motorTempC = 35.0,
+            gearRaw = 0,
+            brakeActive = false,
+            powerStageEnabled = false
+        )) idleWire += f
+        tel = driver.ingestNotification(idleWire, tel, cfg, nowMs, 10.50).telemetry
+        assertEquals(0.0, tel.lineCurrentAmps ?: -1.0, 0.001)
+        assertEquals(0.0, tel.phaseACurrentAmps ?: -1.0, 0.001)
+        assertEquals(0.0, tel.powerWatts ?: -1.0, 0.001)
+        assertEquals(35, tel.motorTempC)
+        assertEquals(0, tel.gear)
+        assertEquals(false, tel.brakeActive)
+
+        // 4. Read-only MultiRead + Model + Firmware
+        val metaPlan1 = driver.nextReadOnlyFrames(10.62, 10.0, 10.50, 10.50, tel, cfg)
+        assertEquals(1, metaPlan1.frames.size)
+        assertEquals(YanxinBLEConstants.CMD_MULTI_READ, metaPlan1.frames[0].data[5].toInt() and 0xFF)
+        var multiWire = ByteArray(0)
+        for (f in MockYanxinFrameBuilder.multiReadReply(intArrayOf(30, 1485, 1600, 72, 1200))) multiWire += f
+        val multiRes = driver.ingestNotification(multiWire, tel, cfg, nowMs, 10.65)
+        tel = multiRes.telemetry
+        assertTrue(multiRes.autoParamsUpdated)
+        assertEquals(30, tel.autoParams.motorPolePairs)
+        assertEquals(1.485, tel.autoParams.wheelCircumferenceMeters ?: 0.0, 0.001)
+        assertEquals(4.0, tel.autoParams.gearRatio ?: 0.0, 0.001)
+        assertEquals(72.0, tel.autoParams.ratedVoltageVolts ?: 0.0, 0.1)
+        assertEquals(120.0, tel.autoParams.maxLineCurrentAmps ?: 0.0, 0.1)
+
+        val metaPlan2 = driver.nextReadOnlyFrames(10.80, 10.0, 10.50, 10.62, tel, cfg)
+        assertEquals(YanxinBLEConstants.CMD_READ, metaPlan2.frames.first().data[5].toInt() and 0xFF)
+        var modelWire = ByteArray(0)
+        for (f in MockYanxinFrameBuilder.readStringReply(YanxinBLEConstants.REG_CONTROLLER_MODEL, "YX-X800")) modelWire += f
+        tel = driver.ingestNotification(modelWire, tel, cfg, nowMs, 10.82).telemetry
+        assertEquals("YX-X800", tel.autoParams.controllerModel)
+
+        val metaPlan3 = driver.nextReadOnlyFrames(10.96, 10.0, 10.50, 10.80, tel, cfg)
+        assertEquals(YanxinBLEConstants.CMD_READ, metaPlan3.frames.first().data[5].toInt() and 0xFF)
+        var fwWire = ByteArray(0)
+        for (f in MockYanxinFrameBuilder.readStringReply(YanxinBLEConstants.REG_FIRMWARE_VERSION, "v2.3.1.0")) fwWire += f
+        tel = driver.ingestNotification(fwWire, tel, cfg, nowMs, 10.98).telemetry
+        assertEquals("v2.3.1.0", tel.autoParams.firmwareVersion)
+
+        val (appliedCfg, changedFields) = cfg.applyingAutoParams(tel.autoParams)
+        assertTrue(changedFields.isNotEmpty())
+        assertEquals(1.485, appliedCfg.wheelCircumferenceMeters, 0.006)
+        assertEquals(4.0, appliedCfg.gearRatio, 0.01)
+
+        // 5. Session expiration re-handshake
+        val expRes = driver.ingestNotification(MockYanxinFrameBuilder.errorReply(0x01, 6), tel, cfg, nowMs, 11.20)
+        tel = expRes.telemetry
+        assertTrue(expRes.diagnosticMessage != null)
+        val reHsPlan = driver.nextReadOnlyFrames(11.45, 10.0, 10.50, 11.10, tel, cfg)
+        assertEquals(1, reHsPlan.frames.size)
+        assertEquals(0x0F, reHsPlan.frames[0].data[5].toInt() and 0xFF)
+
+        // 6. Password rejection & sanitization
+        val pwDriver = YanxinControllerDriver()
+        var pwTel = ExternalControllerTelemetry()
+        pwDriver.initialReadOnlyFrames(cfg)
+        val pwErr = pwDriver.ingestNotification(MockYanxinFrameBuilder.errorReply(0x1F, 6), pwTel, cfg, nowMs, 12.0)
+        assertTrue(pwErr.diagnosticMessage?.contains("密码") == true)
+
+        assertEquals("Ab1!", ExternalControllerConfig(yanxinPassword = "Ab1!").normalized().yanxinPassword)
+        assertEquals("", ExternalControllerConfig(yanxinPassword = "123").normalized().yanxinPassword)
+        assertEquals("", ExternalControllerConfig(yanxinPassword = "12345").normalized().yanxinPassword)
+        assertEquals("", ExternalControllerConfig(yanxinPassword = "中文密码").normalized().yanxinPassword)
+
+        // 7. Atomic reconnect on yanxinPassword change in ExternalControllerBLEClient
+        val transport = MockControllerBLETransport()
+        val client = ExternalControllerBLEClient(transport, ExternalControllerBLEClient.TimingConfig(staleFrameTimeoutSec = 5.0, watchdogTickSec = 0.2))
+        client.connect(ExternalControllerConfig(enabled = true, kind = ExternalControllerKind.YANXIN, deviceNameHint = "X800", yanxinPassword = ""))
+        client.syncBarrier()
+        assertEquals(1, transport.connectCount)
+        client.updateConfig(ExternalControllerConfig(enabled = true, kind = ExternalControllerKind.YANXIN, deviceNameHint = "X800", yanxinPassword = "1234"))
+        client.syncBarrier()
+        assertEquals(2, transport.connectCount)
+        client.disconnect()
+        client.syncBarrier()
     }
 }

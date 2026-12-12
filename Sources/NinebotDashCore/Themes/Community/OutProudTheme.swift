@@ -357,7 +357,7 @@ private func proudBattery(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext
         canvas.drawText(text: value, x: valueX, y: plate.midY, size: fitted, weight: DashFontWeight.heavy, color: pal.bgPrimary, align: DashTextAlign.left, monoDigits: true, skew: 0.13)
     }
     let detailY = ctx.battery.percent != nil ? r.y + r.height * 0.85 : r.midY
-    let both = ctx.battery.voltageText != nil && ctx.signals.hasRange
+    let both = ctx.battery.voltageText != nil
     let detailW = both ? r.width * 0.435 : r.width * 0.92
     let iconSize = mSp(m, 16.0)
     if both {
@@ -370,21 +370,25 @@ private func proudBattery(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext
         proudIcon(canvas: canvas, kind: 0, x: x, y: detailY, size: iconSize, ink: pal.textPrimary)
         canvas.drawText(text: voltage, x: x + iconGap, y: detailY, size: size, weight: DashFontWeight.bold, color: pal.textPrimary, align: DashTextAlign.left, monoDigits: true)
     }
-    if let range = ctx.s.vehicleRangeKm {
-        let value = "\(fmt1(range)) km"
-        let x = both ? r.midX + r.width * 0.055 : r.x + r.width * 0.045
-        let size = dMin(mSp(m, 22.0), (detailW - iconGap) / (0.64 * toDouble(strLen(value))))
-        let fitted = besideKeepout ? dMin(size, (detailW - iconGap - mWx(m, 12.0)) / (0.73 * toDouble(strLen(value)))) : size
-        proudIcon(canvas: canvas, kind: 1, x: x, y: detailY, size: iconSize, ink: pal.textPrimary)
-        canvas.drawText(text: value, x: x + iconGap, y: detailY, size: fitted, weight: DashFontWeight.bold, color: pal.textPrimary, align: DashTextAlign.left, monoDigits: true)
+    let metric = resolveMetricSlot(blePrimary: MetricKind.vehicleRange, gpsFallback: MetricKind.avgSpeed, ctx: ctx, pal: pal)
+    var value = metric.value
+    if metric.kind == MetricKind.avgSpeed || metric.isPlaceholder {
+        value = "\(metric.label) \(value)"
     }
+    if metric.unit != "" {
+        value = "\(value) \(metric.unit)"
+    }
+    let x = both ? r.midX + r.width * 0.055 : r.x + r.width * 0.045
+    let size = dMin(mSp(m, 22.0), (detailW - iconGap) / (0.64 * toDouble(strLen(value))))
+    let fitted = besideKeepout ? dMin(size, (detailW - iconGap - mWx(m, 12.0)) / (0.73 * toDouble(strLen(value)))) : size
+    proudIcon(canvas: canvas, kind: 1, x: x, y: detailY, size: iconSize, ink: pal.textPrimary)
+    canvas.drawText(text: value, x: x + iconGap, y: detailY, size: fitted, weight: DashFontWeight.bold, color: pal.textPrimary, align: DashTextAlign.left, monoDigits: true)
 }
 
 private func proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, pal: DashThemePalette) {
     let s = ctx.s
     let m = ctx.metrics
-    let battery = ctx.battery.hasData || ctx.signals.hasRange
-    let batteryW = battery ? r.width * 0.39 : 0.0
+    let batteryW = r.width * 0.39
     let phone = s.telemetrySource == TelemetrySource.gpsIMU && !ctx.signals.hasBLEMode
     let reverse = (s.vehiclePowerWatts ?? s.longitudinalG) < 0.0
     var label = "实时功率"
@@ -399,7 +403,7 @@ private func proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, p
         value = fmtSigned2(s.longitudinalG)
         unit = "G"
     }
-    let valueW = r.width * (battery ? 0.258 : 0.31)
+    let valueW = r.width * 0.258
     let unitSize = dMin(r.height * 0.25, mSp(m, 25.0))
     let size = dMin(dMin(mSp(m, 57.0), r.height * 0.52), (valueW - unitSize * 1.5) / (0.67 * toDouble(strLen(value)) + 0.09))
     let cy = r.y + r.height * 0.60
@@ -410,13 +414,11 @@ private func proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, p
         let unitX = r.x + size * (0.70 * toDouble(strLen(value)) + 0.08)
         canvas.drawText(text: unit, x: unitX, y: cy + size * 0.20, size: unitSize, weight: DashFontWeight.bold, color: ink, align: DashTextAlign.left)
         let x = r.x + valueW + r.width * 0.012
-        let end = r.maxX - batteryW - r.width * (battery ? 0.039 : 0.03)
+        let end = r.maxX - batteryW - r.width * 0.039
         let fraction = reverse ? ctx.fx.loadRegenFrac : ctx.fx.loadOutFrac
         proudMeter(canvas: canvas, r: DashRect(x: x, y: cy - r.height * 0.165, width: end - x, height: r.height * 0.33), fraction: fraction, reverse: reverse, pal: pal)
     }
-    if battery {
-        proudBattery(canvas: canvas, r: DashRect(x: r.maxX - batteryW, y: r.y, width: batteryW, height: r.height), ctx: ctx, pal: pal)
-    }
+    proudBattery(canvas: canvas, r: DashRect(x: r.maxX - batteryW, y: r.y, width: batteryW, height: r.height), ctx: ctx, pal: pal)
 }
 
 private func proudSlash(canvas: DashCanvas, x: Double, y: Double, height: Double, m: DashScaleMetrics, ink: DashColor) {
@@ -515,9 +517,8 @@ public func drawOutProudTheme(
     let ruleH = mLine(m, 3.6 + 1.1 * rush)
     let deckTop = mid.y + mid.height * 0.16
     let deckBottom = mid.maxY
-    let hasBattery = ctx.battery.hasData || ctx.signals.hasRange
-    let corner = mid.x + mid.width * (hasBattery ? 0.609 : 0.991)
-    let inset = dMin(mid.height * 0.35, mid.width * (hasBattery ? 0.060 : 0.010))
+    let corner = mid.x + mid.width * 0.609
+    let inset = dMin(mid.height * 0.35, mid.width * 0.060)
     // The upper stripe disappears behind the black panel; the white edge follows its front face.
     canvas.fillRect(rect: DashRect(x: stage.workRect.x, y: deckTop, width: stage.workRect.width, height: deckBottom - deckTop), color: pal.bgPrimary)
     let outline = DashPath()
@@ -526,12 +527,10 @@ public func drawOutProudTheme(
     outline.lineTo(corner - inset, deckBottom)
     outline.lineTo(mid.x, deckBottom)
     canvas.strokePath(path: outline, color: pal.textPrimary, lineWidth: ruleH, cap: DashLineCap.butt, join: DashLineJoin.bevel, dash: nil)
-    if hasBattery {
-        proudCut(canvas: canvas, r: DashRect(x: corner - inset + mWx(m, 5.0), y: deckBottom - ruleH * 0.5, width: mid.maxX - corner + inset - mWx(m, 5.0), height: ruleH), leftCut: ruleH * 1.80, rightCut: 0.0, ink: pal.textPrimary)
-        let accentW = mWx(m, 20.0)
-        let accentH = mid.height * 0.31
-        proudCut(canvas: canvas, r: DashRect(x: mid.maxX - accentW, y: deckBottom - accentH + ruleH * 0.5, width: accentW, height: accentH), leftCut: accentW * 0.72, rightCut: accentW * 0.72, ink: pal.accentSecondary)
-    }
+    proudCut(canvas: canvas, r: DashRect(x: corner - inset + mWx(m, 5.0), y: deckBottom - ruleH * 0.5, width: mid.maxX - corner + inset - mWx(m, 5.0), height: ruleH), leftCut: ruleH * 1.80, rightCut: 0.0, ink: pal.textPrimary)
+    let accentW = mWx(m, 20.0)
+    let accentH = mid.height * 0.31
+    proudCut(canvas: canvas, r: DashRect(x: mid.maxX - accentW, y: deckBottom - accentH + ruleH * 0.5, width: accentW, height: accentH), leftCut: accentW * 0.72, rightCut: accentW * 0.72, ink: pal.accentSecondary)
     let slashW = mWx(m, 26.0 + 71.0 * rush)
     proudCut(canvas: canvas, r: DashRect(x: mid.x + mWx(m, 65.0), y: deckTop - ruleH * 0.5, width: slashW, height: ruleH), leftCut: ruleH, rightCut: ruleH, ink: pal.accentSecondary)
     proudLoad(canvas: canvas, r: mid, ctx: ctx, pal: pal)

@@ -596,7 +596,7 @@ struct ContentView: View {
         if controller.hasValidBLECredentials && !isBLEKeyInvalid {
             return "已配置蓝牙凭证，开始投屏时会自动连接车辆"
         }
-        return "开启仪表投屏后，先上划关闭「九号出行」再点下方按钮"
+        return "先完成首页「九号车辆蓝牙」配对，点下方按钮即可自动开屏；若连不上请检查是否已连仪表 Wi-Fi"
     }
 
     private var previewAspectRatio: CGFloat {
@@ -749,7 +749,7 @@ struct ContentView: View {
                 title: isZeeho ? "官方极核 App 仍在占用投屏端口" : "「九号出行」仍在占用投屏通道",
                 message: isZeeho
                     ? (controller.streamStats.portConflictMessage ?? "请在后台彻底划掉官方极核 App 后点击下方按钮重新连接。")
-                    : "仪表可能黑屏、卡顿或断联。\n推荐：后台上划关闭「九号出行」，再点下方按钮重新接管。\n若关闭后车机会退出投屏：先停止投屏，启动本 App 占位后再开官方投屏切回，并在设置中开启「防官方投屏抢屏」。",
+                    : "仪表可能黑屏、卡顿或断联。\n推荐：后台上划彻底关闭「九号出行」，再点下方按钮重新接管；如尚未配对车辆蓝牙，建议在首页完成一键配对以自动开启仪表画面。",
                 actionTitle: isZeeho ? "立即重试连接" : "重新接管投屏",
                 actionIcon: "arrow.triangle.2.circlepath",
                 action: { controller.retryExclusivePortRebind() }
@@ -1724,10 +1724,9 @@ private struct WelcomeNoticeOverlay: View {
     let onConfirm: () -> Void
 
     private let steps: [(number: String, title: String, detail: String)] = [
-        ("1", "一键配对车辆蓝牙（推荐 · 免开九号出行）", "彻底关闭官方「九号出行」后台，车辆通电靠近车头；在首页点击「九号车辆蓝牙 → 配对」选中车辆，等提示车机就绪后短按车上 P 键确认，会自动开启「投屏时自动开启仪表画面」。"),
-        ("2", "连接仪表 Wi-Fi", "手机连上仪表发出的 Wi-Fi 热点。"),
-        ("3", "点击「开始投屏」自动开屏", "回到首页点「开始投屏」，仪表会自动进入投屏画面，并同步读取实车车速、功率与电量。"),
-        ("4", "暂不配对蓝牙也能用（备用）", "若不想配对蓝牙，可先连仪表 Wi-Fi，用「九号出行」开启仪表投屏出画后彻底划掉其后台，再切回本 App 点「开始投屏」（极核仪表连上仪表 Wi-Fi 后可直接投屏）。")
+        ("1", "一键配对车辆蓝牙（免开九号出行）", "给车辆通电并靠近车头，提前彻底关闭官方「九号出行」后台；在首页点击「九号车辆蓝牙 → 配对」选中车辆，等提示车机就绪后短按车上 P 键确认，会自动开启「投屏时自动开启仪表画面」。"),
+        ("2", "点击「开始投屏」自动开屏", "回到首页直接点「开始投屏」，仪表会自动进入投屏画面，并同步读取实车车速、功率、电量与胎压（极核仪表请在设置切换车型后直接投屏）。"),
+        ("3", "连不上？检查或主动连接仪表 Wi-Fi", "若一直等待仪表回应或连不上，请打开手机「设置 → Wi-Fi」，检查是否已连上仪表发出的 Wi-Fi 热点，未连接时请主动点连一次再回到本 App 投屏。")
     ]
 
     var body: some View {
@@ -2493,6 +2492,7 @@ private struct SettingsSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("速度表满刻度（km/h）")
                         Picker("速度表满刻度", selection: $controller.maxScaleKmh) {
+                            Text("25").tag(25.0)
                             Text("60").tag(60.0)
                             Text("80").tag(80.0)
                             Text("100").tag(100.0)
@@ -2500,6 +2500,11 @@ private struct SettingsSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+                        if controller.maxScaleKmh == 25.0 {
+                            Text("25 档量程为 0–25 km/h，超过 25 km/h 时仪表实时车速上限显示 25。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.vertical, 4)
                 }

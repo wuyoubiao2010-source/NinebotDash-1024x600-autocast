@@ -35,8 +35,8 @@ private struct ChromaPair {
 
 private func chromaSpectrumColor(_ speed: Double, _ limit: Double) -> DashColor {
     let sp = dClamp(speed, 0.0, limit)
-    let first = 25.0
-    let middle = (25.0 + limit) * 0.5
+    let first = limit < 40.0 ? limit * 0.42 : 25.0
+    let middle = (first + limit) * 0.5
     let span12 = dMax(1.0, middle - first)
     let span23 = dMax(1.0, limit - middle)
 
@@ -903,7 +903,7 @@ public func drawChromaFluxTheme(
     advanceChromaMotion(ctx, previousThrottle, previousFlow, previousStars)
     let stage = resolveResponsiveStage(ctx: ctx, policy: UpperLayoutPolicy.expandHeroWhenNoNav)
     let layout = chromaLayout(ctx, stage)
-    let limit = dMax(40.0, s.maxScaleKmh)
+    let limit = dMax(25.0, s.maxScaleKmh)
     let speed = dMax(0.0, s.speedKmh)
     // Keep the original saturated magenta sky throughout the highest speed band.
     let highBandStart = 25.0 + (limit - 25.0) * 0.5

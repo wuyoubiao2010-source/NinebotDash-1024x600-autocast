@@ -336,10 +336,14 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
     public var tripDurationSec: TimeInterval?
     public var tirePressure: TirePressureReading = TirePressureReading()
     public var disStatusRaw: UInt16?
+    /// Sticky within the current vehicle session once `DIS 0x01:0xB2` has returned at least one valid sample,
+    /// preventing transient `0xB2` timeouts or reconnect read-ordering from falling back to constantly non-zero `VCU 0x09:0x03`.
+    public var disStatusSupported: Bool = false
     public var mainPowerRaw: UInt16?
     public var nosPercent: Int?
     public var nosOpen: Bool?
     public var gearRaw: Int?
+    private(set) var usesDz110PMk2GearLabels = false
     public var lastSpeedUpdatedAt: Date?
     public var lastSpeedUpdatedUptime: TimeInterval?
     public var lastPowerUpdatedUptime: TimeInterval?
@@ -357,7 +361,7 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
 
     /// Resolved Ninebot gear reading decoded from `DIS 0x01:0x09` (`gearRaw`).
     public var gearReading: VehicleGearReading {
-        gearRaw.map { VehicleGearReading.fromNinebotRaw($0) } ?? VehicleGearReading()
+        gearRaw.map { VehicleGearReading.fromNinebotRaw($0, usesDz110PMk2GearLabels: usesDz110PMk2GearLabels) } ?? VehicleGearReading()
     }
 
     /// Preferred display range: respects `mode` (`standard` 0x25 vs `precise` 0xAF) and falls back cleanly if nil.
@@ -408,10 +412,13 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
     }
 
     /// Unified vehicle power-on state: prefers verified DIS `0x01:0xB2` lock bit (`!isVehicleLocked`),
-    /// falling back to `VCU 0x09:0x03 != 0` on models that do not expose `0x01:0xB2`.
+    /// falling back to `VCU 0x09:0x03 != 0` only on models where `0x01:0xB2` has never been observed.
     public var effectiveVehiclePoweredOn: Bool? {
         if let locked = isVehicleLocked {
             return !locked
+        }
+        if disStatusSupported {
+            return nil
         }
         return mainPowerRaw.map { $0 != 0 }
     }
@@ -465,7 +472,9 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
 
     /// Clears instantaneous live fields on disconnect so stale readings from a prior session
     /// never bleed into a fresh reconnect or linger when disconnected.
-    public mutating func clearLiveReadings() {
+    /// Pass `resetVehicleCapabilities: true` when starting a brand-new connection / explicit disconnect
+    /// so per-vehicle register capabilities (such as `disStatusSupported`) are re-detected cleanly.
+    public mutating func clearLiveReadings(resetVehicleCapabilities: Bool = false) {
         speedKmh = nil
         powerWatts = nil
         batteryPercent = nil
@@ -479,6 +488,9 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
         tripDurationSec = nil
         tirePressure = TirePressureReading()
         disStatusRaw = nil
+        if resetVehicleCapabilities {
+            disStatusSupported = false
+        }
         mainPowerRaw = nil
         nosPercent = nil
         nosOpen = nil
@@ -510,7 +522,8 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
         voltageSourceDesc: String? = nil,
         powerDecodingMode: NinebotPowerDecodingMode = .standard,
         now: Date = Date(),
-        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime,
+        vehicleSN: String? = nil
     ) -> Bool {
         if field == .tirePressure {
             guard let decoded = TirePressureReading.decode(payload) else { return false }
@@ -541,6 +554,8 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
             }
             guard (0...15).contains(low) else { return false }
             gearRaw = low
+            // Dz110P Mk2 uses its own display labels for the transmitted gear values.
+            usesDz110PMk2GearLabels = vehicleSN?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("N4DI") == true
             lastGearUpdatedUptime = uptime
             lastUpdatedAt = now
             return true
@@ -606,6 +621,7 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
             lastTripDurationUpdatedUptime = uptime
         case .disStatus:
             disStatusRaw = u16
+            disStatusSupported = true
         case .mainPower:
             mainPowerRaw = u16
         case .nos:

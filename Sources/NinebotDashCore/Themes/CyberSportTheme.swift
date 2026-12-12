@@ -247,7 +247,7 @@ private func drawCyberCenterSpeedometer(
     }
 
     let maxScale = iMax(20, toInt(s.maxScaleKmh))
-    let stepV = maxScale > 100 ? 20 : 10
+    let stepV = maxScale == 25 ? 5 : (maxScale > 100 ? 20 : 10)
     var v = 0
     while v <= maxScale {
         let t = toDouble(v) / toDouble(maxScale)
@@ -586,7 +586,7 @@ private func drawCyberStatsAndPriorityTireCard(
     } else {
         let hist = s.speedHistory
         let count = hist.count
-        let maxS = dMax(40.0, s.maxScaleKmh)
+        let maxS = dMax(25.0, s.maxScaleKmh)
         let chartBot = lowerZone.maxY - mHy(m, 4.0)
         let chartTop = lowerZone.minY + mHy(m, 16.0)
         let chartH = dMax(16.0, chartBot - chartTop)

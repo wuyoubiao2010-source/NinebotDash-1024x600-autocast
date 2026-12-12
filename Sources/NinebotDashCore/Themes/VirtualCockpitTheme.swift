@@ -58,7 +58,7 @@ public func updateVirtualCockpitFX(
     let hasPower = (s.vehiclePowerWatts != nil)
     let targetPowerMix = hasPower ? 1.0 : 0.0
 
-    let scaleMax = dMax(40.0, s.maxScaleKmh)
+    let scaleMax = dMax(25.0, s.maxScaleKmh)
     let targetSpeedFrac = dClamp(s.speedKmh / scaleMax, 0.0, 1.0)
     let targetRedline = dClamp((targetSpeedFrac - 0.78) / 0.22, 0.0, 1.0)
 
@@ -521,8 +521,8 @@ private func drawCockpitMainDial(
     }
 
     // Precision chronograph ticks & backlit numerals
-    let scaleVal = dMax(40.0, s.maxScaleKmh)
-    let majorStep = scaleVal >= 115.0 ? 20 : 10
+    let scaleVal = dMax(25.0, s.maxScaleKmh)
+    let majorStep = scaleVal == 25.0 ? 5 : (scaleVal >= 115.0 ? 20 : 10)
     let majorCount = iMax(4, roundInt(scaleVal / toDouble(majorStep)))
     let subDivs = 5
     let totalTicks = majorCount * subDivs
@@ -792,7 +792,7 @@ private func drawCockpitLowerStacks(
         canvas.drawText(text: "\(fmt1(rng)) km", x: rMaxX, y: r2Y, size: mSp(m, 19.5), weight: DashFontWeight.heavy, color: rgba(255.0, 96.0, 112.0), align: DashTextAlign.right, monoDigits: true)
     } else {
         canvas.drawText(text: "量程", x: rMinX, y: r2Y, size: mSp(m, 13.0), weight: DashFontWeight.bold, color: pal.textMuted, align: DashTextAlign.left)
-        canvas.drawText(text: "\(fmt0(dMax(40.0, s.maxScaleKmh))) km/h", x: rMaxX, y: r2Y, size: mSp(m, 19.5), weight: DashFontWeight.heavy, color: pal.textPrimary, align: DashTextAlign.right, monoDigits: true)
+        canvas.drawText(text: "\(fmt0(dMax(25.0, s.maxScaleKmh))) km/h", x: rMaxX, y: r2Y, size: mSp(m, 19.5), weight: DashFontWeight.heavy, color: pal.textPrimary, align: DashTextAlign.right, monoDigits: true)
     }
 
     drawChromeDivider(canvas: canvas, x1: rMinX, x2: rMaxX, y: div2Y, m: m)

@@ -405,8 +405,8 @@ private fun drawApexMasterDial(canvas: DashCanvas, lay: ApexLayout, pulse: Doubl
     canvas.drawArc( cx = cx, cy = cy, radius = outerR, startDeg = startDeg, endDeg = endDeg, color = rgba(248.0, 250.0, 255.0, 0.94), lineWidth = dMax(2.2, 3.6 * ds), cap = DashLineCap.ROUND )
 
     // 6. Calibrated Monochrome + Redline Scale Ticks & Upright Numerals
-    val scaleMax = dMax(40.0, s.maxScaleKmh)
-    val majorStep = if (scaleMax >= 115.0) 20 else 10
+    val scaleMax = dMax(25.0, s.maxScaleKmh)
+    val majorStep = if (scaleMax == 25.0) 5 else (if (scaleMax >= 115.0) 20 else 10)
     val majorCount = iMax(4, roundInt(scaleMax / toDouble(majorStep)))
     val subDivs = 5
     val totalTicks = majorCount * subDivs
@@ -679,7 +679,7 @@ private fun drawApexCommandTower(canvas: DashCanvas, lay: ApexLayout, pulse: Dou
                 val chartH = chartBot - chartTop
                 val hist = s.speedHistory
                 if (chartH >= mHy(m, 26.0) && hist.size >= 2) {
-                    val maxS = dMax(40.0, s.maxScaleKmh)
+                    val maxS = dMax(25.0, s.maxScaleKmh)
                     val spark = DashPath()
                     val fillP = DashPath()
                     var lastX = x0

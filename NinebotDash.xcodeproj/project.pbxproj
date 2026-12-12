@@ -42,6 +42,7 @@
 		9CC6EB6089B4B0197C2A49F8 /* SPDControllerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C707327BA8021B88FBB6904 /* SPDControllerDriver.swift */; };
 		97F0B1EE03DD238F839913A1 /* SuniuControllerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74CCACED93BDBEB3655EC068 /* SuniuControllerDriver.swift */; };
 		8B64A3552D30743976FF91B1 /* TelemetrySourceArbiter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49064F65B427A619D6E6D180 /* TelemetrySourceArbiter.swift */; };
+		EC69BB88EE4DD50D7C3F62E0 /* YanxinControllerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11FEAB7A480E549D93DEF986 /* YanxinControllerDriver.swift */; };
 		3CC34EFE87148B646C4E9630 /* CustomWallpaperStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ABF268BC92CF80A54CE59AB /* CustomWallpaperStore.swift */; };
 		1B0C7B69C9ECCD9186B5AA4D /* DashboardRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD8D6806AD3229784DC51233 /* DashboardRenderer.swift */; };
 		B90EC9CAAE45372E4207E8F7 /* DiagnosticLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B184DCC718F6CAA47036482 /* DiagnosticLogStore.swift */; };
@@ -308,6 +309,7 @@
 		7C707327BA8021B88FBB6904 /* SPDControllerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SPDControllerDriver.swift"; path = "Sources/NinebotDashCore/Controllers/SPDControllerDriver.swift"; sourceTree = "<group>"; };
 		74CCACED93BDBEB3655EC068 /* SuniuControllerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SuniuControllerDriver.swift"; path = "Sources/NinebotDashCore/Controllers/SuniuControllerDriver.swift"; sourceTree = "<group>"; };
 		49064F65B427A619D6E6D180 /* TelemetrySourceArbiter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TelemetrySourceArbiter.swift"; path = "Sources/NinebotDashCore/Controllers/TelemetrySourceArbiter.swift"; sourceTree = "<group>"; };
+		11FEAB7A480E549D93DEF986 /* YanxinControllerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "YanxinControllerDriver.swift"; path = "Sources/NinebotDashCore/Controllers/YanxinControllerDriver.swift"; sourceTree = "<group>"; };
 		8ABF268BC92CF80A54CE59AB /* CustomWallpaperStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CustomWallpaperStore.swift"; path = "Sources/NinebotDashCore/CustomWallpaperStore.swift"; sourceTree = "<group>"; };
 		CD8D6806AD3229784DC51233 /* DashboardRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DashboardRenderer.swift"; path = "Sources/NinebotDashCore/DashboardRenderer.swift"; sourceTree = "<group>"; };
 		1B184DCC718F6CAA47036482 /* DiagnosticLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DiagnosticLogStore.swift"; path = "Sources/NinebotDashCore/DiagnosticLogStore.swift"; sourceTree = "<group>"; };
@@ -595,6 +597,7 @@
 				7C707327BA8021B88FBB6904 /* SPDControllerDriver.swift */,
 				74CCACED93BDBEB3655EC068 /* SuniuControllerDriver.swift */,
 				49064F65B427A619D6E6D180 /* TelemetrySourceArbiter.swift */,
+				11FEAB7A480E549D93DEF986 /* YanxinControllerDriver.swift */,
 				8ABF268BC92CF80A54CE59AB /* CustomWallpaperStore.swift */,
 				CD8D6806AD3229784DC51233 /* DashboardRenderer.swift */,
 				1B184DCC718F6CAA47036482 /* DiagnosticLogStore.swift */,
@@ -1066,6 +1069,7 @@
 				9CC6EB6089B4B0197C2A49F8 /* SPDControllerDriver.swift in Sources */,
 				97F0B1EE03DD238F839913A1 /* SuniuControllerDriver.swift in Sources */,
 				8B64A3552D30743976FF91B1 /* TelemetrySourceArbiter.swift in Sources */,
+				EC69BB88EE4DD50D7C3F62E0 /* YanxinControllerDriver.swift in Sources */,
 				3CC34EFE87148B646C4E9630 /* CustomWallpaperStore.swift in Sources */,
 				1B0C7B69C9ECCD9186B5AA4D /* DashboardRenderer.swift in Sources */,
 				B90EC9CAAE45372E4207E8F7 /* DiagnosticLogStore.swift in Sources */,
@@ -1219,7 +1223,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 33;
+				CURRENT_PROJECT_VERSION = 34;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -1227,7 +1231,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.0;
+				MARKETING_VERSION = 1.7.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zyfzsi.ninebotdash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1241,7 +1245,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 33;
+				CURRENT_PROJECT_VERSION = 34;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -1249,7 +1253,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.0;
+				MARKETING_VERSION = 1.7.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zyfzsi.ninebotdash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

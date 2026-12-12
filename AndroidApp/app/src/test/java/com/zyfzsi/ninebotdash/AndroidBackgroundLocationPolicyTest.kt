@@ -37,6 +37,21 @@ class AndroidBackgroundLocationPolicyTest {
     }
 
     @Test
+    fun testManifestDeclaresTtsServiceQueryForAndroid11Plus() {
+        val candidates = listOf(
+            File("src/main/AndroidManifest.xml"),
+            File("app/src/main/AndroidManifest.xml")
+        )
+        val manifest = candidates.firstOrNull { it.exists() }
+        assertTrue("AndroidManifest.xml must exist in test working directory", manifest != null)
+        val xml = manifest!!.readText()
+        assertTrue(
+            "AndroidManifest.xml must declare <queries> with android.intent.action.TTS_SERVICE for Android 11+ OEM TTS engines (Issue #133)",
+            xml.contains("<queries>") && xml.contains("android.intent.action.TTS_SERVICE")
+        )
+    }
+
+    @Test
     fun testForegroundRequestNeverIncludesBackgroundLocationOnAndroid11Plus() {
         for (sdk in listOf(
             Build.VERSION_CODES.O,

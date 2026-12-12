@@ -62,6 +62,7 @@ object FarDriverBLEConstants {
 
     val EXCLUDED_NAME_KEYWORDS = listOf(
         "ANT@", "ANT-", "ANT_", "ANTBLE", "AUSI", "APT", "ANPEI", "LINGBO", "LBMC", "SUNIU", "速牛", "HW_", "HOBBYWING", "好盈",
+        "VITMC", "BLE_VIT", "YANXIN", "雁鑫",
         "JK-", "JK_", "JBD", "DALY",
         "HBB", "LEDDMX", "LEDLIKE", "NINEBOT", "SEGWAY", "AIMA", "YADEA", "YD_", "TCL_"
     )
@@ -230,7 +231,7 @@ class FarDriverControllerDriver : ExternalControllerDriver {
     }
 
     override fun matchesDiscoveredDevice(device: BLEDiscoveredDevice): Boolean {
-        if (device.isNinebotCandidate) return false
+        if (device.isNinebotCandidate || YanxinBLEConstants.hasManufacturerSignature(device.manufacturerDataHex)) return false
         val rawName = if (device.nameSource == BLEDiscoveredDevice.NameSource.PLACEHOLDER) "" else device.name
         val upperName = rawName.trim().uppercase()
         if (upperName.isNotEmpty()) {

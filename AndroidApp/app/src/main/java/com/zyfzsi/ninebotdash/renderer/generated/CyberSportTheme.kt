@@ -155,7 +155,7 @@ private fun drawCyberCenterSpeedometer(canvas: DashCanvas, cx: Double, cy: Doubl
     }
 
     val maxScale = iMax(20, toInt(s.maxScaleKmh))
-    val stepV = if (maxScale > 100) 20 else 10
+    val stepV = if (maxScale == 25) 5 else (if (maxScale > 100) 20 else 10)
     var v = 0
     while (v <= maxScale) {
         val t = toDouble(v) / toDouble(maxScale)
@@ -339,7 +339,7 @@ private fun drawCyberStatsAndPriorityTireCard(canvas: DashCanvas, rect: DashRect
     } else {
         val hist = s.speedHistory
         val count = hist.size
-        val maxS = dMax(40.0, s.maxScaleKmh)
+        val maxS = dMax(25.0, s.maxScaleKmh)
         val chartBot = lowerZone.maxY - mHy(m, 4.0)
         val chartTop = lowerZone.minY + mHy(m, 16.0)
         val chartH = dMax(16.0, chartBot - chartTop)

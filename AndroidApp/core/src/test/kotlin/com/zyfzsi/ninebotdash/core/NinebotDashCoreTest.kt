@@ -1357,7 +1357,7 @@ class NinebotDashCoreTest {
         // 2. Mode resolution against theme isLightAppearance metadata & hardware model capability (5-inch + 7-inch)
         assertTrue(NinebotDashboardModel.FIVE_INCH.supportsTFTNaviTheme)
         assertTrue(NinebotDashboardModel.SEVEN_INCH.supportsTFTNaviTheme)
-        assertFalse(NinebotDashboardModel.FOUR_THREE_INCH.supportsTFTNaviTheme)
+        assertTrue(NinebotDashboardModel.FOUR_THREE_INCH.supportsTFTNaviTheme)
         assertFalse(NinebotDashboardModel.ZEEHO_SIX_TWO_INCH.supportsTFTNaviTheme)
         assertFalse(NinebotDashboardModel.ZEEHO_AE3_FIVE_INCH.supportsTFTNaviTheme)
         assertNull(NinebotTFTNaviThemeMode.OFF.resolvedAppearance(false))
@@ -2136,13 +2136,39 @@ class NinebotDashCoreTest {
         assertTrue(okOff)
         tel = t3
         assertEquals(0xD803, tel.disStatusRaw)
+        assertTrue(tel.disStatusSupported)
         assertEquals(true, tel.isVehicleLocked)
         assertEquals(false, tel.effectiveVehiclePoweredOn)
 
+        // Transient DIS 0x01:0xB2 timeout degradation must NOT fall back to constantly non-zero VCU 0x03
+        val degraded = tel.clearField(NinebotTelemetryField.DIS_STATUS)
+        assertNull(degraded.disStatusRaw)
+        assertTrue(degraded.disStatusSupported)
+        assertEquals(0x057E, degraded.mainPowerRaw)
+        assertNull(degraded.effectiveVehiclePoweredOn)
+
+        // Transient BLE reconnect clears live readings while keeping disStatusSupported so early VCU 0x03 cannot fabricate ON
         val cleared = tel.clearLiveReadings()
         assertNull(cleared.disStatusRaw)
         assertNull(cleared.mainPowerRaw)
+        assertTrue(cleared.disStatusSupported)
         assertNull(cleared.effectiveVehiclePoweredOn)
+        val (okPostReconnectPower, afterReconnectPower) = cleared.applyDecodedPayload(
+            byteArrayOf(0x5E, 0x05),
+            NinebotTelemetryField.MAIN_POWER
+        )
+        assertTrue(okPostReconnectPower)
+        assertNull(afterReconnectPower.effectiveVehiclePoweredOn)
+
+        // Explicit new-session reset clears vehicle capability memory so non-0xB2 models fall back to VCU 0x03 cleanly
+        val resetCap = tel.clearLiveReadings(resetVehicleCapabilities = true)
+        assertFalse(resetCap.disStatusSupported)
+        val (okLegacyPower, legacyTel) = resetCap.applyDecodedPayload(
+            byteArrayOf(0x01, 0x00),
+            NinebotTelemetryField.MAIN_POWER
+        )
+        assertTrue(okLegacyPower)
+        assertEquals(true, legacyTel.effectiveVehiclePoweredOn)
 
         // 2. End-to-end read-only BLE polling catches 0xD801 -> 0xD803 -> 0xD801 transition
         val transport = MockBLETransport()
@@ -2189,6 +2215,61 @@ class NinebotDashCoreTest {
             if (!req.isHandshake) assertEquals(0x01, req.command)
         }
         client.shutdown()
+
+        // 3. Regression (real-log 14:16:39): once DIS 0x01:0xB2 confirms locked while VCU 0x03=1374 stays non-zero,
+        //    dropping DIS 0x01:0xB2 (timeout degradation) must NEVER fabricate a false OFF->ON power-on transition.
+        val dropTransport = MockBLETransport()
+        val dropVehicle = MockNinebotV2VehicleResponder(VEC_SN, VEC_BLE_KEY_HEX_16)
+        dropVehicle.setRegisterUInt16LE(0x01, 0x26, 0)
+        dropVehicle.setRegisterUInt16LE(0x01, 0xB2, 0x9842) // locked/off
+        dropVehicle.setRegisterUInt16LE(0x09, 0x03, 1374)   // non-zero even when locked
+        dropVehicle.attach(dropTransport)
+
+        val dropTiming = NinebotBLETelemetryClient.TimingConfig(
+            authTimeoutSec = 1.0,
+            requestTimeoutSec = 0.04,
+            pollIntervalSec = 0.008,
+            backgroundStandbyPollIntervalSec = 0.015,
+            registerCooldownSec = 0.12,
+            maxRegisterCooldownSec = 0.25,
+            maxConsecutiveTimeouts = 10
+        )
+        val dropClient = NinebotBLETelemetryClient(transport = dropTransport, timing = dropTiming)
+        val dropLogLock = Any()
+        var observedTrueDuringDrop = false
+        var disDropped = false
+        val dropLogs = mutableListOf<String>()
+        dropClient.onLog = { msg -> synchronized(dropLogLock) { dropLogs.add(msg) } }
+        dropClient.onTelemetryUpdated = { snap ->
+            synchronized(dropLogLock) {
+                if (disDropped && snap.effectiveVehiclePoweredOn == true) {
+                    observedTrueDuringDrop = true
+                }
+            }
+        }
+        dropClient.setBackgroundStandbyMode(true)
+        dropClient.connect(
+            credentials = NinebotBLECredentials(sn = VEC_SN, bleKeyHex = VEC_BLE_KEY_HEX_16),
+            profile = NinebotVehicleProfile.DEFAULT_TWO_WHEELER
+        )
+        assertTrue(waitFor(3_000L) { dropClient.telemetry.disStatusRaw == 0x9842 })
+        assertEquals(false, dropClient.telemetry.effectiveVehiclePoweredOn)
+        assertTrue(dropClient.telemetry.disStatusSupported)
+
+        synchronized(dropLogLock) { disDropped = true }
+        dropVehicle.dropRegister(0x01, 0xB2)
+        assertTrue(waitFor(3_000L) { dropClient.telemetry.disStatusRaw == null && dropClient.telemetry.mainPowerRaw == 1374 })
+        assertTrue(dropClient.telemetry.disStatusSupported)
+        assertNull(dropClient.telemetry.effectiveVehiclePoweredOn)
+        assertFalse(synchronized(dropLogLock) { observedTrueDuringDrop })
+        assertFalse(synchronized(dropLogLock) { dropLogs.any { it.contains("检测到车辆开机") } })
+
+        synchronized(dropLogLock) { disDropped = false }
+        dropVehicle.restoreRegister(0x01, 0xB2)
+        dropVehicle.setRegisterUInt16LE(0x01, 0xB2, 0xD841)
+        assertTrue(waitFor(3_000L) { dropClient.telemetry.disStatusRaw == 0xD841 })
+        assertEquals(true, dropClient.telemetry.effectiveVehiclePoweredOn)
+        dropClient.shutdown()
     }
 
     @Test
@@ -5609,6 +5690,67 @@ class NinebotDashCoreTest {
     }
 
     @Test
+    fun testDz110PMk2GearLabelsAndBLEClientLogs() {
+        assertEquals(
+            listOf("E", "C", "F", "x1", "x2"),
+            listOf(1, 2, 3, 5, 6).map { VehicleGearReading.ninebotLabel(it, usesDz110PMk2GearLabels = true) }
+        )
+        val transport = MockBLETransport()
+        val vehicle = MockNinebotV2VehicleResponder("N4DI0000000000", VEC_BLE_KEY_HEX_16).apply {
+            setRegisterUInt16LE(0x01, 0x26, 280)
+            setRegisterInt16LE(0x01, 0xBD, 950)
+            setRegisterUInt16LE(0x01, 0x09, 5) // x1
+            attach(transport)
+        }
+        val fastTiming = NinebotBLETelemetryClient.TimingConfig(
+            authTimeoutSec = 1.0,
+            requestTimeoutSec = 0.08,
+            pollIntervalSec = 0.01,
+            registerCooldownSec = 5.0,
+            maxRegisterCooldownSec = 60.0,
+            maxConsecutiveTimeouts = 4,
+            maxConsecutiveMACErrors = 2,
+            reconnectBaseDelaySec = 0.06,
+            reconnectMaxDelaySec = 0.12
+        )
+        val client = NinebotBLETelemetryClient(transport, fastTiming)
+        val logs = java.util.Collections.synchronizedList(mutableListOf<String>())
+        client.onLog = { logs.add(it) }
+        client.setGearPollingMode(NinebotGearPollingMode.FAST)
+        client.connect(NinebotBLECredentials("N4DI0000000000", VEC_BLE_KEY_HEX_16), NinebotVehicleProfile.DEFAULT_TWO_WHEELER)
+
+        val d1 = System.currentTimeMillis() + 2500L
+        while (System.currentTimeMillis() < d1 && client.telemetry.gearRaw != 5) {
+            Thread.sleep(15)
+        }
+        assertEquals("x1", client.telemetry.gearReading.label)
+
+        vehicle.setRegisterUInt16LE(0x01, 0x09, 3) // F
+        val d2 = System.currentTimeMillis() + 1200L
+        while (System.currentTimeMillis() < d2 && client.telemetry.gearRaw != 3) {
+            Thread.sleep(15)
+        }
+        assertEquals("F", client.telemetry.gearReading.label)
+
+        vehicle.setRegisterUInt16LE(0x01, 0x09, 2) // C
+        val d3 = System.currentTimeMillis() + 1200L
+        while (System.currentTimeMillis() < d3 && client.telemetry.gearRaw != 2) {
+            Thread.sleep(15)
+        }
+        assertEquals("C", client.telemetry.gearReading.label)
+
+        val snapshotLogs = synchronized(logs) { logs.toList() }
+        assertTrue(snapshotLogs.any { it.contains("原厂档位 (0x01:0x09) 已识别：raw=5 -> x1") })
+        assertTrue(snapshotLogs.any { it.contains("原厂档位切换 (0x01:0x09)：raw=5(x1) -> raw=3(F)") })
+        assertTrue(snapshotLogs.any { it.contains("原厂档位切换 (0x01:0x09)：raw=3(F) -> raw=2(C)") })
+
+        client.disconnect()
+        client.syncBarrier()
+        assertNull(client.telemetry.gearRaw)
+        client.shutdown()
+    }
+
+    @Test
     fun testDemandDrivenGearPollingPolicyZeroReadsWhenOffAndDynamicToggle() {
         // 1. Declarative `usesGear` theme capability contract: only gear-aware themes opt into DIS 0x01:0x09 polling
         assertTrue(DashboardTheme.GEAR_SHIFT.capabilities.usesGear)
@@ -5721,7 +5863,7 @@ class NinebotDashCoreTest {
             zoom = 9.0,
             offsetX = -3.0,
             offsetY = Double.NaN,
-            dimStrength = 0.05,
+            dimStrength = -0.25,
             dynamicRidingVeil = true,
             imageLuminance = 2.0,
             revision = -2
@@ -5730,6 +5872,8 @@ class NinebotDashCoreTest {
         assertEquals(-1.0, clamped.offsetX, 1e-6)
         assertEquals(0.0, clamped.offsetY, 1e-6)
         assertEquals(CustomWallpaperConfig.MIN_DIM_STRENGTH, clamped.dimStrength, 1e-6)
+        assertEquals(0.0, CustomWallpaperConfig.MIN_DIM_STRENGTH, 1e-6)
+        assertEquals(0.0, CustomWallpaperConfig(dimStrength = 0.0).clamped().dimStrength, 1e-6)
         assertEquals(1.0, clamped.imageLuminance, 1e-6)
         assertEquals(0, clamped.revision)
 

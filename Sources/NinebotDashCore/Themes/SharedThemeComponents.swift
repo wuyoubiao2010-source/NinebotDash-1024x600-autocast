@@ -249,10 +249,10 @@ public func drawKeepoutDebugOverlay(canvas: DashCanvas) {
 /// - When no custom wallpaper is bound on `canvas`: paints `fallbackOuterColor` across `0..W x 0..H`
 ///   (preserving bit-identical Spec v3.3 pure-black keepouts) and returns `false`.
 /// - When a custom wallpaper IS bound on `canvas`: draws the cropped wallpaper edge-to-edge across
-///   `0..W x 0..H`, applies luminance-compensated darkening (enforcing the >= 0.38 riding floor),
-///   smoothly transitions between parked showcase and riding protection (`ctx.fx.wallpaperRideMix`),
-///   and adds subtle top/bottom edge & central HUD readability vignettes. Returns `true` so callers
-///   with an opaque secondary `workRect` gradient can skip covering the photo.
+///   `0..W x 0..H`, applies user-controlled darkening (`0%..85%`) with luminance compensation and
+///   edge/central HUD vignettes that smoothly scale to zero below 38% so 0% shows the raw photo,
+///   and smoothly transitions between parked showcase and riding protection (`ctx.fx.wallpaperRideMix`).
+///   Returns `true` so callers with an opaque secondary `workRect` gradient can skip covering the photo.
 public func drawThemeBackdrop(
     canvas: DashCanvas,
     ctx: DashThemeContext,
@@ -268,41 +268,47 @@ public func drawThemeBackdrop(
     canvas.drawCustomWallpaper(rect: fullRect)
 
     let wp = ctx.s.wallpaper
-    let dim = dClamp(wp.dimStrength, 0.38, 0.85)
-    let lumaBoost = dClamp((wp.imageLuminance - 0.35) / 0.65, 0.0, 1.0) * 0.18
-    let rideAlpha = dClamp(dim + lumaBoost, 0.38, 0.88)
-    let parkedAlpha = dClamp(rideAlpha - 0.20, 0.18, 0.72)
+    let dim = dClamp(wp.dimStrength, 0.0, 0.85)
+    let veilScale = dClamp(dim / 0.38, 0.0, 1.0)
+    let lumaBoost = dClamp((wp.imageLuminance - 0.35) / 0.65, 0.0, 1.0) * 0.18 * veilScale
+    let rideAlpha = dClamp(dim + lumaBoost, 0.0, 0.88)
+    let parkedAlpha = dClamp(rideAlpha - 0.20 * veilScale, 0.0, 0.72)
     let rideEase = wp.dynamicRidingVeil ? smoothstep(dClamp(ctx.fx.wallpaperRideMix, 0.0, 1.0)) : 1.0
     let baseAlpha = dLerp(parkedAlpha, rideAlpha, rideEase)
 
     // Layer 1: Uniform neutral dark veil calibrated for glanceable white/neon typography
-    canvas.fillRect(rect: fullRect, color: rgba(4.0, 6.0, 12.0, baseAlpha))
+    if baseAlpha > 0.004 {
+        canvas.fillRect(rect: fullRect, color: rgba(4.0, 6.0, 12.0, baseAlpha))
+    }
 
-    // Layer 2: Soft top & bottom edge vignettes (protects native Ninebot top icons & lower telemetry strip)
-    let topH = dMax(24.0, sp.height * 0.20)
-    canvas.fillLinearGradient(
-        rect: DashRect(x: 0.0, y: 0.0, width: sp.width, height: topH),
-        x1: sp.width * 0.5, y1: 0.0,
-        x2: sp.width * 0.5, y2: topH,
-        colors: [
-            rgba(2.0, 4.0, 10.0, 0.26 + 0.10 * rideEase),
-            rgba(2.0, 4.0, 10.0, 0.0)
-        ]
-    )
-    let botH = dMax(32.0, sp.height * 0.28)
-    let botY = sp.height - botH
-    canvas.fillLinearGradient(
-        rect: DashRect(x: 0.0, y: botY, width: sp.width, height: botH),
-        x1: sp.width * 0.5, y1: botY,
-        x2: sp.width * 0.5, y2: sp.height,
-        colors: [
-            rgba(2.0, 4.0, 10.0, 0.0),
-            rgba(2.0, 4.0, 10.0, 0.28 + 0.14 * rideEase)
-        ]
-    )
+    // Layer 2: Soft top & bottom edge vignettes (protects native Ninebot top icons & lower telemetry strip;
+    // scaled down smoothly below 38% so 0% renders an unmodified photo)
+    if veilScale > 0.01 {
+        let topH = dMax(24.0, sp.height * 0.20)
+        canvas.fillLinearGradient(
+            rect: DashRect(x: 0.0, y: 0.0, width: sp.width, height: topH),
+            x1: sp.width * 0.5, y1: 0.0,
+            x2: sp.width * 0.5, y2: topH,
+            colors: [
+                rgba(2.0, 4.0, 10.0, (0.26 + 0.10 * rideEase) * veilScale),
+                rgba(2.0, 4.0, 10.0, 0.0)
+            ]
+        )
+        let botH = dMax(32.0, sp.height * 0.28)
+        let botY = sp.height - botH
+        canvas.fillLinearGradient(
+            rect: DashRect(x: 0.0, y: botY, width: sp.width, height: botH),
+            x1: sp.width * 0.5, y1: botY,
+            x2: sp.width * 0.5, y2: sp.height,
+            colors: [
+                rgba(2.0, 4.0, 10.0, 0.0),
+                rgba(2.0, 4.0, 10.0, (0.28 + 0.14 * rideEase) * veilScale)
+            ]
+        )
+    }
 
     // Layer 3: Gentle central HUD legibility cushion when moving (or on bright photos)
-    let centerVeil = 0.16 * rideEase + 0.08 * lumaBoost
+    let centerVeil = (0.16 * rideEase + 0.08 * lumaBoost) * veilScale
     if centerVeil > 0.01 {
         let rad = dMax(sp.width, sp.height) * 0.48
         canvas.drawRadialGradient(

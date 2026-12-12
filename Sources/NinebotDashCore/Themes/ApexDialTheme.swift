@@ -555,8 +555,8 @@ private func drawApexMasterDial(
     )
 
     // 6. Calibrated Monochrome + Redline Scale Ticks & Upright Numerals
-    let scaleMax = dMax(40.0, s.maxScaleKmh)
-    let majorStep = scaleMax >= 115.0 ? 20 : 10
+    let scaleMax = dMax(25.0, s.maxScaleKmh)
+    let majorStep = scaleMax == 25.0 ? 5 : (scaleMax >= 115.0 ? 20 : 10)
     let majorCount = iMax(4, roundInt(scaleMax / toDouble(majorStep)))
     let subDivs = 5
     let totalTicks = majorCount * subDivs
@@ -983,7 +983,7 @@ private func drawApexCommandTower(
                 let chartH = chartBot - chartTop
                 let hist = s.speedHistory
                 if chartH >= mHy(m, 26.0) && hist.count >= 2 {
-                    let maxS = dMax(40.0, s.maxScaleKmh)
+                    let maxS = dMax(25.0, s.maxScaleKmh)
                     let spark = DashPath()
                     let fillP = DashPath()
                     var lastX = x0

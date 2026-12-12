@@ -129,7 +129,8 @@ public final class ExternalControllerBLEClient {
             let kindChanged = prev.kind != normalized.kind
             let targetChanged = prev.preferredDeviceID != normalized.preferredDeviceID
                 || prev.deviceNameHint.caseInsensitiveCompare(normalized.deviceNameHint) != .orderedSame
-            let pinChanged = normalized.kind == .lingbo && prev.lingboBondPassword != normalized.lingboBondPassword
+            let pinChanged = (normalized.kind == .lingbo && prev.lingboBondPassword != normalized.lingboBondPassword)
+                || (normalized.kind == .yanxin && prev.yanxinPassword != normalized.yanxinPassword)
 
             if self.userWantsConnection {
                 if !normalized.enabled || !normalized.isDeviceConfigured {

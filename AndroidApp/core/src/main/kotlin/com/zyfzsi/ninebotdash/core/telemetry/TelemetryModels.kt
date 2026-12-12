@@ -276,22 +276,22 @@ data class VehicleGearReading(
          * - `6` -> `"X2"` (Custom 2; firmware remaps `set_gear 6 -> report_gear 5`)
          * - `4` -> `"4"` (Reserved / extended slot; firmware remaps `set_gear 4 -> report_gear 6`, pending full-sweep confirmation)
          */
-        fun ninebotLabel(raw: Int): String? {
+        fun ninebotLabel(raw: Int, usesDz110PMk2GearLabels: Boolean = false): String? {
             if (raw !in 0..15) return null
             return when (raw) {
                 0 -> "A"
                 1 -> "E"
-                2 -> "D"
-                3 -> "S"
+                2 -> if (usesDz110PMk2GearLabels) "C" else "D"
+                3 -> if (usesDz110PMk2GearLabels) "F" else "S"
                 4 -> "4"
-                5 -> "X1"
-                6 -> "X2"
+                5 -> if (usesDz110PMk2GearLabels) "x1" else "X1"
+                6 -> if (usesDz110PMk2GearLabels) "x2" else "X2"
                 else -> "G$raw"
             }
         }
 
-        fun fromNinebotRaw(raw: Int): VehicleGearReading {
-            val label = ninebotLabel(raw) ?: return VehicleGearReading()
+        fun fromNinebotRaw(raw: Int, usesDz110PMk2GearLabels: Boolean = false): VehicleGearReading {
+            val label = ninebotLabel(raw, usesDz110PMk2GearLabels) ?: return VehicleGearReading()
             return VehicleGearReading(
                 rawValue = raw,
                 label = label,
@@ -358,7 +358,8 @@ data class CustomWallpaperConfig(
     companion object {
         const val MIN_ZOOM = 1.0
         const val MAX_ZOOM = 4.0
-        const val MIN_DIM_STRENGTH = 0.38
+        const val MIN_DIM_STRENGTH = 0.0
+        const val RECOMMENDED_SAFE_DIM_STRENGTH = 0.38
         const val MAX_DIM_STRENGTH = 0.85
         const val DEFAULT_DIM_STRENGTH = 0.55
         const val DEFAULT_IMAGE_LUMINANCE = 0.45

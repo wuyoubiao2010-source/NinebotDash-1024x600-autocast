@@ -59,6 +59,7 @@ public enum FarDriverBLEConstants {
     /// Known non-FarDriver devices that also advertise the generic FFE0 serial service (BMS, AUSI, APT, LingBo, LEDs, other scooters).
     public static let excludedNameKeywords: [String] = [
         "ANT@", "ANT-", "ANT_", "ANTBLE", "AUSI", "APT", "ANPEI", "LINGBO", "LBMC", "SUNIU", "速牛", "HW_", "HOBBYWING", "好盈",
+        "VITMC", "BLE_VIT", "YANXIN", "雁鑫",
         "JK-", "JK_", "JBD", "DALY",
         "HBB", "LEDDMX", "LEDLIKE", "NINEBOT", "SEGWAY", "AIMA", "YADEA", "YD_", "TCL_"
     ]
@@ -219,7 +220,7 @@ public final class FarDriverControllerDriver: ExternalControllerDriver {
     }
 
     public func matchesDiscoveredDevice(_ device: BLEDiscoveredDevice) -> Bool {
-        if device.isNinebotCandidate {
+        if device.isNinebotCandidate || YanxinBLEConstants.hasManufacturerSignature(device.manufacturerDataHex) {
             return false
         }
         let rawName = device.nameSource == .placeholder ? "" : device.name

@@ -501,6 +501,7 @@ public final class NinebotBLETelemetryClient {
         queue.async { [weak self] in
             guard let self else { return }
             let powerModeChanged = self.activeProfile.powerDecodingMode != profile.powerDecodingMode
+            let disStatusRegChanged = self.activeProfile.disStatusReg != profile.disStatusReg
             self.activeProfile = profile
             self.perFieldFailCounts.removeAll()
             self.perFieldCooldownUntil.removeAll()
@@ -516,9 +517,15 @@ public final class NinebotBLETelemetryClient {
             self.lastGearChangeUptime = 0
             self.lastKnownSpeedKmh = 0
             self.lastLoggedGearRaw = nil
-            if powerModeChanged {
+            if powerModeChanged || disStatusRegChanged {
                 let updated = self.stateLock.withLock { () -> VehicleBLETelemetry in
-                    self._telemetry.clearPowerReadings()
+                    if powerModeChanged {
+                        self._telemetry.clearPowerReadings()
+                    }
+                    if disStatusRegChanged {
+                        self._telemetry.disStatusRaw = nil
+                        self._telemetry.disStatusSupported = false
+                    }
                     return self._telemetry
                 }
                 self.onTelemetryUpdated?(updated)
@@ -623,7 +630,7 @@ public final class NinebotBLETelemetryClient {
             self.lastKnownSpeedKmh = 0
             self.lastLoggedGearRaw = nil
             let cleared = self.stateLock.withLock { () -> VehicleBLETelemetry in
-                self._telemetry.clearLiveReadings()
+                self._telemetry.clearLiveReadings(resetVehicleCapabilities: true)
                 self._measuredSpeedHz = 0
                 return self._telemetry
             }
@@ -726,7 +733,7 @@ public final class NinebotBLETelemetryClient {
             self.lastKnownSpeedKmh = 0
             self.lastLoggedGearRaw = nil
             let cleared = self.stateLock.withLock { () -> VehicleBLETelemetry in
-                self._telemetry.clearLiveReadings()
+                self._telemetry.clearLiveReadings(resetVehicleCapabilities: true)
                 self._measuredSpeedHz = 0
                 return self._telemetry
             }
@@ -1416,7 +1423,8 @@ public final class NinebotBLETelemetryClient {
                     voltageScale: current.voltageScale,
                     voltageSourceDesc: current.voltageLabel,
                     powerDecodingMode: activeProfile.powerDecodingMode,
-                    uptime: nowUptime
+                    uptime: nowUptime,
+                    vehicleSN: activeCredentials?.sn
                 )
                 if ok {
                     _successfulReads += 1
@@ -1496,12 +1504,12 @@ public final class NinebotBLETelemetryClient {
                         consecutiveZeroNosReads = min(consecutiveZeroNosReads + 1, 100)
                     }
                 } else if current.field == .gear {
-                    if let raw = stateLock.withLock({ _telemetry.gearRaw }) {
-                        let label = VehicleGearReading.ninebotLabel(forRaw: raw) ?? "G\(raw)"
+                    if let raw = updatedTelemetry?.gearRaw, let telemetry = updatedTelemetry {
+                        let label = telemetry.gearReading.label
                         if let prev = lastLoggedGearRaw {
                             if prev != raw {
                                 lastGearChangeUptime = nowUptime
-                                let prevLabel = VehicleGearReading.ninebotLabel(forRaw: prev) ?? "G\(prev)"
+                                let prevLabel = VehicleGearReading.ninebotLabel(forRaw: prev, usesDz110PMk2GearLabels: telemetry.usesDz110PMk2GearLabels) ?? "G\(prev)"
                                 emitLog(String(
                                     format: "原厂档位切换 (0x%02X:0x%02X)：raw=%d(%@) -> raw=%d(%@)",
                                     current.spec.board, current.spec.register, prev, prevLabel, raw, label
@@ -2273,6 +2281,25 @@ public final class NinebotBLETelemetryClient {
             return .speed
         }
 
+        // Reserve one low-frequency turn after eight high-frequency reads.
+        // Speed recovery stays first, but due NOS or gear reads must not delay this turn.
+        if pollsSinceLastLowFreq >= 8 {
+            // Fast-track remaining voltage fallback probe candidates without starving speed/power
+            if lockedVoltageCandidateIndex == nil && voltageProbeIndex > 0 && isReady(.voltage) {
+                pollsSinceLastLowFreq = 0
+                return .voltage
+            }
+            for offset in 0..<lowFreqOrder.count {
+                let idx = (lowFreqIndex + offset) % lowFreqOrder.count
+                let candidate = lowFreqOrder[idx]
+                if isReady(candidate) {
+                    lowFreqIndex = (idx + 1) % lowFreqOrder.count
+                    pollsSinceLastLowFreq = 0
+                    return candidate
+                }
+            }
+        }
+
         // Smart factory NOS (`DIS 0x01:0x5E`) polling when global Nitro is enabled:
         // - Active NOS vehicles poll every ~0.42s (~2.4 Hz) to catch real-time `nos_value` decay;
         // - Non-NOS vehicles returning `0x0000` >= 6 times automatically demote to a gentle 5.0s check.
@@ -2304,25 +2331,6 @@ public final class NinebotBLETelemetryClient {
                 lastGearPollUptime = now
                 pollsSinceLastLowFreq += 1
                 return .gear
-            }
-        }
-
-        // Interleave 1 low-frequency register after every 8 high-frequency reads to keep
-        // 2.4 GHz Wi-Fi+BLE radio contention gentle while holding ~4–5 Hz speed/power updates.
-        if pollsSinceLastLowFreq >= 8 {
-            // Fast-track remaining voltage fallback probe candidates without starving speed/power
-            if lockedVoltageCandidateIndex == nil && voltageProbeIndex > 0 && isReady(.voltage) {
-                pollsSinceLastLowFreq = 0
-                return .voltage
-            }
-            for offset in 0..<lowFreqOrder.count {
-                let idx = (lowFreqIndex + offset) % lowFreqOrder.count
-                let candidate = lowFreqOrder[idx]
-                if isReady(candidate) {
-                    lowFreqIndex = (idx + 1) % lowFreqOrder.count
-                    pollsSinceLastLowFreq = 0
-                    return candidate
-                }
             }
         }
 

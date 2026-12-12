@@ -31,6 +31,7 @@ public struct BLEDiscoveredDevice: Identifiable, Sendable, Equatable {
     public let advertisesNUS: Bool
     public let advertisedServiceUUIDs: [String]
     public let manufacturerIDs: [UInt16]
+    public let manufacturerDataHex: String?
     public let ninebotAdvertisement: NinebotBLEAdvertisement?
     public let isConnectable: Bool
     public let nameSource: NameSource
@@ -42,6 +43,7 @@ public struct BLEDiscoveredDevice: Identifiable, Sendable, Equatable {
         advertisesNUS: Bool,
         advertisedServiceUUIDs: [String] = [],
         manufacturerIDs: [UInt16] = [],
+        manufacturerDataHex: String? = nil,
         ninebotAdvertisement: NinebotBLEAdvertisement? = nil,
         isConnectable: Bool = true,
         nameSource: NameSource = .advertised
@@ -52,6 +54,8 @@ public struct BLEDiscoveredDevice: Identifiable, Sendable, Equatable {
         self.advertisesNUS = advertisesNUS
         self.advertisedServiceUUIDs = advertisedServiceUUIDs
         self.manufacturerIDs = manufacturerIDs
+        let trimmedMfg = manufacturerDataHex?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.manufacturerDataHex = (trimmedMfg?.isEmpty == false) ? trimmedMfg : nil
         self.ninebotAdvertisement = ninebotAdvertisement
         self.isConnectable = isConnectable
         self.nameSource = nameSource
@@ -67,7 +71,8 @@ public struct BLEDiscoveredDevice: Identifiable, Sendable, Equatable {
         "YYBMS", "YANYANG", "YYBCU", "HELTEC",
         "FARDRIVER", "LINGBO", "LBMC",
         "APTA8", "APTAUSI", "APTNEO",
-        "AUSI", "SUNIU"
+        "AUSI", "SUNIU",
+        "VITMC", "BLEVIT", "YANXIN"
     ]
 
     private static func isKnownNonNinebot14CharName(_ upper14: String) -> Bool {
@@ -88,6 +93,9 @@ public struct BLEDiscoveredDevice: Identifiable, Sendable, Equatable {
             BMSDriverRegistry.allCandidateServiceUUIDs.contains { BMSChecksum.uuidMatches(raw, expected: $0) }
                 || ExternalControllerRegistry.allCandidateServiceUUIDs.contains { BMSChecksum.uuidMatches(raw, expected: $0) }
         }) {
+            return true
+        }
+        if YanxinBLEConstants.hasManufacturerSignature(manufacturerDataHex) {
             return true
         }
         return manufacturerIDs.contains { AutoDetectBMSDriver.bleProfileStatic.manufacturerIDs.contains($0) }
@@ -203,6 +211,7 @@ public struct AccessoryScanResults {
             manufacturerIDs: previous.manufacturerIDs + device.manufacturerIDs.filter {
                 !previous.manufacturerIDs.contains($0)
             },
+            manufacturerDataHex: device.manufacturerDataHex ?? previous.manufacturerDataHex,
             ninebotAdvertisement: device.ninebotAdvertisement ?? previous.ninebotAdvertisement,
             isConnectable: device.isConnectable,
             nameSource: replaceName ? device.nameSource : previous.nameSource
@@ -212,6 +221,7 @@ public struct AccessoryScanResults {
         let identificationChanged = previous.name != combined.name
             || previous.advertisedServiceUUIDs != combined.advertisedServiceUUIDs
             || previous.manufacturerIDs != combined.manufacturerIDs
+            || previous.manufacturerDataHex != combined.manufacturerDataHex
             || previous.isNinebotCandidate != combined.isNinebotCandidate
         if identificationChanged {
             if matches(combined) {

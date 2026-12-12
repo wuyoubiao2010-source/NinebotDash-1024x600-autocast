@@ -128,7 +128,7 @@ public func drawMotoSportTheme(
         frameStyle: NavFrameStyle.seamlessVignette
     )
 
-    let maxScale = dMax(40.0, s.maxScaleKmh)
+    let maxScale = dMax(25.0, s.maxScaleKmh)
     let orangeSpeed = maxScale * 0.75
     let redSpeed = maxScale * 0.875
 
@@ -527,7 +527,7 @@ private func drawMotoCollapsibleEnergyWing(
             align: DashTextAlign.right, monoDigits: true, skew: 0.08
         )
 
-        let speedRatio = dClamp(s.speedKmh / dMax(40.0, maxScale), 0.0, 1.0)
+        let speedRatio = dClamp(s.speedKmh / maxScale, 0.0, 1.0)
         let litCount = s.speedKmh > 0.5 ? iMax(1, roundInt(speedRatio * toDouble(rungs))) : 0
 
         for i in 0..<rungs {
@@ -585,14 +585,14 @@ private func resolveMotoGearStyle(label: String) -> MotoGearStyle {
             fillCenter: rgba(38.0, 154.0, 58.0, 0.96),
             glow: rgba(56.0, 228.0, 82.0)
         )
-    } else if label == "D" || label == "2" {
+    } else if label == "D" || label == "C" || label == "2" {
         return MotoGearStyle(
             border: rgba(40.0, 138.0, 232.0),
             fillEdge: rgba(10.0, 58.0, 122.0, 0.90),
             fillCenter: rgba(24.0, 98.0, 182.0, 0.96),
             glow: rgba(48.0, 152.0, 248.0)
         )
-    } else if label == "S" || label == "3" || label == "4" || label == "R" {
+    } else if label == "S" || label == "F" || label == "3" || label == "4" || label == "R" {
         return MotoGearStyle(
             border: rgba(226.0, 48.0, 60.0),
             fillEdge: rgba(98.0, 20.0, 32.0, 0.90),
@@ -1131,7 +1131,8 @@ private func drawMotoFullWidthBottomSpeedBand(
     let plateauMaxX = trackEndX - mWx(m, 22.0)
     let slantK = 0.30
 
-    let lowKneeSpeed = dMin(20.0, maxScale * 0.25)
+    let isLowRange = maxScale == 25.0
+    let lowKneeSpeed = isLowRange ? 10.0 : dMin(20.0, maxScale * 0.25)
     let orangeStartX = motoSpeedX(orangeSpeed, maxScale: maxScale, lowKneeSpeed: lowKneeSpeed, zeroX: zeroX, plateauStartX: plateauStartX, plateauMaxX: plateauMaxX)
     let redStartX = motoSpeedX(redSpeed, maxScale: maxScale, lowKneeSpeed: lowKneeSpeed, zeroX: zeroX, plateauStartX: plateauStartX, plateauMaxX: plateauMaxX)
     let liveX = motoSpeedX(speed, maxScale: maxScale, lowKneeSpeed: lowKneeSpeed, zeroX: zeroX, plateauStartX: plateauStartX, plateauMaxX: plateauMaxX)
@@ -1234,9 +1235,11 @@ private func drawMotoFullWidthBottomSpeedBand(
     canvas.drawLine(x1: orangeStartX + mWx(m, 2.0), y1: highTrackY, x2: trackEndX, y2: highTrackY, color: pal.crimson, width: mLine(m, 5.5))
     canvas.restore()
 
-    // 6. Original Notched Ticks (`0, 10` on low shelf + major/minor notches along upper spine)
+    // 6. Notched ticks on the low shelf and upper spine
     let upperTicks: [Double]
-    if maxScale <= 65.0 {
+    if isLowRange {
+        upperTicks = [10.0, 15.0, 20.0, 25.0]
+    } else if maxScale <= 65.0 {
         upperTicks = [20.0, 30.0, 40.0, 50.0, 60.0]
     } else if maxScale <= 85.0 {
         upperTicks = [20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0]
@@ -1246,7 +1249,8 @@ private func drawMotoFullWidthBottomSpeedBand(
         upperTicks = [20.0, 40.0, 60.0, 80.0, 100.0, 120.0]
     }
 
-    let lowTicks: [Double] = [0.0, 10.0]
+    let lowShelfTick = isLowRange ? 5.0 : 10.0
+    let lowTicks: [Double] = [0.0, lowShelfTick]
     for lv in lowTicks {
         let tx = motoSpeedX(lv, maxScale: maxScale, lowKneeSpeed: lowKneeSpeed, zeroX: zeroX, plateauStartX: plateauStartX, plateauMaxX: plateauMaxX)
         canvas.drawLine(x1: tx, y1: lowTrackY - mHy(m, 3.5), x2: tx, y2: lowTrackY + mHy(m, 5.0), color: rgba(8.0, 11.0, 16.0), width: mLine(m, 2.4))
@@ -1268,16 +1272,16 @@ private func drawMotoFullWidthBottomSpeedBand(
         )
     }
 
-    // 7. Original Slanted Scale Numerals (`0`, `10`, `20..50`, + Crimson-Stroked `60, 70, 80`)
+    // 7. Slanted scale numerals
     let x0Pos = motoSpeedX(0.0, maxScale: maxScale, lowKneeSpeed: lowKneeSpeed, zeroX: zeroX, plateauStartX: plateauStartX, plateauMaxX: plateauMaxX)
-    let x10Pos = motoSpeedX(10.0, maxScale: maxScale, lowKneeSpeed: lowKneeSpeed, zeroX: zeroX, plateauStartX: plateauStartX, plateauMaxX: plateauMaxX)
+    let lowShelfTickX = motoSpeedX(lowShelfTick, maxScale: maxScale, lowKneeSpeed: lowKneeSpeed, zeroX: zeroX, plateauStartX: plateauStartX, plateauMaxX: plateauMaxX)
     canvas.drawText(
         text: "0", x: x0Pos + mWx(m, 2.0), y: lowTrackY - mHy(m, 22.0),
         size: mSp(m, 25.0), weight: DashFontWeight.heavy, color: pal.white,
         align: DashTextAlign.center, monoDigits: true, skew: 0.22
     )
     canvas.drawText(
-        text: "10", x: x10Pos + mWx(m, 2.0), y: lowTrackY - mHy(m, 20.0),
+        text: "\(toInt(lowShelfTick))", x: lowShelfTickX + mWx(m, 2.0), y: lowTrackY - mHy(m, 20.0),
         size: mSp(m, 18.0), weight: DashFontWeight.bold, color: rgba(226.0, 234.0, 244.0),
         align: DashTextAlign.center, monoDigits: true, skew: 0.20
     )

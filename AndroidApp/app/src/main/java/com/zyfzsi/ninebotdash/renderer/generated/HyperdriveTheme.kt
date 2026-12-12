@@ -113,7 +113,7 @@ fun drawHyperdriveTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX: R
     val outerR = dMax(56.0, dLerp(cruiseMaxR, navMaxR, ease))
     val rs = outerR / 194.0
 
-    val maxScale = dMax(40.0, s.maxScaleKmh)
+    val maxScale = dMax(25.0, s.maxScaleKmh)
     val frac = dClamp(ctx.fx.speedFrac, 0.0, 1.0)
     val meters = dMax(0.0, s.displayedTripDistanceKm) * 1000.0
     val inRed = frac >= 0.86
@@ -261,7 +261,7 @@ private fun drawHyperReactor(canvas: DashCanvas, cx: Double, cy: Double, rs: Dou
     // Scale numerals on non-compact reactor sizes
     val showScaleNums = outerArcR >= 122.0
     val maxInt = toInt(maxScale)
-    val stepV = if (maxInt >= 100) 20 else 10
+    val stepV = if (maxInt == 25) 5 else (if (maxInt >= 100) 20 else 10)
     var v = 0
     while (v <= maxInt) {
         val t = toDouble(v) / toDouble(iMax(1, maxInt))

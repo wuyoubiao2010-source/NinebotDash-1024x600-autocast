@@ -116,6 +116,7 @@ object ExternalControllerRegistry {
             ExternalControllerKind.APT_LEGACY,
             ExternalControllerKind.APT_A8,
             ExternalControllerKind.APT_AUSI -> APTControllerDriver(kind)
+            ExternalControllerKind.YANXIN -> YanxinControllerDriver()
         }
 
     fun profile(kind: ExternalControllerKind): ControllerBLEProfile =
@@ -126,6 +127,7 @@ object ExternalControllerRegistry {
 
     fun matchedKind(device: BLEDiscoveredDevice): ExternalControllerKind? {
         val probeOrder = listOf(
+            ExternalControllerKind.YANXIN,
             ExternalControllerKind.FARDRIVER,
             ExternalControllerKind.LINGBO,
             ExternalControllerKind.SUNIU,

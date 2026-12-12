@@ -293,7 +293,7 @@ class AndroidDashboardRenderer(
                 it.config.isEnabled &&
                 !it.bitmap.isRecycled
         }
-        val effectiveSnapshot = if (boundWp != null) {
+        val wallpaperSnapshot = if (boundWp != null) {
             if (snapshot.wallpaper.hasWallpaper) {
                 snapshot
             } else {
@@ -304,6 +304,7 @@ class AndroidDashboardRenderer(
         } else {
             snapshot
         }
+        val effectiveSnapshot = wallpaperSnapshot.withDashboardSpeedLimit()
         dashCanvas.bind(
             newCanvas = rawCanvas,
             newScreen = screenProfile,
@@ -311,7 +312,7 @@ class AndroidDashboardRenderer(
             wallpaperConfig = boundWp?.config
         )
 
-        stepNitroOverlayFX(nitroFX, effectiveSnapshot, theme.rawValue)
+        stepNitroOverlayFX(nitroFX, wallpaperSnapshot, theme.rawValue)
         val override = nitroEffectOverride
         val nitroFullyOpaque = if (override != null) {
             override.opaqueTakeover && defaultNitroEffectIsFullyOpaque(nitroFX)
@@ -377,13 +378,13 @@ class AndroidDashboardRenderer(
                     nitroFX = nitroFX,
                     powerFX = powerFX,
                     reactiveFX = reactiveFX,
-                    s = snapshot,
+                    s = effectiveSnapshot,
                     isLightTheme = theme.isLightAppearance
                 )
                 override.draw(dashCanvas, nitroCtx)
             }
         } else {
-            dispatchGeneratedNitroEffect(theme, dashCanvas, nitroFX, powerFX, reactiveFX, snapshot)
+            dispatchGeneratedNitroEffect(theme, dashCanvas, nitroFX, powerFX, reactiveFX, effectiveSnapshot)
         }
 
         if (drawKeepoutGuides) {
@@ -435,7 +436,7 @@ class AndroidDashboardRenderer(
                 it.config.isEnabled &&
                 !it.bitmap.isRecycled
         }
-        val effectiveSnapshot = if (boundWp != null) {
+        val wallpaperSnapshot = if (boundWp != null) {
             if (snapshot.wallpaper.hasWallpaper) snapshot
             else snapshot.copy(wallpaper = boundWp.config.toPresentation(hasImage = true))
         } else if (snapshot.wallpaper.hasWallpaper) {
@@ -443,6 +444,7 @@ class AndroidDashboardRenderer(
         } else {
             snapshot
         }
+        val effectiveSnapshot = wallpaperSnapshot.withDashboardSpeedLimit()
         dashCanvas.bind(
             newCanvas = rawCanvas,
             newScreen = screenProfile,
@@ -450,7 +452,7 @@ class AndroidDashboardRenderer(
             wallpaperConfig = boundWp?.config
         )
 
-        stepNitroOverlayFX(nitroFX, effectiveSnapshot, installId)
+        stepNitroOverlayFX(nitroFX, wallpaperSnapshot, installId)
         val override = nitroEffectOverride
         val nitroFullyOpaque = when {
             override != null -> override.opaqueTakeover && defaultNitroEffectIsFullyOpaque(nitroFX)
@@ -505,11 +507,11 @@ class AndroidDashboardRenderer(
 
         if (override != null) {
             if (isNitroOverlayFXVisible(nitroFX)) {
-                val nitroCtx = makeNitroEffectContext(dashCanvas, nitroFX, powerFX, reactiveFX, snapshot, desc.isLightAppearance)
+                val nitroCtx = makeNitroEffectContext(dashCanvas, nitroFX, powerFX, reactiveFX, effectiveSnapshot, desc.isLightAppearance)
                 override.draw(dashCanvas, nitroCtx)
             }
         } else if (isNitroOverlayFXVisible(nitroFX)) {
-            val nitroCtx = makeNitroEffectContext(dashCanvas, nitroFX, powerFX, reactiveFX, snapshot, desc.isLightAppearance)
+            val nitroCtx = makeNitroEffectContext(dashCanvas, nitroFX, powerFX, reactiveFX, effectiveSnapshot, desc.isLightAppearance)
             if (desc.capabilities.hasCustomNitroEffect && instance != null) {
                 val err = FluxRuntime.renderNitro(instance, installId, dashCanvas, nitroCtx)
                 if (err != null) store.recordRuntimeError(installId, err.message)
@@ -554,3 +556,7 @@ class AndroidDashboardRenderer(
         return jpegBuffer.toByteArray()
     }
 }
+
+// Apply the cap to the render input only, including custom themes and the fallback HUD.
+internal fun TelemetrySnapshot.withDashboardSpeedLimit(): TelemetrySnapshot =
+    if (maxScaleKmh == 25.0 && speedKmh > maxScaleKmh) copy(speedKmh = maxScaleKmh) else this

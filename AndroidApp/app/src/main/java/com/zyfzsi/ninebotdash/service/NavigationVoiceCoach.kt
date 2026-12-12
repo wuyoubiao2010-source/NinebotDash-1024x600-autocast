@@ -33,16 +33,23 @@ import java.util.concurrent.atomic.AtomicLong
  *   release debounce so back-to-back cues never flap music volume and interrupted utterances never
  *   prematurely release the active utterance's focus.
  */
-class NavigationVoiceCoach(context: Context) : TextToSpeech.OnInitListener {
+class NavigationVoiceCoach(
+    context: Context,
+    private val onLog: ((String) -> Unit)? = null
+) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val utteranceSeq = AtomicLong(0)
     private val plannerLock = Any()
 
-    private val tts = TextToSpeech(appContext, this)
+    private var tts = TextToSpeech(appContext, this)
     @Volatile
     private var ready = false
+    @Volatile
+    private var initStatus: Int? = null
+    private var pendingSampleOnReady = false
+    private var isShutDown = false
 
     @Volatile
     var isEnabled: Boolean = false
@@ -101,26 +108,48 @@ class NavigationVoiceCoach(context: Context) : TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
-        ready = true
-        runCatching {
-            tts.language = Locale.SIMPLIFIED_CHINESE
-            tts.setSpeechRate(toAndroidTtsRate(speechRate))
-            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) {
-                    mainHandler.post { onUtteranceFinished(utteranceId) }
-                }
+        mainHandler.post {
+            if (isShutDown) return@post
+            initStatus = status
+            if (status != TextToSpeech.SUCCESS) {
+                ready = false
+                pendingSampleOnReady = false
+                onLog?.invoke("系统 TTS 引擎初始化失败 (status=$status)，请检查系统「文字转语音」引擎设置")
+                return@post
+            }
+            ready = true
+            val engineName = runCatching { tts.defaultEngine }.getOrNull().orEmpty().ifBlank { "default" }
+            var langCode = TextToSpeech.LANG_AVAILABLE
+            runCatching {
+                langCode = tts.setLanguage(Locale.SIMPLIFIED_CHINESE)
+                tts.setSpeechRate(toAndroidTtsRate(speechRate))
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) {
+                        mainHandler.post { onUtteranceFinished(utteranceId) }
+                    }
 
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    mainHandler.post { onUtteranceFinished(utteranceId) }
-                }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        onLog?.invoke("TTS 播报出错 (id=${utteranceId ?: "unknown"})")
+                        mainHandler.post { onUtteranceFinished(utteranceId) }
+                    }
 
-                override fun onError(utteranceId: String?, errorCode: Int) {
-                    mainHandler.post { onUtteranceFinished(utteranceId) }
-                }
-            })
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        onLog?.invoke("TTS 播报出错 (code=$errorCode)")
+                        mainHandler.post { onUtteranceFinished(utteranceId) }
+                    }
+                })
+            }
+            if (langCode == TextToSpeech.LANG_MISSING_DATA || langCode == TextToSpeech.LANG_NOT_SUPPORTED) {
+                onLog?.invoke("系统 TTS 引擎已就绪 ($engineName)，但中文语音包不可用 (code=$langCode)")
+            } else {
+                onLog?.invoke("系统 TTS 引擎已就绪 ($engineName)")
+            }
+            if (pendingSampleOnReady && isEnabled && ready) {
+                pendingSampleOnReady = false
+                enqueueOnMain(VoiceAnnouncementPlanner.sample())
+            }
         }
     }
 
@@ -186,13 +215,33 @@ class NavigationVoiceCoach(context: Context) : TextToSpeech.OnInitListener {
     /** Short preview used by the settings screen's "试听播报" button. */
     fun playSample() {
         if (!isEnabled) return
-        postEnqueue(VoiceAnnouncementPlanner.sample())
+        mainHandler.post {
+            if (!isEnabled) return@post
+            if (ready) {
+                enqueueOnMain(VoiceAnnouncementPlanner.sample())
+                return@post
+            }
+            val status = initStatus
+            if (status == null) {
+                pendingSampleOnReady = true
+                onLog?.invoke("TTS 引擎正在初始化，就绪后自动试听播报…")
+            } else {
+                pendingSampleOnReady = true
+                initStatus = null
+                onLog?.invoke("TTS 引擎此前初始化失败 (status=$status)，正在重新初始化并试听…")
+                runCatching { tts.shutdown() }
+                tts = TextToSpeech(appContext, this)
+            }
+        }
     }
 
     fun shutdown() {
         isEnabled = false
+        ready = false
         mainHandler.post {
+            isShutDown = true
             mainHandler.removeCallbacks(releaseFocusRunnable)
+            pendingSampleOnReady = false
             pendingQueue.clear()
             currentSpeech = null
             activeUtteranceId = null

@@ -173,25 +173,25 @@ private func fgResolveModeDomain(label: String, speedKmh: Double, hasGear: Bool)
             primary: rgba(54.0, 246.0, 172.0), secondary: rgba(54.0, 228.0, 242.0),
             wingBaseSpread: 0.34
         )
-    } else if key == "D" || key == "2" {
+    } else if key == "D" || key == "C" || key == "2" {
         return FreedomModeDomain(
             key: key, code: "OS-02", englishTag: "FREEDOM", chineseTag: "自由巡航",
             primary: rgba(68.0, 212.0, 255.0), secondary: rgba(52.0, 144.0, 255.0),
             wingBaseSpread: 0.52
         )
-    } else if key == "S" || key == "3" {
+    } else if key == "S" || key == "F" || key == "3" {
         return FreedomModeDomain(
             key: key, code: "OS-03", englishTag: "HiMAT", chineseTag: "高机动",
             primary: rgba(255.0, 82.0, 118.0), secondary: rgba(255.0, 206.0, 68.0),
             wingBaseSpread: 0.80
         )
-    } else if key == "4" || key == "X1" {
+    } else if key == "4" || key == "X1" || key == "x1" {
         return FreedomModeDomain(
             key: key, code: "OS-04", englishTag: "MULTI LOCK", chineseTag: "多重锁定",
             primary: rgba(182.0, 112.0, 255.0), secondary: rgba(58.0, 232.0, 255.0),
             wingBaseSpread: 0.90
         )
-    } else if key == "X2" {
+    } else if key == "X2" || key == "x2" {
         return FreedomModeDomain(
             key: key, code: "OS-05", englishTag: "FULL BURST", chineseTag: "全弹发射",
             primary: rgba(255.0, 208.0, 72.0), secondary: rgba(255.0, 64.0, 132.0),

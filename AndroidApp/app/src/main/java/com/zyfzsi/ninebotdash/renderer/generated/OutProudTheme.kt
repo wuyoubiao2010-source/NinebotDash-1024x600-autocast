@@ -372,7 +372,7 @@ private fun proudBattery(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext,
         canvas.drawText(text = value, x = valueX, y = plate.midY, size = fitted, weight = DashFontWeight.HEAVY, color = pal.bgPrimary, align = DashTextAlign.LEFT, monoDigits = true, skew = 0.13)
     }
     val detailY = if (ctx.battery.percent != null) r.y + r.height * 0.85 else r.midY
-    val both = ctx.battery.voltageText != null && ctx.signals.hasRange
+    val both = ctx.battery.voltageText != null
     val detailW = if (both) r.width * 0.435 else r.width * 0.92
     val iconSize = mSp(m, 16.0)
     if (both) {
@@ -387,31 +387,33 @@ private fun proudBattery(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext,
         proudIcon(canvas = canvas, kind = 0, x = x, y = detailY, size = iconSize, ink = pal.textPrimary)
         canvas.drawText(text = voltage, x = x + iconGap, y = detailY, size = size, weight = DashFontWeight.BOLD, color = pal.textPrimary, align = DashTextAlign.LEFT, monoDigits = true)
     }
-    val _opt3 = ctx.s.vehicleRangeKm
-    if (_opt3 != null) {
-        val range = _opt3
-        val value = "${fmt1(range)} km"
-        val x = if (both) r.midX + r.width * 0.055 else r.x + r.width * 0.045
-        val size = dMin(mSp(m, 22.0), (detailW - iconGap) / (0.64 * toDouble(strLen(value))))
-        val fitted = if (besideKeepout) dMin(size, (detailW - iconGap - mWx(m, 12.0)) / (0.73 * toDouble(strLen(value)))) else size
-        proudIcon(canvas = canvas, kind = 1, x = x, y = detailY, size = iconSize, ink = pal.textPrimary)
-        canvas.drawText(text = value, x = x + iconGap, y = detailY, size = fitted, weight = DashFontWeight.BOLD, color = pal.textPrimary, align = DashTextAlign.LEFT, monoDigits = true)
+    val metric = resolveMetricSlot(blePrimary = MetricKind.VEHICLE_RANGE, gpsFallback = MetricKind.AVG_SPEED, ctx = ctx, pal = pal)
+    var value = metric.value
+    if (metric.kind == MetricKind.AVG_SPEED || metric.isPlaceholder) {
+        value = "${metric.label} ${value}"
     }
+    if (metric.unit != "") {
+        value = "${value} ${metric.unit}"
+    }
+    val x = if (both) r.midX + r.width * 0.055 else r.x + r.width * 0.045
+    val size = dMin(mSp(m, 22.0), (detailW - iconGap) / (0.64 * toDouble(strLen(value))))
+    val fitted = if (besideKeepout) dMin(size, (detailW - iconGap - mWx(m, 12.0)) / (0.73 * toDouble(strLen(value)))) else size
+    proudIcon(canvas = canvas, kind = 1, x = x, y = detailY, size = iconSize, ink = pal.textPrimary)
+    canvas.drawText(text = value, x = x + iconGap, y = detailY, size = fitted, weight = DashFontWeight.BOLD, color = pal.textPrimary, align = DashTextAlign.LEFT, monoDigits = true)
 }
 
 private fun proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, pal: DashThemePalette) {
     val s = ctx.s
     val m = ctx.metrics
-    val battery = ctx.battery.hasData || ctx.signals.hasRange
-    val batteryW = if (battery) r.width * 0.39 else 0.0
+    val batteryW = r.width * 0.39
     val phone = s.telemetrySource == TelemetrySource.GPS_IMU && !ctx.signals.hasBLEMode
     val reverse = (s.vehiclePowerWatts ?: s.longitudinalG) < 0.0
     var label = "实时功率"
     var value = "—"
     var unit = ""
-    val _opt4 = s.vehiclePowerWatts
-    if (_opt4 != null) {
-        val watts = _opt4
+    val _opt3 = s.vehiclePowerWatts
+    if (_opt3 != null) {
+        val watts = _opt3
         label = if (watts < 0.0) "动能回收" else "实时功率"
         value = "${roundInt(watts)}"
         unit = "W"
@@ -420,7 +422,7 @@ private fun proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, pa
         value = fmtSigned2(s.longitudinalG)
         unit = "G"
     }
-    val valueW = r.width * (if (battery) 0.258 else 0.31)
+    val valueW = r.width * 0.258
     val unitSize = dMin(r.height * 0.25, mSp(m, 25.0))
     val size = dMin(dMin(mSp(m, 57.0), r.height * 0.52), (valueW - unitSize * 1.5) / (0.67 * toDouble(strLen(value)) + 0.09))
     val cy = r.y + r.height * 0.60
@@ -431,13 +433,11 @@ private fun proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, pa
         val unitX = r.x + size * (0.70 * toDouble(strLen(value)) + 0.08)
         canvas.drawText(text = unit, x = unitX, y = cy + size * 0.20, size = unitSize, weight = DashFontWeight.BOLD, color = ink, align = DashTextAlign.LEFT)
         val x = r.x + valueW + r.width * 0.012
-        val end = r.maxX - batteryW - r.width * (if (battery) 0.039 else 0.03)
+        val end = r.maxX - batteryW - r.width * 0.039
         val fraction = if (reverse) ctx.fx.loadRegenFrac else ctx.fx.loadOutFrac
         proudMeter(canvas = canvas, r = DashRect(x = x, y = cy - r.height * 0.165, width = end - x, height = r.height * 0.33), fraction = fraction, reverse = reverse, pal = pal)
     }
-    if (battery) {
-        proudBattery(canvas = canvas, r = DashRect(x = r.maxX - batteryW, y = r.y, width = batteryW, height = r.height), ctx = ctx, pal = pal)
-    }
+    proudBattery(canvas = canvas, r = DashRect(x = r.maxX - batteryW, y = r.y, width = batteryW, height = r.height), ctx = ctx, pal = pal)
 }
 
 private fun proudSlash(canvas: DashCanvas, x: Double, y: Double, height: Double, m: DashScaleMetrics, ink: DashColor) {
@@ -524,9 +524,8 @@ fun drawOutProudTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX: Rea
     val ruleH = mLine(m, 3.6 + 1.1 * rush)
     val deckTop = mid.y + mid.height * 0.16
     val deckBottom = mid.maxY
-    val hasBattery = ctx.battery.hasData || ctx.signals.hasRange
-    val corner = mid.x + mid.width * (if (hasBattery) 0.609 else 0.991)
-    val inset = dMin(mid.height * 0.35, mid.width * (if (hasBattery) 0.060 else 0.010))
+    val corner = mid.x + mid.width * 0.609
+    val inset = dMin(mid.height * 0.35, mid.width * 0.060)
     // The upper stripe disappears behind the black panel; the white edge follows its front face.
     canvas.fillRect(rect = DashRect(x = stage.workRect.x, y = deckTop, width = stage.workRect.width, height = deckBottom - deckTop), color = pal.bgPrimary)
     val outline = DashPath()
@@ -535,12 +534,10 @@ fun drawOutProudTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX: Rea
     outline.lineTo(corner - inset, deckBottom)
     outline.lineTo(mid.x, deckBottom)
     canvas.strokePath(path = outline, color = pal.textPrimary, lineWidth = ruleH, cap = DashLineCap.BUTT, join = DashLineJoin.BEVEL, dash = null)
-    if (hasBattery) {
-        proudCut(canvas = canvas, r = DashRect(x = corner - inset + mWx(m, 5.0), y = deckBottom - ruleH * 0.5, width = mid.maxX - corner + inset - mWx(m, 5.0), height = ruleH), leftCut = ruleH * 1.80, rightCut = 0.0, ink = pal.textPrimary)
-        val accentW = mWx(m, 20.0)
-        val accentH = mid.height * 0.31
-        proudCut(canvas = canvas, r = DashRect(x = mid.maxX - accentW, y = deckBottom - accentH + ruleH * 0.5, width = accentW, height = accentH), leftCut = accentW * 0.72, rightCut = accentW * 0.72, ink = pal.accentSecondary)
-    }
+    proudCut(canvas = canvas, r = DashRect(x = corner - inset + mWx(m, 5.0), y = deckBottom - ruleH * 0.5, width = mid.maxX - corner + inset - mWx(m, 5.0), height = ruleH), leftCut = ruleH * 1.80, rightCut = 0.0, ink = pal.textPrimary)
+    val accentW = mWx(m, 20.0)
+    val accentH = mid.height * 0.31
+    proudCut(canvas = canvas, r = DashRect(x = mid.maxX - accentW, y = deckBottom - accentH + ruleH * 0.5, width = accentW, height = accentH), leftCut = accentW * 0.72, rightCut = accentW * 0.72, ink = pal.accentSecondary)
     val slashW = mWx(m, 26.0 + 71.0 * rush)
     proudCut(canvas = canvas, r = DashRect(x = mid.x + mWx(m, 65.0), y = deckTop - ruleH * 0.5, width = slashW, height = ruleH), leftCut = ruleH, rightCut = ruleH, ink = pal.accentSecondary)
     proudLoad(canvas = canvas, r = mid, ctx = ctx, pal = pal)
@@ -569,9 +566,9 @@ fun drawChromaticRush(canvas: DashCanvas, ctx: NitroEffectContext) {
         left = dMax(left, side)
         right = dMin(right, sp.width - side)
     }
-    val _opt5 = sp.floatingKeepout
-    if (_opt5 != null) {
-        val keepout = _opt5
+    val _opt4 = sp.floatingKeepout
+    if (_opt4 != null) {
+        val keepout = _opt4
         if (sp.floatingAnchor == KeepoutAnchor.TOP_RIGHT) {
             right = dMin(right, keepout.minX)
         } else if (sp.floatingAnchor == KeepoutAnchor.TOP_LEFT) {

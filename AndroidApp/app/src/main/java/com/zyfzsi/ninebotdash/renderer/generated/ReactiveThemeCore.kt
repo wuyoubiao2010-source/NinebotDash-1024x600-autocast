@@ -278,7 +278,7 @@ fun beginReactiveThemeFrame(themeKey: String, canvas: DashCanvas, state: Reactiv
     val targetGearMix = if (sig.hasVehicleGear) 1.0 else 0.0
     val targetNitroMix = if (sig.isNitroActive) 1.0 else 0.0
 
-    val maxScale = dMax(40.0, s.maxScaleKmh)
+    val maxScale = dMax(25.0, s.maxScaleKmh)
     val speed = dMax(0.0, s.speedKmh)
     val targetWallpaperRide: Double
     if (!s.wallpaper.dynamicRidingVeil) {

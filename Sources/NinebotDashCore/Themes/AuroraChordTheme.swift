@@ -1214,7 +1214,7 @@ private func drawAuroraCleanLowerDeck(
 
         let hist = s.speedHistory
         let hCount = hist.count
-        let maxS = dMax(40.0, s.maxScaleKmh)
+        let maxS = dMax(25.0, s.maxScaleKmh)
         let waveTop = row2Y - dMin(mHy(m, 9.0), rightR.height * 0.16)
         let waveBot = row2Y + dMin(mHy(m, 5.0), rightR.height * 0.10)
         let waveH = dMax(6.0, waveBot - waveTop)

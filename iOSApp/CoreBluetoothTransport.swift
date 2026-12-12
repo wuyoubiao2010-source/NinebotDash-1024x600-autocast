@@ -1121,11 +1121,15 @@ final class CoreBluetoothTransport: NSObject, BLETransport, CBCentralManagerDele
         }
         let serviceUUIDStrings = serviceUUIDs.map(\.uuidString)
         var manufacturerIDs: [UInt16] = []
+        var manufacturerDataHex: String?
         var parsedNinebotAdv: NinebotBLEAdvertisement?
-        if let mfgData = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data, mfgData.count >= 2 {
-            let mfgID = UInt16(mfgData[mfgData.startIndex]) | (UInt16(mfgData[mfgData.startIndex + 1]) << 8)
-            manufacturerIDs.append(mfgID)
-            parsedNinebotAdv = NinebotBLEAdvertisement.parse(rawManufacturerData: mfgData)
+        if let mfgData = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data, !mfgData.isEmpty {
+            manufacturerDataHex = mfgData.map { String(format: "%02X", $0) }.joined()
+            if mfgData.count >= 2 {
+                let mfgID = UInt16(mfgData[mfgData.startIndex]) | (UInt16(mfgData[mfgData.startIndex + 1]) << 8)
+                manufacturerIDs.append(mfgID)
+                parsedNinebotAdv = NinebotBLEAdvertisement.parse(rawManufacturerData: mfgData)
+            }
         }
         let rawConnectable = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
         let hasNUS = serviceUUIDs.contains(Self.nusServiceUUID)
@@ -1176,8 +1180,9 @@ final class CoreBluetoothTransport: NSObject, BLETransport, CBCentralManagerDele
             }
         }
         let hasBMSMfg = manufacturerIDs.contains { AutoDetectBMSDriver.bleProfileStatic.manufacturerIDs.contains($0) }
+        let hasControllerMfg = YanxinBLEConstants.hasManufacturerSignature(manufacturerDataHex)
 
-        guard !effectiveName.isEmpty || effectiveNUS || mergedNinebotAdv != nil || hasControllerService || hasBMSService || hasBMSMfg else { return }
+        guard !effectiveName.isEmpty || effectiveNUS || mergedNinebotAdv != nil || hasControllerService || hasControllerMfg || hasBMSService || hasBMSMfg else { return }
         discoveredPeripherals[peripheral.identifier] = peripheral
 
         let device = BLEDiscoveredDevice(
@@ -1187,6 +1192,7 @@ final class CoreBluetoothTransport: NSObject, BLETransport, CBCentralManagerDele
             advertisesNUS: effectiveNUS,
             advertisedServiceUUIDs: serviceUUIDStrings,
             manufacturerIDs: manufacturerIDs,
+            manufacturerDataHex: manufacturerDataHex,
             ninebotAdvertisement: mergedNinebotAdv,
             isConnectable: effectiveConnectable,
             nameSource: effectiveName.isEmpty ? .placeholder : (advName.isEmpty ? .cached : .advertised)

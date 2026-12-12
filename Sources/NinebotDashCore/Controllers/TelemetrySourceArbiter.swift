@@ -70,8 +70,8 @@ public enum TelemetrySourceArbiter {
         }
 
         // Gear is strictly read from Ninebot vehicle BLE `DIS 0x01:0x09` — never from external motor controllers.
-        if ninebotConnected, let nbGearRaw = freshNinebot.gearRaw {
-            snap.vehicleGear = VehicleGearReading.fromNinebotRaw(nbGearRaw)
+        if ninebotConnected {
+            snap.vehicleGear = freshNinebot.gearReading
         } else {
             snap.vehicleGear = VehicleGearReading()
         }

@@ -127,11 +127,12 @@ private func resolveGearDomain(label: String) -> GearDomainTheme {
             platinumCore: rgba(226.0, 252.0, 242.0),
             veilColor: rgba(32.0, 214.0, 162.0)
         )
-    } else if label == "D" {
+    } else if label == "D" || label == "C" {
+        let isCruise = (label == "C")
         return GearDomainTheme(
-            key: "D",
-            englishTag: "DRIVE",
-            spacedEnglish: "D R I V E",
+            key: label,
+            englishTag: isCruise ? "CRUISE" : "DRIVE",
+            spacedEnglish: isCruise ? "C R U I S E" : "D R I V E",
             chineseTag: "城市巡航",
             bgTop: rgba(5.0, 17.0, 32.0),
             bgMid: rgba(3.0, 7.0, 14.0),
@@ -141,12 +142,13 @@ private func resolveGearDomain(label: String) -> GearDomainTheme {
             platinumCore: rgba(226.0, 248.0, 255.0),
             veilColor: rgba(32.0, 188.0, 255.0)
         )
-    } else if label == "S" {
+    } else if label == "S" || label == "F" {
+        let isFusion = (label == "F")
         return GearDomainTheme(
-            key: "S",
-            englishTag: "SPORT",
-            spacedEnglish: "S P O R T",
-            chineseTag: "运动狂飙",
+            key: label,
+            englishTag: isFusion ? "FUSION" : "SPORT",
+            spacedEnglish: isFusion ? "F U S I O N" : "S P O R T",
+            chineseTag: isFusion ? "融合狂飙" : "运动狂飙",
             bgTop: rgba(32.0, 9.0, 7.0),
             bgMid: rgba(11.0, 4.0, 4.0),
             bgBot: rgba(22.0, 6.0, 5.0),
@@ -169,9 +171,9 @@ private func resolveGearDomain(label: String) -> GearDomainTheme {
             platinumCore: rgba(255.0, 230.0, 238.0),
             veilColor: rgba(244.0, 46.0, 108.0)
         )
-    } else if label == "X1" {
+    } else if label == "X1" || label == "x1" {
         return GearDomainTheme(
-            key: "X1",
+            key: label,
             englishTag: "CUSTOM X1",
             spacedEnglish: "C U S T O M   X 1",
             chineseTag: "极客一档",
@@ -183,9 +185,9 @@ private func resolveGearDomain(label: String) -> GearDomainTheme {
             platinumCore: rgba(244.0, 232.0, 255.0),
             veilColor: rgba(178.0, 92.0, 255.0)
         )
-    } else if label == "X2" {
+    } else if label == "X2" || label == "x2" {
         return GearDomainTheme(
-            key: "X2",
+            key: label,
             englishTag: "CUSTOM X2",
             spacedEnglish: "C U S T O M   X 2",
             chineseTag: "极客二档",
@@ -709,14 +711,18 @@ private func drawGearLadderRail(
     }
     let m = ctx.metrics
 
+    let prevLbl = ctx.fx.previousGearLabel
+    let isDz110PMk2Style = activeLbl == "C" || activeLbl == "F" || activeLbl == "x1" || activeLbl == "x2"
+        || prevLbl == "C" || prevLbl == "F" || prevLbl == "x1" || prevLbl == "x2"
     let isNinebotStyle = (ctx.effectiveGear.source == VehicleGearSource.ninebotBLE || ctx.effectiveGear.source == VehicleGearSource.demo)
+        || isDz110PMk2Style
         || activeLbl == "A" || activeLbl == "E" || activeLbl == "D" || activeLbl == "S" || activeLbl == "4" || activeLbl == "X1" || activeLbl == "X2"
 
     if isNinebotStyle {
         // Complete fixed Ninebot gear ladder: zero layout jump regardless of which gears the rider enabled/disabled!
-        var ladder: [String] = ["A", "E", "D", "S", "X1", "X2"]
+        var ladder: [String] = isDz110PMk2Style ? ["A", "E", "C", "F", "x1", "x2"] : ["A", "E", "D", "S", "X1", "X2"]
         if activeLbl == "4" {
-            ladder = ["A", "E", "D", "S", "4", "X1", "X2"]
+            ladder = isDz110PMk2Style ? ["A", "E", "C", "F", "4", "x1", "x2"] : ["A", "E", "D", "S", "4", "X1", "X2"]
         }
 
         let count = ladder.count
@@ -1429,7 +1435,7 @@ private func drawGearShiftLowerDeck(
 
         let hist = s.speedHistory
         let hCount = hist.count
-        let maxS = dMax(40.0, s.maxScaleKmh)
+        let maxS = dMax(25.0, s.maxScaleKmh)
         let waveTop = row2Y - dMin(mHy(m, 8.0), rightR.height * 0.16)
         let waveBot = row2Y + dMin(mHy(m, 5.0), rightR.height * 0.10)
         let waveH = dMax(6.0, waveBot - waveTop)

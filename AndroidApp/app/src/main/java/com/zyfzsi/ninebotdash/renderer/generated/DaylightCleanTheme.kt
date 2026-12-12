@@ -124,7 +124,7 @@ fun drawDaylightCleanTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX
     }
 
     val maxS = iMax(20, toInt(s.maxScaleKmh))
-    val stepS = iMax(10, maxS / 4)
+    val stepS = if (maxS == 25) 5 else iMax(10, maxS / 4)
     var v = 0
     while (v <= maxS) {
         val fracTick = toDouble(v) / toDouble(maxS)

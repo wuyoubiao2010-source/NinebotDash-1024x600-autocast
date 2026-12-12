@@ -751,7 +751,7 @@ private fun hmDrawReactorDial(canvas: DashCanvas, box: DashRect, ctx: DashThemeC
     val ringR = maxR * 0.90
     val startDeg = 132.0
     val sweep = 276.0
-    val maxScale = dMax(40.0, s.maxScaleKmh)
+    val maxScale = dMax(25.0, s.maxScaleKmh)
     val frac = dClamp(fx.speedFrac, 0.0, 1.0)
 
     canvas.drawRadialGradient( cx = cx, cy = cy, radius = maxR * 1.06, colors = listOf(pal.dialCore, withAlpha(pal.bgSkyA, 0.76), withAlpha(pal.bgDeep, 0.0)), locations = listOf(0.0, 0.74, 1.0) )
@@ -798,7 +798,7 @@ private fun hmDrawReactorDial(canvas: DashCanvas, box: DashRect, ctx: DashThemeC
     }
 
     val maxInt = toInt(maxScale)
-    val stepVal = if (maxInt > 85) 20 else 10
+    val stepVal = if (maxInt == 25) 5 else (if (maxInt > 85) 20 else 10)
     val showScaleNums = ringR >= mPx(m, 88.0)
     var v = 0
     while (v <= maxInt) {
@@ -1130,7 +1130,7 @@ private fun hmDrawSparklinePodContents(canvas: DashCanvas, podRect: DashRect, ct
     canvas.drawText(text = leftVal, x = podRect.minX, y = row1Y + podRect.height * 0.10, size = mSp(m, 20.5), weight = DashFontWeight.HEAVY, color = leftCol, align = DashTextAlign.LEFT, monoDigits = true)
 
     var rightTag = "量程"
-    var rightVal = "${roundInt(dMax(40.0, s.maxScaleKmh))} km/h"
+    var rightVal = "${roundInt(dMax(25.0, s.maxScaleKmh))} km/h"
     var rightCol = pal.pearl
     val _opt6 = bat.voltageText
     if (_opt6 != null) {
@@ -1171,7 +1171,7 @@ private fun hmDrawSparklinePodContents(canvas: DashCanvas, podRect: DashRect, ct
     val chartH = dMax(14.0, chartBot - chartTop)
     val hist = s.speedHistory
     val n = hist.size
-    val maxS = dMax(40.0, s.maxScaleKmh)
+    val maxS = dMax(25.0, s.maxScaleKmh)
 
     canvas.drawLine(x1 = podRect.minX, y1 = chartBot, x2 = podRect.maxX, y2 = chartBot, color = withAlpha(pal.mist, 0.20), width = mLine(m, 1.4), cap = DashLineCap.ROUND)
 

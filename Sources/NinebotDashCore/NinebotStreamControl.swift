@@ -294,7 +294,7 @@ public final class DashboardFrameGate {
         let speed = max(0.0, s.speedKmh)
         let watts = s.vehiclePowerWatts ?? 0.0
         let absWatts = abs(watts)
-        let maxScale = max(40.0, s.maxScaleKmh)
+        let maxScale = max(25.0, s.maxScaleKmh)
         let powerScale = adaptivePowerOutputScale(max(s.peakPowerWatts, max(0.0, watts)))
 
         if absWatts > 25.0 {

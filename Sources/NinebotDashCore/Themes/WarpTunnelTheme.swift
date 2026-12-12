@@ -74,7 +74,7 @@ public func updateWarpTunnelFX(
     let hasPower = (s.vehiclePowerWatts != nil)
     let targetPowerMix = hasPower ? 1.0 : 0.0
 
-    let maxScale = dMax(40.0, s.maxScaleKmh)
+    let maxScale = dMax(25.0, s.maxScaleKmh)
     let speed = dMax(0.0, s.speedKmh)
     let targetSpeedFrac = dClamp(speed / maxScale, 0.0, 1.0)
     let targetScaleKW = dMax(0.5, reading.outputScale / 1000.0)
@@ -808,7 +808,7 @@ private func drawWarpTelemetryDeck(
         }
     } else {
         batLabel = "满刻度"
-        batValStr = "\(roundInt(dMax(40.0, s.maxScaleKmh)))"
+        batValStr = "\(roundInt(dMax(25.0, s.maxScaleKmh)))"
         batColor = wp.cyan
     }
 

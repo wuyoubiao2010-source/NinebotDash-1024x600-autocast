@@ -20,6 +20,7 @@ struct ExternalControllerSettingsView: View {
 
     @State private var deviceNameDraft: String = ""
     @State private var lingboPasswordDraft: String = ""
+    @State private var yanxinPasswordDraft: String = ""
     @State private var wheelCircText: String = "1.42"
     @State private var polePairsText: String = "20"
     @State private var gearRatioText: String = "1.0"
@@ -183,13 +184,66 @@ struct ExternalControllerSettingsView: View {
                             .font(.caption)
                             .foregroundStyle(pinFeedbackIsError ? DS.red : DS.green)
                     }
+                } else if cfg.kind == .yanxin {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("连接密码（可选）")
+                            Text("4 位字母/数字/符号，无密码车型留空即可")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        SecureField("留空跳过", text: $yanxinPasswordDraft)
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(.asciiCapable)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .textContentType(.oneTimeCode)
+                            .frame(width: 96)
+                            .font(.body.monospaced())
+                            .onChange(of: yanxinPasswordDraft) { newVal in
+                                if newVal.count > 16 {
+                                    yanxinPasswordDraft = String(newVal.prefix(16))
+                                }
+                            }
+                    }
+                    HStack {
+                        Button("保存密码") {
+                            let trimmed = yanxinPasswordDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let sanitized = YanxinBLEConstants.sanitizePassword(trimmed)
+                            guard trimmed.isEmpty || sanitized.count == 4 else {
+                                pinFeedbackText = "密码必须为精确 4 位可见 ASCII 字符（当前输入 \(trimmed.count) 位），或留空表示无密码"
+                                pinFeedbackIsError = true
+                                return
+                            }
+                            var next = cfg
+                            next.yanxinPassword = sanitized
+                            controller.updateExternalControllerConfig(next)
+                            pinFeedbackText = sanitized.isEmpty ? "已清除雁鑫连接密码" : "已保存雁鑫连接密码"
+                            pinFeedbackIsError = false
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(DS.accentText)
+
+                        if !cfg.yanxinPassword.isEmpty {
+                            Spacer()
+                            Text("已设置 4 位密码")
+                                .font(.caption)
+                                .foregroundStyle(DS.green)
+                        }
+                    }
+                    if let pinFb = pinFeedbackText {
+                        Text(pinFb)
+                            .font(.caption)
+                            .foregroundStyle(pinFeedbackIsError ? DS.red : DS.green)
+                    }
                 }
             }
         } header: {
             Text("基础开关")
         } footer: {
             if !cfg.enabled {
-                Text("适用于加装或改装第三方控制器（如远驱、凌博、速牛、SPD、AUSI、APT 等）的车辆；关闭后不会扫描或占用蓝牙资源。")
+                Text("适用于加装或改装第三方控制器（如远驱、凌博、速牛、SPD、AUSI、APT、雁鑫 等）的车辆；关闭后不会扫描或占用蓝牙资源。")
             }
         }
     }
@@ -313,8 +367,10 @@ struct ExternalControllerSettingsView: View {
                     if next.deviceNameHint.caseInsensitiveCompare(trimmed) != .orderedSame {
                         next.preferredDeviceID = nil
                         next.lingboBondPassword = ""
+                        next.yanxinPassword = ""
                         next.lastAutoSyncedSummary = nil
                         lingboPasswordDraft = ""
+                        yanxinPasswordDraft = ""
                     }
                     next.deviceNameHint = trimmed
                     controller.updateExternalControllerConfig(next)
@@ -334,10 +390,12 @@ struct ExternalControllerSettingsView: View {
                         next.deviceNameHint = ""
                         next.preferredDeviceID = nil
                         next.lingboBondPassword = ""
+                        next.yanxinPassword = ""
                         next.lastAutoSyncedSummary = nil
                         controller.updateExternalControllerConfig(next)
                         deviceNameDraft = ""
                         lingboPasswordDraft = ""
+                        yanxinPasswordDraft = ""
                         pinFeedbackText = nil
                         feedbackText = "已清除已保存的控制器设备"
                         feedbackIsError = false
@@ -364,7 +422,7 @@ struct ExternalControllerSettingsView: View {
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("连上后自动读取并写入参数")
-                        Text("自动从控制器读取电机极对数与轮胎规格并保存，手动微调后不会被覆盖")
+                        Text("自动从控制器读取轮胎周长、传动比等规格并保存，手动微调后不会被覆盖")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -533,6 +591,7 @@ struct ExternalControllerSettingsView: View {
     private func syncDraftsFromConfig() {
         deviceNameDraft = cfg.deviceNameHint
         lingboPasswordDraft = cfg.lingboBondPassword
+        yanxinPasswordDraft = cfg.yanxinPassword
         wheelCircText = String(format: "%.2f", cfg.wheelCircumferenceMeters)
         polePairsText = "\(cfg.motorPolePairs)"
         gearRatioText = String(format: "%.2f", cfg.gearRatio)

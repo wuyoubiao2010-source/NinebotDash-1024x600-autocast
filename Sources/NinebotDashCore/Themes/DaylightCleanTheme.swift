@@ -201,7 +201,7 @@ public func drawDaylightCleanTheme(
     }
 
     let maxS = iMax(20, toInt(s.maxScaleKmh))
-    let stepS = iMax(10, maxS / 4)
+    let stepS = maxS == 25 ? 5 : iMax(10, maxS / 4)
     var v = 0
     while v <= maxS {
         let fracTick = toDouble(v) / toDouble(maxS)

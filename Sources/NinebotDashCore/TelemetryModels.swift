@@ -449,23 +449,23 @@ public struct VehicleGearReading: Equatable, Codable, Sendable {
     /// - `5` -> `"X1"` (Custom 1; firmware remaps `set_gear 5 -> report_gear 4`)
     /// - `6` -> `"X2"` (Custom 2; firmware remaps `set_gear 6 -> report_gear 5`)
     /// - `4` -> `"4"` (Reserved / extended slot; firmware remaps `set_gear 4 -> report_gear 6`, pending full-sweep confirmation)
-    public static func ninebotLabel(forRaw raw: Int) -> String? {
+    public static func ninebotLabel(forRaw raw: Int, usesDz110PMk2GearLabels: Bool = false) -> String? {
         guard (0...15).contains(raw) else { return nil }
         switch raw {
         case 0: return "A"
         case 1: return "E"
-        case 2: return "D"
-        case 3: return "S"
+        case 2: return usesDz110PMk2GearLabels ? "C" : "D"
+        case 3: return usesDz110PMk2GearLabels ? "F" : "S"
         case 4: return "4"
-        case 5: return "X1"
-        case 6: return "X2"
+        case 5: return usesDz110PMk2GearLabels ? "x1" : "X1"
+        case 6: return usesDz110PMk2GearLabels ? "x2" : "X2"
         default: return "G\(raw)"
         }
     }
 
     /// Builds a `VehicleGearReading` from a Ninebot `DIS 0x01:0x09` (`set_gear`) raw value.
-    public static func fromNinebotRaw(_ raw: Int) -> VehicleGearReading {
-        guard let label = ninebotLabel(forRaw: raw) else { return VehicleGearReading() }
+    public static func fromNinebotRaw(_ raw: Int, usesDz110PMk2GearLabels: Bool = false) -> VehicleGearReading {
+        guard let label = ninebotLabel(forRaw: raw, usesDz110PMk2GearLabels: usesDz110PMk2GearLabels) else { return VehicleGearReading() }
         return VehicleGearReading(
             rawValue: raw,
             label: label,
@@ -499,7 +499,8 @@ public struct VehicleGearReading: Equatable, Codable, Sendable {
 public struct CustomWallpaperConfig: Equatable, Codable, Sendable {
     public static let minZoom: Double = 1.0
     public static let maxZoom: Double = 4.0
-    public static let minDimStrength: Double = 0.38
+    public static let minDimStrength: Double = 0.0
+    public static let recommendedSafeDimStrength: Double = 0.38
     public static let maxDimStrength: Double = 0.85
     public static let defaultDimStrength: Double = 0.55
     public static let defaultImageLuminance: Double = 0.45

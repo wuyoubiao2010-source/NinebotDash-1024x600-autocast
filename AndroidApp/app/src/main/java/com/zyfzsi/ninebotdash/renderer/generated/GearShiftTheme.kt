@@ -116,16 +116,18 @@ private fun resolveGearDomain(label: String): GearDomainTheme {
         return GearDomainTheme( key = "A", englishTag = "ASSIST", spacedEnglish = "A S S I S T", chineseTag = "助力推行", bgTop = rgba(10.0, 16.0, 26.0), bgMid = rgba(4.0, 7.0, 12.0), bgBot = rgba(7.0, 11.0, 19.0), primary = rgba(168.0, 214.0, 255.0), secondary = rgba(102.0, 146.0, 224.0), platinumCore = rgba(238.0, 246.0, 255.0), veilColor = rgba(142.0, 192.0, 248.0) )
     } else if (label == "E") {
         return GearDomainTheme( key = "E", englishTag = "ECO", spacedEnglish = "E C O", chineseTag = "节能续航", bgTop = rgba(5.0, 22.0, 18.0), bgMid = rgba(3.0, 9.0, 9.0), bgBot = rgba(4.0, 15.0, 13.0), primary = rgba(36.0, 226.0, 168.0), secondary = rgba(18.0, 182.0, 206.0), platinumCore = rgba(226.0, 252.0, 242.0), veilColor = rgba(32.0, 214.0, 162.0) )
-    } else if (label == "D") {
-        return GearDomainTheme( key = "D", englishTag = "DRIVE", spacedEnglish = "D R I V E", chineseTag = "城市巡航", bgTop = rgba(5.0, 17.0, 32.0), bgMid = rgba(3.0, 7.0, 14.0), bgBot = rgba(4.0, 12.0, 22.0), primary = rgba(28.0, 206.0, 255.0), secondary = rgba(56.0, 124.0, 255.0), platinumCore = rgba(226.0, 248.0, 255.0), veilColor = rgba(32.0, 188.0, 255.0) )
-    } else if (label == "S") {
-        return GearDomainTheme( key = "S", englishTag = "SPORT", spacedEnglish = "S P O R T", chineseTag = "运动狂飙", bgTop = rgba(32.0, 9.0, 7.0), bgMid = rgba(11.0, 4.0, 4.0), bgBot = rgba(22.0, 6.0, 5.0), primary = rgba(255.0, 72.0, 42.0), secondary = rgba(255.0, 152.0, 36.0), platinumCore = rgba(255.0, 236.0, 224.0), veilColor = rgba(255.0, 84.0, 46.0) )
+    } else if (label == "D" || label == "C") {
+        val isCruise = (label == "C")
+        return GearDomainTheme( key = label, englishTag = if (isCruise) "CRUISE" else "DRIVE", spacedEnglish = if (isCruise) "C R U I S E" else "D R I V E", chineseTag = "城市巡航", bgTop = rgba(5.0, 17.0, 32.0), bgMid = rgba(3.0, 7.0, 14.0), bgBot = rgba(4.0, 12.0, 22.0), primary = rgba(28.0, 206.0, 255.0), secondary = rgba(56.0, 124.0, 255.0), platinumCore = rgba(226.0, 248.0, 255.0), veilColor = rgba(32.0, 188.0, 255.0) )
+    } else if (label == "S" || label == "F") {
+        val isFusion = (label == "F")
+        return GearDomainTheme( key = label, englishTag = if (isFusion) "FUSION" else "SPORT", spacedEnglish = if (isFusion) "F U S I O N" else "S P O R T", chineseTag = if (isFusion) "融合狂飙" else "运动狂飙", bgTop = rgba(32.0, 9.0, 7.0), bgMid = rgba(11.0, 4.0, 4.0), bgBot = rgba(22.0, 6.0, 5.0), primary = rgba(255.0, 72.0, 42.0), secondary = rgba(255.0, 152.0, 36.0), platinumCore = rgba(255.0, 236.0, 224.0), veilColor = rgba(255.0, 84.0, 46.0) )
     } else if (label == "4") {
         return GearDomainTheme( key = "4", englishTag = "TURBO", spacedEnglish = "T U R B O", chineseTag = "狂暴四档", bgTop = rgba(32.0, 6.0, 15.0), bgMid = rgba(11.0, 3.0, 7.0), bgBot = rgba(21.0, 5.0, 11.0), primary = rgba(248.0, 38.0, 102.0), secondary = rgba(255.0, 102.0, 52.0), platinumCore = rgba(255.0, 230.0, 238.0), veilColor = rgba(244.0, 46.0, 108.0) )
-    } else if (label == "X1") {
-        return GearDomainTheme( key = "X1", englishTag = "CUSTOM X1", spacedEnglish = "C U S T O M   X 1", chineseTag = "极客一档", bgTop = rgba(20.0, 8.0, 36.0), bgMid = rgba(8.0, 4.0, 15.0), bgBot = rgba(14.0, 6.0, 25.0), primary = rgba(172.0, 84.0, 255.0), secondary = rgba(238.0, 68.0, 202.0), platinumCore = rgba(244.0, 232.0, 255.0), veilColor = rgba(178.0, 92.0, 255.0) )
-    } else if (label == "X2") {
-        return GearDomainTheme( key = "X2", englishTag = "CUSTOM X2", spacedEnglish = "C U S T O M   X 2", chineseTag = "极客二档", bgTop = rgba(30.0, 16.0, 6.0), bgMid = rgba(12.0, 6.0, 5.0), bgBot = rgba(20.0, 10.0, 6.0), primary = rgba(255.0, 194.0, 52.0), secondary = rgba(244.0, 76.0, 128.0), platinumCore = rgba(255.0, 246.0, 224.0), veilColor = rgba(255.0, 178.0, 62.0) )
+    } else if (label == "X1" || label == "x1") {
+        return GearDomainTheme( key = label, englishTag = "CUSTOM X1", spacedEnglish = "C U S T O M   X 1", chineseTag = "极客一档", bgTop = rgba(20.0, 8.0, 36.0), bgMid = rgba(8.0, 4.0, 15.0), bgBot = rgba(14.0, 6.0, 25.0), primary = rgba(172.0, 84.0, 255.0), secondary = rgba(238.0, 68.0, 202.0), platinumCore = rgba(244.0, 232.0, 255.0), veilColor = rgba(178.0, 92.0, 255.0) )
+    } else if (label == "X2" || label == "x2") {
+        return GearDomainTheme( key = label, englishTag = "CUSTOM X2", spacedEnglish = "C U S T O M   X 2", chineseTag = "极客二档", bgTop = rgba(30.0, 16.0, 6.0), bgMid = rgba(12.0, 6.0, 5.0), bgBot = rgba(20.0, 10.0, 6.0), primary = rgba(255.0, 194.0, 52.0), secondary = rgba(244.0, 76.0, 128.0), platinumCore = rgba(255.0, 246.0, 224.0), veilColor = rgba(255.0, 178.0, 62.0) )
     } else if (label == "R") {
         return GearDomainTheme( key = "R", englishTag = "REVERSE", spacedEnglish = "R E V E R S E", chineseTag = "倒车模式", bgTop = rgba(28.0, 10.0, 10.0), bgMid = rgba(11.0, 4.0, 5.0), bgBot = rgba(18.0, 7.0, 7.0), primary = rgba(255.0, 92.0, 92.0), secondary = rgba(255.0, 168.0, 64.0), platinumCore = rgba(255.0, 238.0, 238.0), veilColor = rgba(248.0, 96.0, 96.0) )
     } else if (label == "N") {
@@ -363,13 +365,15 @@ private fun drawGearLadderRail(canvas: DashCanvas, cx: Double, y: Double, maxWid
     }
     val m = ctx.metrics
 
-    val isNinebotStyle = (ctx.effectiveGear.source == VehicleGearSource.NINEBOT_BLE || ctx.effectiveGear.source == VehicleGearSource.DEMO) || activeLbl == "A" || activeLbl == "E" || activeLbl == "D" || activeLbl == "S" || activeLbl == "4" || activeLbl == "X1" || activeLbl == "X2"
+    val prevLbl = ctx.fx.previousGearLabel
+    val isDz110PMk2Style = activeLbl == "C" || activeLbl == "F" || activeLbl == "x1" || activeLbl == "x2" || prevLbl == "C" || prevLbl == "F" || prevLbl == "x1" || prevLbl == "x2"
+    val isNinebotStyle = (ctx.effectiveGear.source == VehicleGearSource.NINEBOT_BLE || ctx.effectiveGear.source == VehicleGearSource.DEMO) || isDz110PMk2Style || activeLbl == "A" || activeLbl == "E" || activeLbl == "D" || activeLbl == "S" || activeLbl == "4" || activeLbl == "X1" || activeLbl == "X2"
 
     if (isNinebotStyle) {
         // Complete fixed Ninebot gear ladder: zero layout jump regardless of which gears the rider enabled/disabled!
-        var ladder: List<String> = listOf("A", "E", "D", "S", "X1", "X2")
+        var ladder: List<String> = if (isDz110PMk2Style) listOf("A", "E", "C", "F", "x1", "x2") else listOf("A", "E", "D", "S", "X1", "X2")
         if (activeLbl == "4") {
-            ladder = listOf("A", "E", "D", "S", "4", "X1", "X2")
+            ladder = if (isDz110PMk2Style) listOf("A", "E", "C", "F", "4", "x1", "x2") else listOf("A", "E", "D", "S", "4", "X1", "X2")
         }
 
         val count = ladder.size
@@ -715,7 +719,7 @@ private fun drawGearShiftLowerDeck(canvas: DashCanvas, ctx: DashThemeContext, st
 
         val hist = s.speedHistory
         val hCount = hist.size
-        val maxS = dMax(40.0, s.maxScaleKmh)
+        val maxS = dMax(25.0, s.maxScaleKmh)
         val waveTop = row2Y - dMin(mHy(m, 8.0), rightR.height * 0.16)
         val waveBot = row2Y + dMin(mHy(m, 5.0), rightR.height * 0.10)
         val waveH = dMax(6.0, waveBot - waveTop)

@@ -509,7 +509,7 @@ struct BLESettingsView: View {
         } header: {
             Text("实验功能：仪表投屏字体颜色")
         } footer: {
-            Text("仅调整九号 5 寸 / 7 寸仪表投屏时顶部状态栏与悬浮卡片的文字颜色，解决黑底黑字或白底白字看不清的问题；退出投屏后不影响日常仪表显示，也不涉及任何车辆控制。")
+            Text("仅调整九号 4.3 寸 / 5 寸 / 7 寸仪表投屏时顶部状态栏与悬浮卡片的文字颜色，解决黑底黑字或白底白字看不清的问题；退出投屏后不影响日常仪表显示，也不涉及任何车辆控制。")
         }
     }
 
@@ -587,6 +587,27 @@ struct BLESettingsView: View {
                     Text(preset.displayName).tag(preset)
                 }
             }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("剩余续航模式")
+                Picker("剩余续航模式", selection: Binding(
+                    get: { controller.vehicleProfile.rangeMode },
+                    set: { mode in
+                        var profile = controller.vehicleProfile
+                        profile.rangeMode = mode
+                        controller.updateVehicleProfile(profile)
+                    }
+                )) {
+                    Text("标准预估 (0x25)").tag(NinebotRangeMode.standard)
+                    Text("动态精准 (0xAF)").tag(NinebotRangeMode.precise)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text("优先显示对应模式的车辆剩余续航，车型未返回时自动回退另一项")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
 
             Toggle(isOn: Binding(
                 get: { controller.vehicleProfile.powerDecodingMode == .unsignedTenthWatt },
@@ -733,14 +754,21 @@ struct BLESettingsView: View {
 
     private func applyPreset(_ preset: NinebotVehicleProfile.Preset, resetPowerDecoding: Bool = false) {
         let currentPowerMode = controller.vehicleProfile.powerDecodingMode
+        let currentRangeMode = controller.vehicleProfile.rangeMode
         switch preset {
         case .mainstreamTwoWheeler:
             var p = NinebotVehicleProfile.defaultTwoWheeler
-            if !resetPowerDecoding { p.powerDecodingMode = currentPowerMode }
+            if !resetPowerDecoding {
+                p.powerDecodingMode = currentPowerMode
+                p.rangeMode = currentRangeMode
+            }
             controller.updateVehicleProfile(p)
         case .scooterGT3Series:
             var p = NinebotVehicleProfile.scooterGT3
-            if !resetPowerDecoding { p.powerDecodingMode = currentPowerMode }
+            if !resetPowerDecoding {
+                p.powerDecodingMode = currentPowerMode
+                p.rangeMode = currentRangeMode
+            }
             controller.updateVehicleProfile(p)
         case .custom:
             var p = controller.vehicleProfile

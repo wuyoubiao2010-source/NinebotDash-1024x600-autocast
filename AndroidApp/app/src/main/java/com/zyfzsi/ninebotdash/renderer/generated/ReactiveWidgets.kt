@@ -225,7 +225,7 @@ fun drawCruiseWingWidget(canvas: DashCanvas, slot: SlotPlacement, ctx: DashTheme
 
     val hist = s.speedHistory
     val count = hist.size
-    val maxS = dMax(40.0, s.maxScaleKmh)
+    val maxS = dMax(25.0, s.maxScaleKmh)
     if (count >= 2) {
         val spark = DashPath()
         val fillPath = DashPath()

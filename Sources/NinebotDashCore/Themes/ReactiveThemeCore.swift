@@ -290,7 +290,7 @@ public func beginReactiveThemeFrame(
     let targetGearMix = sig.hasVehicleGear ? 1.0 : 0.0
     let targetNitroMix = sig.isNitroActive ? 1.0 : 0.0
 
-    let maxScale = dMax(40.0, s.maxScaleKmh)
+    let maxScale = dMax(25.0, s.maxScaleKmh)
     let speed = dMax(0.0, s.speedKmh)
     let targetWallpaperRide: Double
     if !s.wallpaper.dynamicRidingVeil {

@@ -81,7 +81,7 @@ fun updateWarpTunnelFX(fx: WarpTunnelFXState, s: TelemetrySnapshot, reading: Pow
     val hasPower = (s.vehiclePowerWatts != null)
     val targetPowerMix = if (hasPower) 1.0 else 0.0
 
-    val maxScale = dMax(40.0, s.maxScaleKmh)
+    val maxScale = dMax(25.0, s.maxScaleKmh)
     val speed = dMax(0.0, s.speedKmh)
     val targetSpeedFrac = dClamp(speed / maxScale, 0.0, 1.0)
     val targetScaleKW = dMax(0.5, reading.outputScale / 1000.0)
@@ -648,7 +648,7 @@ private fun drawWarpTelemetryDeck(canvas: DashCanvas, stage: ResponsiveStage, ct
         }
     } else {
         batLabel = "满刻度"
-        batValStr = "${roundInt(dMax(40.0, s.maxScaleKmh))}"
+        batValStr = "${roundInt(dMax(25.0, s.maxScaleKmh))}"
         batColor = wp.cyan
     }
 

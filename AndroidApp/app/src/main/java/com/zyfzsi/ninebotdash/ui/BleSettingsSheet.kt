@@ -71,6 +71,7 @@ import com.zyfzsi.ninebotdash.core.ble.NinebotTFTNaviThemeMode
 import com.zyfzsi.ninebotdash.core.ble.NinebotTFTProjectionMode
 import com.zyfzsi.ninebotdash.core.ble.NinebotVehicleProfile
 import com.zyfzsi.ninebotdash.core.stream.NinebotDashboardModel
+import com.zyfzsi.ninebotdash.core.telemetry.NinebotRangeMode
 import com.zyfzsi.ninebotdash.service.DashboardUiState
 import java.util.Locale
 
@@ -525,7 +526,7 @@ fun BleSettingsSheet(
                     Text("实验功能：仪表投屏字体颜色", color = DashColors.Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "调整九号 5 寸 / 7 寸仪表投屏时顶部状态栏与悬浮卡片的文字颜色，解决黑底黑字或白底白字看不清的问题；退出投屏后不影响日常仪表显示，也不涉及车辆控制。",
+                        "调整九号 4.3 寸 / 5 寸 / 7 寸仪表投屏时顶部状态栏与悬浮卡片的文字颜色，解决黑底黑字或白底白字看不清的问题；退出投屏后不影响日常仪表显示，也不涉及车辆控制。",
                         color = DashColors.TextSecondary,
                         fontSize = 11.5.sp
                     )
@@ -731,7 +732,8 @@ fun BleSettingsSheet(
                         onClick = {
                             onUpdateProfile(
                                 NinebotVehicleProfile.DEFAULT_TWO_WHEELER.copy(
-                                    powerDecodingMode = state.vehicleProfile.powerDecodingMode
+                                    powerDecodingMode = state.vehicleProfile.powerDecodingMode,
+                                    rangeMode = state.vehicleProfile.rangeMode
                                 )
                             )
                         },
@@ -744,7 +746,8 @@ fun BleSettingsSheet(
                         onClick = {
                             onUpdateProfile(
                                 NinebotVehicleProfile.SCOOTER_GT3.copy(
-                                    powerDecodingMode = state.vehicleProfile.powerDecodingMode
+                                    powerDecodingMode = state.vehicleProfile.powerDecodingMode,
+                                    rangeMode = state.vehicleProfile.rangeMode
                                 )
                             )
                         },
@@ -754,6 +757,37 @@ fun BleSettingsSheet(
                         Text("滑板车系列", color = if (isGt3) DashColors.Cyan else Color.White, fontSize = 12.sp)
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text("剩余续航模式", color = Color.White, fontSize = 13.5.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    val isStandardRange = state.vehicleProfile.rangeMode == NinebotRangeMode.STANDARD
+                    val isPreciseRange = state.vehicleProfile.rangeMode == NinebotRangeMode.PRECISE
+                    OutlinedButton(
+                        onClick = {
+                            onUpdateProfile(state.vehicleProfile.copy(rangeMode = NinebotRangeMode.STANDARD))
+                        },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, if (isStandardRange) DashColors.Cyan else DashColors.CardBorder)
+                    ) {
+                        Text("标准预估 (0x25)", color = if (isStandardRange) DashColors.Cyan else Color.White, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onUpdateProfile(state.vehicleProfile.copy(rangeMode = NinebotRangeMode.PRECISE))
+                        },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, if (isPreciseRange) DashColors.Cyan else DashColors.CardBorder)
+                    ) {
+                        Text("动态精准 (0xAF)", color = if (isPreciseRange) DashColors.Cyan else Color.White, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "优先显示对应模式的车辆剩余续航，车型未返回时自动回退另一项",
+                    color = DashColors.TextSecondary,
+                    fontSize = 11.5.sp
+                )
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {

@@ -129,7 +129,7 @@ private fun drawFireflyThemeCore(canvas: DashCanvas, powerFX: PowerFXState, fire
     val pal = FireflyPalette( emerald = rgba(56.0, 245.0, 196.0), mint = rgba(132.0, 255.0, 224.0), gold = rgba(255.0, 218.0, 108.0), flame = rgba(255.0, 134.0, 44.0), crimson = rgba(255.0, 62.0, 96.0), rose = rgba(255.0, 152.0, 184.0), white = rgba(246.0, 255.0, 252.0), muted = rgba(154.0, 196.0, 188.0), panelFill = rgba(9.0, 22.0, 26.0, 0.84), panelStroke = rgba(74.0, 232.0, 192.0, 0.36) )
     val dashPal = makeFireflyThemePalette(pal = pal)
 
-    val maxScale = dMax(40.0, s.maxScaleKmh)
+    val maxScale = dMax(25.0, s.maxScaleKmh)
     val speed = dMax(0.0, s.speedKmh)
     val frac = dClamp(speed / maxScale, 0.0, 1.0)
     val meters = dMax(0.0, s.displayedTripDistanceKm) * 1000.0
@@ -691,7 +691,7 @@ private fun drawFireflySpeedReactor(canvas: DashCanvas, cx: Double, cy: Double, 
 
     // Major ticks & crisp speed numerals
     val maxInt = toInt(maxScale)
-    val stepVal = if (maxInt > 85) 20 else 10
+    val stepVal = if (maxInt == 25) 5 else (if (maxInt > 85) 20 else 10)
     var v = 0
     while (v <= maxInt) {
         val t = toDouble(v) / toDouble(iMax(1, maxInt))

@@ -75,8 +75,8 @@ object TelemetrySourceArbiter {
         }
 
         // Gear is strictly read from Ninebot vehicle BLE `DIS 0x01:0x09` — never from external motor controllers.
-        val resolvedGear = if (ninebotConnected && freshNinebot.gearRaw != null) {
-            VehicleGearReading.fromNinebotRaw(freshNinebot.gearRaw)
+        val resolvedGear = if (ninebotConnected) {
+            freshNinebot.gearReading
         } else {
             VehicleGearReading()
         }

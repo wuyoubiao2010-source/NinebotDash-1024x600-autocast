@@ -48,8 +48,8 @@ private data class ChromaPair(
 
 private fun chromaSpectrumColor(speed: Double, limit: Double): DashColor {
     val sp = dClamp(speed, 0.0, limit)
-    val first = 25.0
-    val middle = (25.0 + limit) * 0.5
+    val first = if (limit < 40.0) limit * 0.42 else 25.0
+    val middle = (first + limit) * 0.5
     val span12 = dMax(1.0, middle - first)
     val span23 = dMax(1.0, limit - middle)
 
@@ -753,7 +753,7 @@ fun drawChromaFluxTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX: R
     advanceChromaMotion(ctx, previousThrottle, previousFlow, previousStars)
     val stage = resolveResponsiveStage(ctx = ctx, policy = UpperLayoutPolicy.EXPAND_HERO_WHEN_NO_NAV)
     val layout = chromaLayout(ctx, stage)
-    val limit = dMax(40.0, s.maxScaleKmh)
+    val limit = dMax(25.0, s.maxScaleKmh)
     val speed = dMax(0.0, s.speedKmh)
     // Keep the original saturated magenta sky throughout the highest speed band.
     val highBandStart = 25.0 + (limit - 25.0) * 0.5

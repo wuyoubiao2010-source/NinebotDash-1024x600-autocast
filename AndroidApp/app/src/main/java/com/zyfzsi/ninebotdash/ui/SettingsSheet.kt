@@ -313,11 +313,13 @@ fun SettingsSheet(
                     checked = state.powerSavingEnabled,
                     onCheckedChange = onPowerSavingChange
                 )
-                if (!isZeeho && state.hasEverConnectedBle) {
+                if (isZeeho || state.hasEverConnectedBle) {
                     RowDivider()
                     SwitchRow(
                         title = "自动连接车辆并投屏",
-                        subtitle = if (state.hasValidBleCredentials) {
+                        subtitle = if (isZeeho) {
+                            "仪表直连模式下，打开 App 自动重连上次仪表并投屏；首次需手动直连一次，无需九号蓝牙凭证，手动停止后暂停自动触发"
+                        } else if (state.hasValidBleCredentials) {
                             "打开应用后自动连接车辆蓝牙与仪表并开始投屏（手动停止后本次不再触发）"
                         } else {
                             "需先在蓝牙设置中导入有效离线凭证"
@@ -419,9 +421,12 @@ fun SettingsSheet(
                     }
                 }
                 RowDivider(startInset = 16.dp)
-                LabeledBlock(label = "速度表满刻度（km/h）", hint = null) {
+                LabeledBlock(
+                    label = "速度表满刻度（km/h）",
+                    hint = if (state.maxScaleKmh == 25.0) "25 档量程为 0–25 km/h，超过 25 km/h 时仪表实时车速上限显示 25。" else null
+                ) {
                     ChipRow(
-                        options = listOf(60.0 to "60", 80.0 to "80", 100.0 to "100", 120.0 to "120"),
+                        options = listOf(25.0 to "25", 60.0 to "60", 80.0 to "80", 100.0 to "100", 120.0 to "120"),
                         selected = state.maxScaleKmh,
                         onSelect = onMaxScaleChange
                     )

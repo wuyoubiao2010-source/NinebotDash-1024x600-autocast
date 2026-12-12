@@ -182,12 +182,23 @@ private func sixFooter(canvas: DashCanvas, ctx: DashThemeContext, iconAspect: Do
         sixText(canvas: canvas, text: voltage, x: 57.0, y: 545.0, size: 27.0, span: 86.0, color: ink)
         sixSlash(canvas: canvas, x: 148.0, y: 531.0, length: 28.0)
     }
+    let rangeLabel: String
+    let rangeValue: String
     if let range = ctx.s.vehicleRangeKm {
-        sixIconRange(canvas: canvas, x: 173.0, y: 529.0, size: 32.0, iconAspect: iconAspect)
-        sixText(canvas: canvas, text: "续航", x: 214.0, y: 531.0, size: 15.0, span: 82.0, color: ink)
-        sixText(canvas: canvas, text: "\(fmt1(range)) km", x: 214.0, y: 551.0, size: 25.0, span: 82.0, color: ink)
-        sixSlash(canvas: canvas, x: 296.0, y: 531.0, length: 28.0)
+        rangeLabel = "续航"
+        rangeValue = "\(fmt1(dMax(0.0, range))) km"
+    } else if ctx.signals.hasBLEMode {
+        // Like Hyperdrive's main telemetry slot, keep the BLE metric during gaps.
+        rangeLabel = "续航"
+        rangeValue = "--"
+    } else {
+        rangeLabel = "均速"
+        rangeValue = "\(fmt1(dMax(0.0, ctx.s.avgSpeedKmh))) km/h"
     }
+    sixIconRange(canvas: canvas, x: 173.0, y: 529.0, size: 32.0, iconAspect: iconAspect)
+    sixText(canvas: canvas, text: rangeLabel, x: 214.0, y: 531.0, size: 15.0, span: 82.0, color: ink)
+    sixText(canvas: canvas, text: rangeValue, x: 214.0, y: 551.0, size: 25.0, span: 82.0, color: ink)
+    sixSlash(canvas: canvas, x: 296.0, y: 531.0, length: 28.0)
     if ctx.signals.hasVehicleGear {
         sixGearCut(canvas: canvas)
         let gear = ctx.effectiveGear.label

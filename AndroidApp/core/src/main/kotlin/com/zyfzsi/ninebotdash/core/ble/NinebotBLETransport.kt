@@ -12,6 +12,7 @@ import com.zyfzsi.ninebotdash.core.bms.BMSDriverRegistry
 import com.zyfzsi.ninebotdash.core.bms.LanbaoBMSDriver
 import com.zyfzsi.ninebotdash.core.bms.LuxingBMSDriver
 import com.zyfzsi.ninebotdash.core.controller.ExternalControllerRegistry
+import com.zyfzsi.ninebotdash.core.controller.YanxinBLEConstants
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -37,6 +38,7 @@ data class BLEDiscoveredDevice(
     val advertisesNUS: Boolean,
     val advertisedServiceUUIDs: List<String> = emptyList(),
     val manufacturerIds: List<Int> = emptyList(),
+    val manufacturerDataHex: String? = null,
     val ninebotAdvertisement: NinebotBLEAdvertisement? = null,
     val isConnectable: Boolean = true,
     val nameSource: NameSource = NameSource.ADVERTISED
@@ -53,6 +55,9 @@ data class BLEDiscoveredDevice(
                         ExternalControllerRegistry.allCandidateServiceUUIDs.any { BMSChecksum.uuidMatches(raw, it) }
                 }
             ) {
+                return true
+            }
+            if (YanxinBLEConstants.hasManufacturerSignature(manufacturerDataHex)) {
                 return true
             }
             return manufacturerIds.any { it in AutoDetectBMSDriver.BLE_PROFILE.manufacturerIds }
@@ -125,7 +130,8 @@ data class BLEDiscoveredDevice(
             "YYBMS", "YANYANG", "YYBCU", "HELTEC",
             "FARDRIVER", "LINGBO", "LBMC",
             "APTA8", "APTAUSI", "APTNEO",
-            "AUSI", "SUNIU"
+            "AUSI", "SUNIU",
+            "VITMC", "BLEVIT", "YANXIN"
         )
 
         private fun isKnownNonNinebot14CharName(upper14: String): Boolean {
@@ -205,6 +211,7 @@ class AccessoryScanResults(
             advertisesNUS = previous.advertisesNUS || device.advertisesNUS,
             advertisedServiceUUIDs = mergedServiceUuids,
             manufacturerIds = mergedManufacturerIds,
+            manufacturerDataHex = device.manufacturerDataHex?.takeIf { it.isNotBlank() } ?: previous.manufacturerDataHex,
             ninebotAdvertisement = device.ninebotAdvertisement ?: previous.ninebotAdvertisement,
             isConnectable = device.isConnectable,
             nameSource = if (replaceName) device.nameSource else previous.nameSource
@@ -215,6 +222,7 @@ class AccessoryScanResults(
         val identificationChanged = previous.name != combined.name ||
             previous.advertisedServiceUUIDs != combined.advertisedServiceUUIDs ||
             previous.manufacturerIds != combined.manufacturerIds ||
+            previous.manufacturerDataHex != combined.manufacturerDataHex ||
             previous.isNinebotCandidate != combined.isNinebotCandidate
         if (identificationChanged) {
             if (matches(combined)) {

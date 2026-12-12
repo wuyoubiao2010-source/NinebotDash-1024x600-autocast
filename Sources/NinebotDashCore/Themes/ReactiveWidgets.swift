@@ -342,7 +342,7 @@ public func drawCruiseWingWidget(
 
     let hist = s.speedHistory
     let count = hist.count
-    let maxS = dMax(40.0, s.maxScaleKmh)
+    let maxS = dMax(25.0, s.maxScaleKmh)
     if count >= 2 {
         let spark = DashPath()
         let fillPath = DashPath()

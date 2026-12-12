@@ -18,6 +18,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
     case aptLegacy = "apt_legacy"
     case aptA8 = "apt_a8"
     case aptAusi = "apt_ausi"
+    case yanxin = "yanxin"
 
     public var id: String { rawValue }
 
@@ -32,6 +33,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
         case .aptLegacy: return "APT 旧版控制器"
         case .aptA8: return "APT 新版控制器"
         case .aptAusi: return "APT（AUSI 版）"
+        case .yanxin: return "雁鑫控制器"
         }
     }
 
@@ -46,6 +48,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
         case .aptLegacy: return "APT旧版"
         case .aptA8: return "APT新版"
         case .aptAusi: return "APT-AUSI"
+        case .yanxin: return "雁鑫蓝牙"
         }
     }
 
@@ -60,29 +63,30 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
         case .aptLegacy: return "支持 APT / 安沛旧版（自动兼容 V6.0 以下与 V6.0 以上）实时车速、功率与温度读取"
         case .aptA8: return "支持 APT / 安沛新版实时车速、功率、电压与温度读取"
         case .aptAusi: return "支持 APT（AUSI 定制版）实时车速、功率、电压与温度读取"
+        case .yanxin: return "支持雁鑫（VIT）实时车速、功率、电压、温度、刹车与参数自动读取（支持可选 4 位密码）"
         }
     }
 
     public var supportsAutoReadParams: Bool {
         switch self {
-        case .fardriver: return true
+        case .fardriver, .yanxin: return true
         case .lingbo, .suniu, .spd, .ausi, .aptAuto, .aptLegacy, .aptA8, .aptAusi: return false
         }
     }
 
     /// True when the controller reports electrical/normalized RPM requiring pole-pair conversion.
-    /// LingBo, Suniu, AUSI, and APT directly emit mechanical RPM.
+    /// LingBo, Suniu, SPD, AUSI, APT, and Yanxin directly emit mechanical RPM.
     public var usesPolePairsForSpeed: Bool {
         switch self {
         case .fardriver: return true
-        case .lingbo, .suniu, .spd, .ausi, .aptAuto, .aptLegacy, .aptA8, .aptAusi: return false
+        case .lingbo, .suniu, .spd, .ausi, .aptAuto, .aptLegacy, .aptA8, .aptAusi, .yanxin: return false
         }
     }
 
     public var isAPTVariant: Bool {
         switch self {
         case .aptAuto, .aptLegacy, .aptA8, .aptAusi: return true
-        case .fardriver, .lingbo, .suniu, .spd, .ausi: return false
+        case .fardriver, .lingbo, .suniu, .spd, .ausi, .yanxin: return false
         }
     }
 }
@@ -256,6 +260,8 @@ public struct ExternalControllerConfig: Codable, Sendable, Equatable {
     public var lastAutoSyncedSummary: String?
     /// Optional 6-digit numeric bonding password for LingBo controllers (`AT+BOND=xxxxxx\r\n` on FFC0).
     public var lingboBondPassword: String
+    /// Optional 4-character printable ASCII handshake password for Yanxin (VIT) controllers.
+    public var yanxinPassword: String
 
     public static let `default` = ExternalControllerConfig()
 
@@ -276,7 +282,8 @@ public struct ExternalControllerConfig: Codable, Sendable, Equatable {
         gearRatio: Double = 1.0,
         speedCalibrationFactor: Double = 1.0,
         lastAutoSyncedSummary: String? = nil,
-        lingboBondPassword: String = ""
+        lingboBondPassword: String = "",
+        yanxinPassword: String = ""
     ) {
         self.enabled = enabled
         self.kind = kind
@@ -299,6 +306,7 @@ public struct ExternalControllerConfig: Codable, Sendable, Equatable {
         let trimmedPin = lingboBondPassword.trimmingCharacters(in: .whitespacesAndNewlines)
         let isExactSixDigits = trimmedPin.count == 6 && trimmedPin.allSatisfy { $0 >= "0" && $0 <= "9" }
         self.lingboBondPassword = isExactSixDigits ? trimmedPin : ""
+        self.yanxinPassword = YanxinBLEConstants.sanitizePassword(yanxinPassword)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -306,7 +314,7 @@ public struct ExternalControllerConfig: Codable, Sendable, Equatable {
              imuLeadCompensationEnabled, autoConnectOnStream, autoSyncParamsOnConnect,
              manualOverridePolePairs, manualOverrideWheelCircumference, manualOverrideGearRatio,
              wheelCircumferenceMeters, motorPolePairs, gearRatio, speedCalibrationFactor,
-             lastAutoSyncedSummary, lingboBondPassword
+             lastAutoSyncedSummary, lingboBondPassword, yanxinPassword
     }
 
     public init(from decoder: Decoder) throws {
@@ -328,7 +336,8 @@ public struct ExternalControllerConfig: Codable, Sendable, Equatable {
             gearRatio: try c.decodeIfPresent(Double.self, forKey: .gearRatio) ?? 1.0,
             speedCalibrationFactor: try c.decodeIfPresent(Double.self, forKey: .speedCalibrationFactor) ?? 1.0,
             lastAutoSyncedSummary: try c.decodeIfPresent(String.self, forKey: .lastAutoSyncedSummary),
-            lingboBondPassword: try c.decodeIfPresent(String.self, forKey: .lingboBondPassword) ?? ""
+            lingboBondPassword: try c.decodeIfPresent(String.self, forKey: .lingboBondPassword) ?? "",
+            yanxinPassword: try c.decodeIfPresent(String.self, forKey: .yanxinPassword) ?? ""
         )
     }
 
@@ -354,7 +363,8 @@ public struct ExternalControllerConfig: Codable, Sendable, Equatable {
             gearRatio: gearRatio,
             speedCalibrationFactor: speedCalibrationFactor,
             lastAutoSyncedSummary: lastAutoSyncedSummary,
-            lingboBondPassword: lingboBondPassword
+            lingboBondPassword: lingboBondPassword,
+            yanxinPassword: yanxinPassword
         )
     }
 

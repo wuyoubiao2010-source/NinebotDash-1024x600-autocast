@@ -204,6 +204,7 @@ data class VehicleBLETelemetry(
     val tripDurationSec: Double? = null,
     val tirePressure: TirePressureReading = TirePressureReading(),
     val disStatusRaw: Int? = null,
+    val disStatusSupported: Boolean = false,
     val mainPowerRaw: Int? = null,
     val nosPercent: Int? = null,
     val nosOpen: Boolean? = null,
@@ -219,11 +220,12 @@ data class VehicleBLETelemetry(
     val lastTireUpdatedUptimeSec: Double? = null,
     val lastNosUpdatedUptimeSec: Double? = null,
     val lastGearUpdatedUptimeSec: Double? = null,
-    val lastUpdatedMs: Long? = null
+    val lastUpdatedMs: Long? = null,
+    internal val usesDz110PMk2GearLabels: Boolean = false
 ) {
     /** Resolved Ninebot gear reading decoded from `DIS 0x01:0x09` ([gearRaw]). */
     val gearReading: VehicleGearReading
-        get() = gearRaw?.let { VehicleGearReading.fromNinebotRaw(it) } ?: VehicleGearReading()
+        get() = gearRaw?.let { VehicleGearReading.fromNinebotRaw(it, usesDz110PMk2GearLabels) } ?: VehicleGearReading()
     fun preferredRangeKm(mode: NinebotRangeMode): Double? = when (mode) {
         NinebotRangeMode.STANDARD -> remainingRangeKm ?: estimatedRangeKm
         NinebotRangeMode.PRECISE -> estimatedRangeKm ?: remainingRangeKm
@@ -255,9 +257,13 @@ data class VehicleBLETelemetry(
     /** Real-scooter verified (`mzmix25` DIS `0x01:0xB2`): bit 1 (`0x0002`) is `1` when locked/powered off, `0` when unlocked/on. */
     val isVehicleLocked: Boolean? get() = disStatusRaw?.let { (it and 0x0002) != 0 }
 
-    /** Unified vehicle power-on state: prefers verified DIS `0x01:0xB2` lock bit, falling back to VCU `0x09:0x03 != 0`. */
+    /**
+     * Unified vehicle power-on state: prefers verified DIS `0x01:0xB2` lock bit, falling back to
+     * VCU `0x09:0x03 != 0` only on models where `0x01:0xB2` has never been observed.
+     */
     val effectiveVehiclePoweredOn: Boolean?
-        get() = isVehicleLocked?.let { !it } ?: mainPowerRaw?.let { it != 0 }
+        get() = isVehicleLocked?.let { !it }
+            ?: if (disStatusSupported) null else mainPowerRaw?.let { it != 0 }
 
     fun clearField(field: NinebotTelemetryField): VehicleBLETelemetry = when (field) {
         NinebotTelemetryField.SPEED -> copy(speedKmh = null, lastSpeedUpdatedMs = null, lastSpeedUpdatedUptimeSec = null)
@@ -277,7 +283,7 @@ data class VehicleBLETelemetry(
         NinebotTelemetryField.GEAR -> copy(gearRaw = null, lastGearUpdatedUptimeSec = null)
     }
 
-    fun clearLiveReadings(): VehicleBLETelemetry = copy(
+    fun clearLiveReadings(resetVehicleCapabilities: Boolean = false): VehicleBLETelemetry = copy(
         speedKmh = null,
         powerWatts = null,
         batteryPercent = null,
@@ -291,6 +297,7 @@ data class VehicleBLETelemetry(
         tripDurationSec = null,
         tirePressure = TirePressureReading(),
         disStatusRaw = null,
+        disStatusSupported = if (resetVehicleCapabilities) false else disStatusSupported,
         mainPowerRaw = null,
         nosPercent = null,
         nosOpen = null,
@@ -322,7 +329,8 @@ data class VehicleBLETelemetry(
         voltageSourceDesc: String? = null,
         powerDecodingMode: NinebotPowerDecodingMode = NinebotPowerDecodingMode.STANDARD,
         nowMs: Long = System.currentTimeMillis(),
-        uptimeSec: Double = System.nanoTime() / 1_000_000_000.0
+        uptimeSec: Double = System.nanoTime() / 1_000_000_000.0,
+        vehicleSN: String? = null
     ): Pair<Boolean, VehicleBLETelemetry> {
         if (field == NinebotTelemetryField.TIRE_PRESSURE) {
             val tp = TirePressureReading.decode(payload) ?: return false to this
@@ -354,6 +362,8 @@ data class VehicleBLETelemetry(
             if (low !in 0..15) return false to this
             return true to copy(
                 gearRaw = low,
+                // Dz110P Mk2 uses its own display labels for the transmitted gear values.
+                usesDz110PMk2GearLabels = vehicleSN?.trim()?.startsWith("N4DI", ignoreCase = true) == true,
                 lastGearUpdatedUptimeSec = uptimeSec,
                 lastUpdatedMs = nowMs
             )
@@ -423,7 +433,7 @@ data class VehicleBLETelemetry(
                 if (u16 == 0xFFFF) return false to this
                 copy(tripDurationSec = u16.toDouble(), lastTripDurationUpdatedUptimeSec = uptimeSec, lastUpdatedMs = nowMs)
             }
-            NinebotTelemetryField.DIS_STATUS -> copy(disStatusRaw = u16, lastUpdatedMs = nowMs)
+            NinebotTelemetryField.DIS_STATUS -> copy(disStatusRaw = u16, disStatusSupported = true, lastUpdatedMs = nowMs)
             NinebotTelemetryField.MAIN_POWER -> copy(mainPowerRaw = u16, lastUpdatedMs = nowMs)
             NinebotTelemetryField.NOS -> {
                 if (u16 == 0xFFFF || b0 > 100 || b1 > 1) return false to this

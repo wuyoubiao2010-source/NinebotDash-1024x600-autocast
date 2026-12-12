@@ -981,7 +981,7 @@ private func cnDrawReactorDial(
     let ringR = maxR * 0.90
     let startDeg = 132.0
     let sweep = 276.0
-    let maxScale = dMax(40.0, s.maxScaleKmh)
+    let maxScale = dMax(25.0, s.maxScaleKmh)
     let frac = dClamp(fx.speedFrac, 0.0, 1.0)
 
     canvas.drawRadialGradient(
@@ -1040,7 +1040,7 @@ private func cnDrawReactorDial(
     }
 
     let maxInt = toInt(maxScale)
-    let stepVal = maxInt > 85 ? 20 : 10
+    let stepVal = maxInt == 25 ? 5 : (maxInt > 85 ? 20 : 10)
     let showScaleNums = ringR >= mPx(m, 88.0)
     var v = 0
     while v <= maxInt {
@@ -1448,7 +1448,7 @@ private func cnDrawSparklinePodContents(
     canvas.drawText(text: leftVal, x: podRect.minX, y: row1Y + podRect.height * 0.10, size: mSp(m, 20.5), weight: DashFontWeight.heavy, color: leftCol, align: DashTextAlign.left, monoDigits: true)
 
     var rightTag = "量程"
-    var rightVal = "\(roundInt(dMax(40.0, s.maxScaleKmh))) km/h"
+    var rightVal = "\(roundInt(dMax(25.0, s.maxScaleKmh))) km/h"
     var rightCol = pal.pearl
     if let vt = bat.voltageText {
         rightTag = "电压"
@@ -1487,7 +1487,7 @@ private func cnDrawSparklinePodContents(
     let chartH = dMax(14.0, chartBot - chartTop)
     let hist = s.speedHistory
     let n = hist.count
-    let maxS = dMax(40.0, s.maxScaleKmh)
+    let maxS = dMax(25.0, s.maxScaleKmh)
 
     canvas.drawLine(x1: podRect.minX, y1: chartBot, x2: podRect.maxX, y2: chartBot, color: withAlpha(pal.mist, 0.20), width: mLine(m, 1.4), cap: DashLineCap.round)
 

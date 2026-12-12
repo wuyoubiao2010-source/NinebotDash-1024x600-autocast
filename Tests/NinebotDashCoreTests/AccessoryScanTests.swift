@@ -593,4 +593,219 @@ final class AccessoryScanTests: XCTestCase {
         XCTAssertTrue(mfgOnly.isNinebotCandidate)
         XCTAssertNil(ExternalControllerRegistry.matchedKind(for: mfgOnly))
     }
+
+    func testYanxinDriverProtocolFramingHandshakeMultiFragmentAndAutoParams() throws {
+        // 1. Device discovery matching: official names, VIT manufacturer signature (even when renamed/unnamed), exclusions
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: device("yx1", "VITMC1024")), .yanxin)
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: device("yx2", "X800")), .yanxin)
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: device("yx3", "Y500S_01")), .yanxin)
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: device("yx4", "YX7280")), .yanxin)
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: device("yx5", "BLE_VIT_01")), .yanxin)
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: device("yx6", "YANXIN_84")), .yanxin)
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: device("yx7", "雁鑫X800")), .yanxin)
+        XCTAssertNil(ExternalControllerRegistry.matchedKind(for: device("yd1", "YD_2353")))
+
+        // Renamed Yanxin controller still matched via "VIT" ("564954") + "YXZN" ("59585A4E") manufacturer data
+        let renamedWithVitMfg = BLEDiscoveredDevice(
+            id: "yx-mfg-1",
+            name: "MyCustomBike",
+            rssi: -58,
+            advertisesNUS: false,
+            advertisedServiceUUIDs: ["FFE0"],
+            manufacturerDataHex: "56495459585A4E0102"
+        )
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: renamedWithVitMfg), .yanxin)
+        XCTAssertEqual(YanxinBLEConstants.detectCustomerID(fromManufacturerDataHex: renamedWithVitMfg.manufacturerDataHex), 2)
+        XCTAssertFalse(FarDriverControllerDriver().matchesDiscoveredDevice(renamedWithVitMfg))
+
+        // Unnamed FFE0 with VIT manufacturer signature must match Yanxin, never FarDriver
+        let unnamedVitFFE0 = BLEDiscoveredDevice(
+            id: "yx-mfg-2",
+            name: "外接控制器",
+            rssi: -60,
+            advertisesNUS: false,
+            advertisedServiceUUIDs: ["FFE0"],
+            manufacturerDataHex: "56495400",
+            nameSource: .placeholder
+        )
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: unnamedVitFFE0), .yanxin)
+        XCTAssertFalse(FarDriverControllerDriver().matchesDiscoveredDevice(unnamedVitFFE0))
+
+        // Split adv (name only) + scan response (VIT mfg) merge in AccessoryScanResults
+        var scan = AccessoryScanResults { ExternalControllerRegistry.matchedKind(for: $0) != nil }
+        scan.record(BLEDiscoveredDevice(id: "yx-split", name: "MyBike", rssi: -65, advertisesNUS: false))
+        XCTAssertTrue(scan.matchingDevices.isEmpty)
+        scan.record(BLEDiscoveredDevice(id: "yx-split", name: "MyBike", rssi: -63, advertisesNUS: false, manufacturerDataHex: "56495459585A4E"))
+        XCTAssertEqual(scan.matchingDevices.map(\.id), ["yx-split"])
+
+        // 14-char VITMC uppercase name is never misclassified as Ninebot SN
+        let vit14 = device("yx-14", "VITMC123456789")
+        XCTAssertFalse(vit14.looksLikeNinebotSN)
+        XCTAssertFalse(vit14.isNinebotCandidate)
+        XCTAssertEqual(ExternalControllerRegistry.matchedKind(for: vit14), .yanxin)
+
+        // 2. Wire framing & CRC16/MODBUS verification + no Ninebot NUS in fallback services
+        XCTAssertFalse(YanxinBLEConstants.fallbackServiceUUIDs.contains(NinebotNUSConstants.serviceUUID))
+        let hsFrame = YanxinChecksum.buildHandshakeFrame(password: "A1b!", customerId: 2, commandByte: 0x1F)
+        XCTAssertEqual(hsFrame.count, 14)
+        XCTAssertTrue(YanxinChecksum.isValidWireFrame(Array(hsFrame)))
+        XCTAssertEqual(hsFrame[0], 0xAA)
+        XCTAssertEqual(hsFrame[1], 12)
+        XCTAssertEqual(hsFrame[3], 0x31)
+        XCTAssertEqual(Array(hsFrame[4..<12]), [0x01, 0x1F, 0x41, 0x31, 0x62, 0x21, 0x00, 0x02])
+
+        // 3. Handshake fallback (err_code 5 -> 0x0F), then heartbeat + multi-fragment reassembly + auto-params
+        let cfg = ExternalControllerConfig(enabled: true, kind: .yanxin, wheelCircumferenceMeters: 1.50, gearRatio: 1.0)
+        let driver = YanxinControllerDriver()
+        var tel = ExternalControllerTelemetry()
+        let initFrames = driver.initialReadOnlyFrames(config: cfg)
+        XCTAssertEqual(initFrames.count, 1)
+        XCTAssertEqual(initFrames[0].data[5], 0x1F)
+
+        // Controller rejects 0x1F with err_code=5 -> next tick immediately falls back to 0x0F (cust=2)
+        let now = Date()
+        _ = driver.ingestNotification(MockYanxinFrameBuilder.errorReply(errCmd: 0x1F, errCode: 5), into: &tel, config: cfg, now: now, uptime: 10.05)
+        let fallbackPlan = driver.nextReadOnlyFrames(uptime: 10.10, connectedAtUptime: 10.0, lastValidFrameUptime: nil, lastWriteUptime: 10.0, currentTelemetry: tel, config: cfg)
+        XCTAssertEqual(fallbackPlan.frames.count, 1)
+        XCTAssertEqual(fallbackPlan.frames[0].data[5], 0x0F)
+
+        // Handshake succeeds on 0x0F -> next tick immediately sends Heartbeat
+        let hsRes = driver.ingestNotification(MockYanxinFrameBuilder.handshakeReply(commandByte: 0x0F), into: &tel, config: cfg, now: now, uptime: 10.15)
+        XCTAssertEqual(hsRes.validFrames, 1)
+        XCTAssertFalse(hsRes.speedUpdated)
+        let hbPlan = driver.nextReadOnlyFrames(uptime: 10.20, connectedAtUptime: 10.0, lastValidFrameUptime: nil, lastWriteUptime: 10.10, currentTelemetry: tel, config: cfg)
+        XCTAssertEqual(hbPlan.frames.count, 1)
+        XCTAssertEqual(hbPlan.frames[0].data[5], 0x01)
+
+        // Multi-fragment 40-byte heartbeat (MTU=23 / 18B chunks) sliced into arbitrary 7-byte BLE chunks with garbage prefix
+        let hbFragments = MockYanxinFrameBuilder.heartbeatReply(
+            busVoltageVolts: 74.2,
+            busCurrentAmps: -12.5,
+            motorSpeedRpm: -800,
+            phaseCurrentAmps: 65.4,
+            mosTempC: 41.3,
+            motorTempC: -60.0, // raw 0 = no motor NTC -> must decode as nil
+            gearRaw: 5,        // S gear -> 4
+            brakeActive: true,
+            powerStageEnabled: true,
+            faultState32: 1 << 20, // high-word fault bit
+            maxFragmentPayload: 18
+        )
+        XCTAssertEqual(hbFragments.count, 3)
+        var wire = Data([0xAA, 0x05, 0xFF]) // corrupt garbage prefix
+        for f in hbFragments { wire.append(f) }
+        var idx = 0
+        var sawSpeed = false
+        while idx < wire.count {
+            let end = min(wire.count, idx + 7)
+            let res = driver.ingestNotification(wire.subdata(in: idx..<end), into: &tel, config: cfg, now: now, uptime: 10.30)
+            sawSpeed = sawSpeed || res.speedUpdated
+            idx = end
+        }
+        XCTAssertTrue(sawSpeed)
+        XCTAssertEqual(try XCTUnwrap(tel.packVoltageVolts), 74.2, accuracy: 0.05)
+        XCTAssertEqual(try XCTUnwrap(tel.lineCurrentAmps), -12.5, accuracy: 0.05)
+        XCTAssertEqual(try XCTUnwrap(tel.powerWatts), 74.2 * -12.5, accuracy: 1.0)
+        XCTAssertEqual(try XCTUnwrap(tel.phaseACurrentAmps), 65.4, accuracy: 0.05)
+        XCTAssertEqual(try XCTUnwrap(tel.speedKmh), 72.0, accuracy: 0.05) // 800 * 1.50 * 0.06 = 72.0
+        XCTAssertEqual(tel.controllerTempC, 41)
+        XCTAssertNil(tel.motorTempC)
+        XCTAssertEqual(tel.gear, 4)
+        XCTAssertEqual(tel.brakeActive, true)
+        XCTAssertNotEqual(tel.faultFlags ?? 0, 0)
+
+        // Power stage disabled (chip_io_state bit 22 == 0) zeroes resting bus & phase current offsets
+        var idleWire = Data()
+        for f in MockYanxinFrameBuilder.heartbeatReply(
+            busVoltageVolts: 72.0,
+            busCurrentAmps: 1.8,
+            motorSpeedRpm: 0,
+            phaseCurrentAmps: 3.2,
+            mosTempC: 28.0,
+            motorTempC: 35.0,
+            gearRaw: 0,
+            brakeActive: false,
+            powerStageEnabled: false
+        ) { idleWire.append(f) }
+        _ = driver.ingestNotification(idleWire, into: &tel, config: cfg, now: now, uptime: 10.50)
+        XCTAssertEqual(try XCTUnwrap(tel.lineCurrentAmps), 0.0, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(tel.phaseACurrentAmps), 0.0, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(tel.powerWatts), 0.0, accuracy: 0.001)
+        XCTAssertEqual(tel.motorTempC, 35)
+        XCTAssertEqual(tel.gear, 0)
+        XCTAssertEqual(tel.brakeActive, false)
+
+        // 4. Read-only MultiRead + Model + Firmware metadata queries
+        let metaPlan1 = driver.nextReadOnlyFrames(uptime: 10.62, connectedAtUptime: 10.0, lastValidFrameUptime: 10.50, lastWriteUptime: 10.50, currentTelemetry: tel, config: cfg)
+        XCTAssertEqual(metaPlan1.frames.count, 1)
+        XCTAssertEqual(metaPlan1.frames[0].data[5], YanxinBLEConstants.cmdMultiRead)
+        var multiWire = Data()
+        // [polePairs=30, wheelCircMm=1485, gearRatioRaw=1600 (->4.0), ratedV=72, maxBusRaw=1200 (->120A)]
+        for f in MockYanxinFrameBuilder.multiReadReply(values: [30, 1485, 1600, 72, 1200]) { multiWire.append(f) }
+        let multiRes = driver.ingestNotification(multiWire, into: &tel, config: cfg, now: now, uptime: 10.65)
+        XCTAssertTrue(multiRes.autoParamsUpdated)
+        XCTAssertEqual(tel.autoParams.motorPolePairs, 30)
+        XCTAssertEqual(try XCTUnwrap(tel.autoParams.wheelCircumferenceMeters), 1.485, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(tel.autoParams.gearRatio), 4.0, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(tel.autoParams.ratedVoltageVolts), 72.0, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(tel.autoParams.maxLineCurrentAmps), 120.0, accuracy: 0.1)
+
+        // Model & Firmware reads
+        let metaPlan2 = driver.nextReadOnlyFrames(uptime: 10.80, connectedAtUptime: 10.0, lastValidFrameUptime: 10.50, lastWriteUptime: 10.62, currentTelemetry: tel, config: cfg)
+        XCTAssertEqual(metaPlan2.frames.first?.data[5], YanxinBLEConstants.cmdRead)
+        var modelWire = Data()
+        for f in MockYanxinFrameBuilder.readStringReply(address: YanxinBLEConstants.regControllerModel, text: "YX-X800") { modelWire.append(f) }
+        _ = driver.ingestNotification(modelWire, into: &tel, config: cfg, now: now, uptime: 10.82)
+        XCTAssertEqual(tel.autoParams.controllerModel, "YX-X800")
+
+        let metaPlan3 = driver.nextReadOnlyFrames(uptime: 10.96, connectedAtUptime: 10.0, lastValidFrameUptime: 10.50, lastWriteUptime: 10.80, currentTelemetry: tel, config: cfg)
+        XCTAssertEqual(metaPlan3.frames.first?.data[5], YanxinBLEConstants.cmdRead)
+        var fwWire = Data()
+        for f in MockYanxinFrameBuilder.readStringReply(address: YanxinBLEConstants.regFirmwareVersion, text: "v2.3.1.0") { fwWire.append(f) }
+        _ = driver.ingestNotification(fwWire, into: &tel, config: cfg, now: now, uptime: 10.98)
+        XCTAssertEqual(tel.autoParams.firmwareVersion, "v2.3.1.0")
+
+        // Auto-params writeback into ExternalControllerConfig
+        let (appliedCfg, changedFields) = cfg.applyingAutoParams(tel.autoParams)
+        XCTAssertFalse(changedFields.isEmpty)
+        XCTAssertEqual(appliedCfg.wheelCircumferenceMeters, 1.49, accuracy: 0.005)
+        XCTAssertEqual(appliedCfg.gearRatio, 4.0, accuracy: 0.01)
+
+        // 5. Session expiration (err_code 6 on heartbeat) triggers automatic re-handshake
+        let expiredRes = driver.ingestNotification(MockYanxinFrameBuilder.errorReply(errCmd: 0x01, errCode: 6), into: &tel, config: cfg, now: now, uptime: 11.20)
+        XCTAssertNotNil(expiredRes.diagnosticMessage)
+        let reHsPlan = driver.nextReadOnlyFrames(uptime: 11.45, connectedAtUptime: 10.0, lastValidFrameUptime: 10.50, lastWriteUptime: 11.10, currentTelemetry: tel, config: cfg)
+        XCTAssertEqual(reHsPlan.frames.count, 1)
+        XCTAssertEqual(reHsPlan.frames[0].data[5], 0x0F) // reuses locked handshake cmd
+
+        // 6. Password rejection diagnostic & password sanitization + JSON backward compatibility
+        let pwDriver = YanxinControllerDriver()
+        var pwTel = ExternalControllerTelemetry()
+        _ = pwDriver.initialReadOnlyFrames(config: cfg)
+        let pwErr = pwDriver.ingestNotification(MockYanxinFrameBuilder.errorReply(errCmd: 0x1F, errCode: 6), into: &pwTel, config: cfg, now: now, uptime: 12.0)
+        XCTAssertTrue(pwErr.diagnosticMessage?.contains("密码") == true)
+
+        XCTAssertEqual(ExternalControllerConfig(yanxinPassword: "Ab1!").normalized().yanxinPassword, "Ab1!")
+        XCTAssertEqual(ExternalControllerConfig(yanxinPassword: "123").normalized().yanxinPassword, "")
+        XCTAssertEqual(ExternalControllerConfig(yanxinPassword: "12345").normalized().yanxinPassword, "")
+        XCTAssertEqual(ExternalControllerConfig(yanxinPassword: "中文密码").normalized().yanxinPassword, "")
+
+        let legacyJson = #"{"enabled":true,"kind":"yanxin","deviceNameHint":"X800"}"#.data(using: .utf8)!
+        let decodedLegacy = try JSONDecoder().decode(ExternalControllerConfig.self, from: legacyJson)
+        XCTAssertEqual(decodedLegacy.kind, .yanxin)
+        XCTAssertEqual(decodedLegacy.yanxinPassword, "")
+
+        // 7. End-to-end ExternalControllerBLEClient atomic reconnect when yanxinPassword changes
+        let mockTransport = MockControllerBLETransport()
+        let client = ExternalControllerBLEClient(transport: mockTransport, timing: .init(staleFrameTimeoutSec: 5.0, watchdogTickSec: 0.2))
+        let yxClientCfg = ExternalControllerConfig(enabled: true, kind: .yanxin, deviceNameHint: "X800", yanxinPassword: "")
+        client.connect(config: yxClientCfg)
+        client.syncBarrier()
+        XCTAssertEqual(mockTransport.connectCount, 1)
+        client.updateConfig(ExternalControllerConfig(enabled: true, kind: .yanxin, deviceNameHint: "X800", yanxinPassword: "1234"))
+        client.syncBarrier()
+        XCTAssertEqual(mockTransport.connectCount, 2)
+        client.disconnect()
+        client.syncBarrier()
+    }
 }

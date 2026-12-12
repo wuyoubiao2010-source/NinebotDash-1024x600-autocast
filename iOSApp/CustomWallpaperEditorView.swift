@@ -457,18 +457,35 @@ struct CustomWallpaperEditorView: View {
                 .tint(DS.accent)
                 .disabled(!hasImage || !draftConfig.isEnabled)
 
-                Text("为保障骑行时车速、电量与导航一瞥即读，最低保留 38% 护读压暗。")
+                Text("支持 0%–85% 调节；压暗过低（尤其是低于 38%）可能会影响骑行时车速、电量与导航等仪表盘信息的阅读。")
                     .font(.caption)
                     .foregroundStyle(DS.textSecondary)
 
+                if draftConfig.dimStrength < CustomWallpaperConfig.recommendedSafeDimStrength {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(DS.amber)
+                            .padding(.top, 1)
+                        Text("当前压暗低于 38%，在强光或浅色画面下可能严重影响仪表盘文字与车速的辨识度，请结合实车观感谨慎设置。")
+                            .font(.caption)
+                            .foregroundStyle(DS.amber)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
                 if hasImage && draftConfig.imageLuminance > 0.55 {
-                    HStack(spacing: 6) {
+                    HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "sun.max.trianglebadge.exclamationmark")
                             .font(.caption)
                             .foregroundStyle(DS.amber)
-                        Text("检测到画面整体偏亮，骑行时已自动叠加对比度保护。")
+                            .padding(.top, 1)
+                        Text(draftConfig.dimStrength < CustomWallpaperConfig.recommendedSafeDimStrength
+                             ? "检测到画面整体偏亮，调低压暗会同步减弱对比度保护，建议适当调高以免影响阅读。"
+                             : "检测到画面整体偏亮，骑行时已自动叠加对比度保护。")
                             .font(.caption)
                             .foregroundStyle(DS.amber)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

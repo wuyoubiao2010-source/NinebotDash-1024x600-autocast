@@ -653,7 +653,30 @@ private func runExternalControllerSelfTest(_ check: (Bool, String) -> Void) {
         into: &spdTel, config: spdCfg, now: Date(), uptime: 16.1
     )
     check(spdRes.speedUpdated && abs((spdTel.speedKmh ?? 0) - 62.0) < 0.05 && abs((spdTel.powerWatts ?? 0) - 1800.0) < 0.5 && spdTel.gear == 3 && spdTel.brakeActive == true, "SPD F1F0 0x01/0x0C LE decode")
-    print("[PASS] 25/25 External controller FarDriver + LingBo + Suniu + SPD + AUSI + APT drivers, auto-params writeback & dual-BLE arbiter")
+
+    let yanxinDriver = YanxinControllerDriver()
+    let yanxinCfg = ExternalControllerConfig(enabled: true, kind: .yanxin, wheelCircumferenceMeters: 1.50, gearRatio: 1.0)
+    let yxInit = yanxinDriver.initialReadOnlyFrames(config: yanxinCfg)
+    check(yxInit.count == 1 && YanxinChecksum.isValidWireFrame(Array(yxInit[0].data)), "Yanxin 0xAA CRC16/MODBUS handshake framing")
+    var yxTel = ExternalControllerTelemetry()
+    _ = yanxinDriver.ingestNotification(MockYanxinFrameBuilder.handshakeReply(), into: &yxTel, config: yanxinCfg, now: Date(), uptime: 17.0)
+    var yxHbWire = Data()
+    for frag in MockYanxinFrameBuilder.heartbeatReply(
+        busVoltageVolts: 72.5,
+        busCurrentAmps: 20.0,
+        motorSpeedRpm: 600,
+        phaseCurrentAmps: 55.0,
+        mosTempC: 38.4,
+        motorTempC: 51.6,
+        gearRaw: 4,
+        brakeActive: true,
+        powerStageEnabled: true
+    ) {
+        yxHbWire.append(frag)
+    }
+    let yxRes = yanxinDriver.ingestNotification(yxHbWire, into: &yxTel, config: yanxinCfg, now: Date(), uptime: 17.2)
+    check(yxRes.speedUpdated && abs((yxTel.speedKmh ?? 0) - 54.0) < 0.05 && abs((yxTel.powerWatts ?? 0) - 1450.0) < 0.5 && yxTel.gear == 3 && yxTel.brakeActive == true && yxTel.controllerTempC == 38 && yxTel.motorTempC == 52, "Yanxin multi-fragment heartbeat decode")
+    print("[PASS] 26/26 External controller FarDriver + LingBo + Suniu + SPD + AUSI + APT + Yanxin drivers, auto-params writeback & dual-BLE arbiter")
 }
 
 if CommandLine.arguments.contains("--self-test") {
@@ -1295,12 +1318,12 @@ if CommandLine.arguments.contains("--self-test") {
                 do { _ = try unauthNaviCipher.encryptTFTNaviThemeCommand(tftBoard: 0x23, appearance: .nightWhite) } catch { rejectedUnauthNavi = true }
                 check(rejectedUnauthNavi, "0x06/0xF7 must reject unauthenticated serial=0 cipher")
                 check(
+                    NinebotDashboardModel.fourThreeInch.supportsTFTNaviTheme &&
                     NinebotDashboardModel.fiveInch.supportsTFTNaviTheme &&
                     NinebotDashboardModel.sevenInch.supportsTFTNaviTheme &&
-                    !NinebotDashboardModel.fourThreeInch.supportsTFTNaviTheme &&
                     !NinebotDashboardModel.zeehoSixTwoInch.supportsTFTNaviTheme &&
                     !NinebotDashboardModel.zeehoAE3FiveInch.supportsTFTNaviTheme,
-                    "0x06/0xF7 supportsTFTNaviTheme enabled for 5-inch and 7-inch only"
+                    "0x06/0xF7 supportsTFTNaviTheme enabled for Ninebot 4.3/5/7-inch only"
                 )
 
                 let d49 = LocalNetworkAddress.detectDashboardWiFi(wifiIP: "192.168.49.120", configuredTargetIP: "192.168.1.1")
@@ -1626,9 +1649,10 @@ if CommandLine.arguments.contains("--self-test") {
                 let sanitized = try CustomWallpaperStore.sanitizeAndAnalyze(imageData: whiteJPEG)
                 check(sanitized.luminance > 0.95, "White image luminance should be ~1.0 (got \(sanitized.luminance))")
 
+                check(CustomWallpaperConfig.minDimStrength == 0.0, "minDimStrength should allow 0%")
                 let cfg = CustomWallpaperConfig(
                     isEnabled: true, zoom: 1.0, offsetX: 0.0, offsetY: 0.0,
-                    dimStrength: CustomWallpaperConfig.minDimStrength,
+                    dimStrength: CustomWallpaperConfig.recommendedSafeDimStrength,
                     dynamicRidingVeil: true, imageLuminance: sanitized.luminance, revision: 1
                 )
                 tmpRenderer.setCustomWallpaper(sanitized.cgImage, for: .cyberSport, config: cfg)

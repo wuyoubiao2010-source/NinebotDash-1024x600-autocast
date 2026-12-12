@@ -138,7 +138,7 @@ flowchart LR
 
 ## 内置主题
 
-基于 **FluxCluster 流光座舱引擎** 构建，支持在 App 内实时切换（含 **16 套官方主题 + 15 套社区内置主题**，共 31 套，另可在 App 内「主题市场 / 导入」随时热加载更多社区作品）；均采用无框车机座舱 UI（Spec v3.5），原生支持 **可插拔高德导航视口（含语音播报与北向朝上）**、**紧凑胎压胎温优显**、**功率 `W` ↔ 纵向 `±G` 同组件切换**、**自定义静态壁纸（含骑行可读性压暗遮罩）**、**主题专属/默认氮气爆发特效** 以及 `60 / 80 / 100 / 120 km/h` 最高刻度调节，以下为官方内置主题（另内置「流萤 · 萨姆」动态主题）：
+基于 **FluxCluster 流光座舱引擎** 构建，支持在 App 内实时切换（含 **16 套官方主题 + 15 套社区内置主题**，共 31 套，另可在 App 内「主题库 → 主题市场 / 导入」随时热加载更多官方与社区作品）；均采用无框车机座舱 UI（Spec v3.5），原生支持 **可插拔高德导航视口（含语音播报与北向朝上）**、**紧凑胎压胎温优显**、**功率 `W` ↔ 纵向 `±G` 同组件切换**、**自定义静态壁纸（含骑行可读性压暗遮罩）**、**主题专属/默认氮气爆发特效** 以及 `25 / 60 / 80 / 100 / 120 km/h` 最高刻度调节，以下为官方内置主题（另内置「流萤 · 萨姆」动态主题）：
 
 | 主题 | 预览 | 简介 | 作者 / 来源 |
 | :--- | :---: | :--- | :--- |
@@ -182,6 +182,20 @@ NinebotDash 已在 iOS / Android 双端内置独立的 **「仪表主题画廊�
 | **14. OUT & PROUD**<br>`outproud` | <img src="assets/community/outproud/preview.jpg" alt="OUT & PROUD" width="220" /> | 六色光谱几何竞速风格：自带矢量斜切大车速、分段彩色功率/动能回收/纵向 G 计量条、实车档位与共享胎压底栏，并内置专属 `CHROMATIC RUSH` 叠加式氮气特效，支持全尺寸屏幕与导航热插拔让位。 | [dowevip](https://github.com/dowevip) |
 | **15. 六星通缉 SIX STARS**<br>`sixstars` | <img src="assets/community/sixstars/preview.jpg" alt="六星通缉 SIX STARS" width="220" /> | 致敬《GTA VI》的游戏风格仪表主题：迈阿密海岸落日与复古漫画人物配深紫斜切座舱、自绘街机数字车速、自定义斜切高德导航视口与实车档位/胎压底栏；专属 `SIX STAR MODE` 渐进叠加氮气特效支持六星依次激活、落日→午夜双场景切换、动态速度线与圆形 HUD 彩蛋图标。 | [dowevip](https://github.com/dowevip) |
 
+### 热加载主题市场作品（免发版一键安装）
+
+除上述随包内置的 31 套主题外，打开双端 App 内 **「主题库 → 主题市场」** 即可通过内置 **FluxVM 矢量沙盒引擎** 一键热加载安装更多作品（支持国内镜像加速、SHA-256 防篡改校验与启动自动检测更新）。以下为当前官方索引仓 **[`zyfzsi/NinebotDash-Themes`](https://github.com/zyfzsi/NinebotDash-Themes)** 已收录作品（持续更新中）：
+
+| 热加载主题 | 预览 | 简介 | 作者 / 仓库 |
+| :--- | :---: | :--- | :--- |
+| **1. MiSport**<br>`hot.zyfzsi.misport` | <img src="https://raw.githubusercontent.com/zyfzsi/NinebotDash-Themes/registry-dist/dist/previews/hot.zyfzsi.misport.jpg" alt="MiSport" width="220" /> | 纯黑无框极简光域座舱：上半纯黑高对比、下半地平线氛围与斜纹碳纤光晕随实车档位丝滑扫屏变色，中央宽体巨幅车速配双侧内弯滚动速度标尺与双向零点无极水平功率条；导航自动切左侧全高大屏地图与右下角精简车况，支持全屏通透自定义静态壁纸，内置点阵透视流光专属氮气特效。 | [@Fancy](https://github.com/zyfzsi)<br>[源码目录](https://github.com/zyfzsi/NinebotDash-Themes/tree/main/themes/misport) |
+| **2. 库洛米 · 甜酷日记**<br>`hot.zyfzsi.kuromi` | <img src="https://raw.githubusercontent.com/zyfzsi/NinebotDash-Themes/registry-dist/dist/previews/hot.zyfzsi.kuromi.jpg" alt="库洛米 · 甜酷日记" width="220" /> | 粉黑甜酷 Live2D 动态壁纸主题：每个档位配备专属探头分镜与萌系表情，切档触发跳跃轨迹、缎带扫光与爱心星屑特效；开启氮气爆发 3D 高速射线穿梭、音爆光环与暴走冲刺形态。 | [@Fancy](https://github.com/zyfzsi)<br>[源码目录](https://github.com/zyfzsi/NinebotDash-Themes/tree/main/themes/kuromi) |
+| **3. EVA（六档座舱）**<br>`hot.silencexsj.eva` | <img src="https://raw.githubusercontent.com/zyfzsi/NinebotDash-Themes/registry-dist/dist/previews/hot.silencexsj.eva.jpg" alt="EVA 六档座舱" width="220" /> | 绫波零、明日香与碇真嗣六档联动动态座舱：A/E 档零号机助力节能巡航，D 档红服明日香单姿态呼吸眨眼，S 档切入碇真嗣运动座舱，X1 唤醒初号机，X2 进入暴走贰号机；六种目标档转场随实车档位触发。 | [@SilenceXSJ](https://github.com/SilenceXSJ)<br>[主题仓库](https://github.com/SilenceXSJ/NinebotDash-Theme-EVA) |
+| **4. EVA X1 · 初号机**<br>`hot.silencexsj.eva_x1` | <img src="https://raw.githubusercontent.com/zyfzsi/NinebotDash-Themes/registry-dist/dist/previews/hot.silencexsj.eva_x1.jpg" alt="EVA X1 初号机" width="220" /> | 独立初号机觉醒座舱：选中即开启八角传送门唤醒初号机，双脚踏裂底板并伴随气浪震动座舱；任意档位或无档位信号时均可常驻使用，车速、功率与氮气持续驱动仪表与机体灯光。 | [@SilenceXSJ](https://github.com/SilenceXSJ)<br>[主题仓库](https://github.com/SilenceXSJ/NinebotDash-Theme-EVA) |
+| **5. EVA X2 · 贰号机**<br>`hot.silencexsj.eva_x2` | <img src="https://raw.githubusercontent.com/zyfzsi/NinebotDash-Themes/registry-dist/dist/previews/hot.silencexsj.eva_x2.jpg" alt="EVA X2 贰号机" width="220" /> | 独立贰号机兽化暴走座舱：选中即触发交叉斩击与碎片过场，红甲、四眼与刀锋在暴走座舱中随出力和氮气点亮；任意档位或无档位信号时均可常驻使用。 | [@SilenceXSJ](https://github.com/SilenceXSJ)<br>[主题仓库](https://github.com/SilenceXSJ/NinebotDash-Theme-EVA) |
+| **6. RIDE DASH**<br>`hot.wsxlma.ride_dash_eva` | <img src="https://raw.githubusercontent.com/zyfzsi/NinebotDash-Themes/registry-dist/dist/previews/hot.wsxlma.ride_dash_eva.jpg" alt="RIDE DASH" width="220" /> | 1:1 复刻 RIDE DASH OS v0.5-EVA 机甲原型：尖顶蜂巢网格、上下斜纹警示带、自绘切角斜体数字（幽灵零补位）、档位双线六边形、输出与量程条、胎压与同步曲线底栏；支持警告/超载/驻车全屏状态联动与专属氮气特效，蜂巢底色随档位切换。 | [小刘不柒糖](https://github.com/wsxlma)<br>[主题仓库](https://github.com/wsxlma/ninebot-theme-ride-dash) |
+| **7. EVA 终端**<br>`hot.emilitiy.eva_nerv_console` | <img src="https://raw.githubusercontent.com/zyfzsi/NinebotDash-Themes/registry-dist/dist/previews/hot.emilitiy.eva_nerv_console.jpg" alt="EVA 终端" width="220" /> | NERV 座舱语言无框仪表：全屏蜂窝底纹、45° 危险斜纹、琥珀单线描边与切角面板；电量走分段色块，六边形档位徽章按档位切换立绘，中段展示机体 G 值曲线、同步率与蓝绿负载条，驻车时危险带横贯全屏。 | [Duang](https://github.com/Emilitiy)<br>[主题仓库](https://github.com/Emilitiy/NineBot-theme-eva-asuka) |
+
 欢迎开发者与设计爱好者为 NinebotDash 创作自定义仪表盘！现在支持 **两种社区共创投稿方式**：
 
 1. **热加载主题市场上架（推荐 · 免等待 App 发版 · 代码留在你自己的仓库）**：在自己的独立 GitHub / Gitee / GitCode / AtomGit 仓库维护 `*Theme.swift` + `theme.json`，只需向官方去中心化索引仓 👉 **[`zyfzsi/NinebotDash-Themes`](https://github.com/zyfzsi/NinebotDash-Themes)** 提交 5–10 行 JSON 注册你的仓库地址，CI 自动校验发布后全网双端车友即可在「主题库 → 主题市场」一键安装，且你后续推送更新时车友每次启动 App 都会自动收到更新提示。
@@ -221,11 +235,15 @@ NinebotDash 已在 iOS / Android 双端内置独立的 **「仪表主题画廊�
 
 ### 3. 连接并开始投屏
 
-1. **连接仪表网络**：
-   - **九号车型**：在车机（或官方「九号出行」）开启仪表投屏并连接仪表热点（Android 可在 App 内使用 **Wi-Fi Direct** 直连）。
-   - **极核 6.2 寸（实验性）**：手机自动连接极核仪表 Wi-Fi 后即可直接发起投屏，App 会自动扫描当前 Wi-Fi 子网的 `TCP 10930` 发现仪表 IP（并记住上次成功地址），无需手动改 IP。
-2. **关闭官方 App 后台**：从手机多任务后台彻底划掉「九号出行」或「极核」官方 App。官方 App 在后台驻留会占用仪表端口（九号 UDP `5012/5013`、极核 TCP `10922/10710/10920`）和蓝牙连接，导致无法连上、画面延迟或断线（若未关闭，NinebotDash 顶部会显示端口占用提示并支持一键重连/抢回端口）。
-3. **开始推流**：回到 NinebotDash，确认仪表尺寸（默认九号 5 寸，可在设置中切换九号 4.3 寸 / 7 寸或极核 6.2 寸；选中极核 6.2 寸后帧率栏会额外开放 `60 FPS` 选项）与主题，点击 **「开始投屏」**。看到状态变为已连接推流后即可锁屏骑行。
+1. **一键配对车辆蓝牙（九号车型 · 免开「九号出行」）**：
+   - 给车辆通电并靠近车头，提前从手机多任务后台彻底划掉官方「九号出行」（避免后台占用蓝牙连接或投屏端口）。
+   - 在首页点击 **「九号车辆蓝牙 → 配对」** 选中自己的车辆，等提示 **「车机已就绪」**（伴随震动）后短按车上 **P 键** 确认；配对成功后会自动开启「投屏时自动开启仪表画面」。
+   - **极核（ZEEHO）车型**：在设置中切换对应极核仪表型号，连上极核仪表 Wi-Fi 即可直接投屏（自动扫描 `TCP 10930` 发现仪表 IP 并记住上次成功地址，无需手动改 IP；选中极核 6.2 寸 / AE3 后帧率栏额外开放 `60 FPS`）。
+2. **点击「开始投屏」**：
+   - 回到首页确认仪表尺寸（默认九号 5 寸，可在设置中切换九号 4.3 寸 / 7 寸或极核型号）与主题，直接点击 **「开始投屏」**。Android 会优先通过 **Wi-Fi Direct** 自动直连九号仪表并唤醒投屏画面，看到状态变为已连接推流后即可锁屏骑行。
+3. **如果连不上或一直等待仪表回应**：
+   - 请检查手机是否已开启 Wi-Fi 并连上了仪表发出的 Wi-Fi 热点（iOS 或部分直连受限的安卓机型请打开系统 Wi-Fi 设置，主动点连一次仪表 Wi-Fi 热点后再回到本 App 投屏）。
+   - 同时确认官方「九号出行」或「极核」App 已从后台彻底划掉（若后台仍在占端口，NinebotDash 顶部会出现橙色提示条，划掉官方 App 后点 **重新接管投屏** 即可）。
 
 ---
 
@@ -323,8 +341,8 @@ swift run NinebotDashPreview --target 192.168.1.1 --fps 30 --theme motosport
 <summary><strong>2. 一直显示「等待仪表回应」，车机无画面怎么办？</strong></summary>
 
 请依次检查以下 4 项：
-1. **Wi-Fi 连接**：确认手机已连接仪表热点（或 Android Wi-Fi Direct 已连上仪表），而非家庭 Wi-Fi 或纯蜂窝网络。
-2. **车机投屏状态**：确认仪表已进入投屏等待页面（若已连蓝牙并手动开启了实验性蓝牙开屏开关，可由 App 自动触发）。
+1. **检查并主动连接仪表 Wi-Fi**：确认手机 Wi-Fi 开关已开启，并检查是否连上了仪表热点（或 Android Wi-Fi Direct 已连上仪表），而非家庭 Wi-Fi 或纯蜂窝网络；若未连上，请先到系统 Wi-Fi 设置主动点连一次仪表 Wi-Fi 再回到本 App 投屏。
+2. **确认已配对蓝牙开屏**：九号车型请先在首页「九号车辆蓝牙」完成一键配对（配对后会自动开启「投屏时自动开启仪表画面」），并彻底划掉官方「九号出行」后台避免抢占蓝牙和端口。
 3. **系统权限**：iOS 检查「设置 → 隐私与安全性 → 本地网络」；Android / 鸿蒙确认已授予附近设备与定位权限，并关闭后台省电限制。
 4. **仪表型号与 IP**：九号 5 寸默认 `192.168.1.1`（Wi-Fi Direct 常见 `192.168.49.1`），4.3 寸默认 `192.168.169.1`，极核 6.2 寸留空或默认 `192.168.0.1` 即可自动扫描子网 `TCP 10930` 发现仪表，可在设置中切换型号或手动指定 IP。
 
@@ -398,7 +416,7 @@ swift run NinebotDashPreview --target 192.168.1.1 --fps 30 --theme motosport
 - **[skywind3000/kcp](https://github.com/skywind3000/kcp)**：参考 KCP 线协议规范实现 7 寸仪表零依赖 Swift / Kotlin 兼容客户端。
 - **[patman15/aiobmsble](https://github.com/patman15/aiobmsble)**（Apache-2.0）、**[syssi/esphome-jk-bms](https://github.com/syssi/esphome-jk-bms)** 系列（Apache-2.0）、**[yosle/ant-bms-ble](https://github.com/yosle/ant-bms-ble)**、**[gunnicom/NIUyy](https://github.com/gunnicom/NIUyy)**、**[mr-manuel/venus-os_dbus-serialbattery](https://github.com/mr-manuel/venus-os_dbus-serialbattery)**（`heltecmodbus.py`）与 **[lswlc33/maibms](https://github.com/lswlc33/maibms)**（MIT，`LanBaoProtocol` / `LuXingProtocol`）：参考其开源 BLE/Modbus BMS 及计量模块只读协议帧格式、UUID、寄存器映射、校验算法、电流符号约定与测试向量，实现极空 / 嘉佰达 / 蚂蚁 / 达锂 / 天邦达 / 彦阳 / 蓝宝计量板 / 陆行电量计双端只读接入（感谢 [@deanwu333](https://github.com/deanwu333) 在 [#45](https://github.com/zyfzsi/NinebotDash/issues/45) 提供陆行 EM2APP 接入方案与实车验证，以及 [@502134796](https://github.com/502134796) 在 [#48](https://github.com/zyfzsi/NinebotDash/pull/48) 贡献极核 AE3 5 寸 `1600×770` 实车适配与陆行 EM02 实机测试）。
 - **[liberty322/NinebotKey](https://github.com/liberty322/NinebotKey)**：仅作蓝牙离线凭证获取的第三方免费开源项目指路参考（与本项目无隶属关系，获取与使用风险自负）。
-- **社区功能贡献者与实车反馈车友**：特别感谢 [@dowevip](https://github.com/dowevip)（OUT & PROUD、六星通缉 SIX STARS 主题与专属氮气特效）、[@NYK555](https://github.com/NYK555)（双端导航语音播报与北向朝上地图切换）、[@chang797](https://github.com/chang797)（Ferrari Giallo & McLaren 720S 主题及超跑档位/测速源体验打磨）、[@SilenceXSJ](https://github.com/SilenceXSJ)（明日香座舱动效、流光速域、官方主题市场首款热门作品 EVA 六档座舱与九号蓝牙重连兼容）、[@JZSTAR01](https://github.com/JZSTAR01)、[@cixiangtao](https://github.com/cixiangtao)、[@shaun071212-cell](https://github.com/shaun071212-cell)（社区主题共创）、[@NaCIZil](https://github.com/NaCIZil)（手机全屏横屏仪表模式思路）与 [@iffy1](https://github.com/iffy1)（小米投屏闪退定位），以及所有在九号 5 寸 / 4.3 寸 / 7 寸、极核 6.2 寸 / AE3 5 寸仪表、iOS / Android / 鸿蒙真机、小哈锂电及外接控制器/BMS 上参与实测反馈的车友。
+- **社区功能贡献者与实车反馈车友**：特别感谢 [@dowevip](https://github.com/dowevip)（OUT & PROUD、六星通缉 SIX STARS 主题与专属氮气特效、25 km/h 低速满刻度与 BLE 轮询修复）、[@NYK555](https://github.com/NYK555)（双端导航语音播报与北向朝上地图切换）、[@chang797](https://github.com/chang797)（Ferrari Giallo & McLaren 720S 主题及超跑档位/测速源体验打磨）、[@SilenceXSJ](https://github.com/SilenceXSJ)（明日香座舱动效、流光速域、主题市场 EVA 六档座舱与初号机/贰号机独立主题及九号蓝牙重连兼容）、[@wsxlma](https://github.com/wsxlma)（主题市场 RIDE DASH 机甲仪表主题）、[@Emilitiy](https://github.com/Emilitiy)（主题市场 EVA 终端主题）、[@Nice-Ljn](https://github.com/Nice-Ljn)（极核已记忆仪表自动重连）、[@JZSTAR01](https://github.com/JZSTAR01)、[@cixiangtao](https://github.com/cixiangtao)、[@shaun071212-cell](https://github.com/shaun071212-cell)（社区主题共创）、[@NaCIZil](https://github.com/NaCIZil)（手机全屏横屏仪表模式思路）、[@Owen-SuQ](https://github.com/Owen-SuQ)（Android 11+ TTS 服务可见性定位）、[@LeavesYZ](https://github.com/LeavesYZ)（剩余续航模式切换反馈）与 [@iffy1](https://github.com/iffy1)（小米投屏闪退定位），以及所有在九号 5 寸 / 4.3 寸 / 7 寸、极核 6.2 寸 / AE3 5 寸仪表、iOS / Android / 鸿蒙真机、小哈锂电及外接控制器/BMS 上参与实测反馈的车友。
 
 ---
 

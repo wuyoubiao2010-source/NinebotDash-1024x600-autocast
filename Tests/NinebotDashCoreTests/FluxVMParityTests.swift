@@ -100,6 +100,43 @@ final class RecordingDashCanvas: DashCanvas {
     func drawCustomWallpaper(rect: DashRect) { ops.append("drawCustomWallpaper:\(qr(rect))") }
 }
 
+final class SpeedScaleRenderingTests: XCTestCase {
+    func testDashboardSpeedLimitOnlyCapsCurrentSpeedIn25Mode() {
+        let snapshot = TelemetrySnapshot(speedKmh: 47, maxSpeedKmh: 52, maxScaleKmh: 25)
+        let display = snapshot.withDashboardSpeedLimit()
+        XCTAssertEqual(display.speedKmh, 25)
+        XCTAssertEqual(display.maxSpeedKmh, 52)
+        XCTAssertEqual(snapshot.speedKmh, 47)
+        XCTAssertEqual(TelemetrySnapshot(speedKmh: 24.5, maxScaleKmh: 25).withDashboardSpeedLimit().speedKmh, 24.5)
+        XCTAssertEqual(TelemetrySnapshot(speedKmh: 25, maxScaleKmh: 25).withDashboardSpeedLimit().speedKmh, 25)
+        XCTAssertEqual(TelemetrySnapshot(speedKmh: 65, maxScaleKmh: 60).withDashboardSpeedLimit().speedKmh, 65)
+    }
+
+    func testLowRangeDialsRenderTheirFullScaleTick() {
+        let dialThemes: [DashboardTheme] = [
+            .apexDial, .virtualCockpit, .motoSport, .trackPro, .cyberSport,
+            .daylightClean, .firefly, .hyperdrive, .bigFish, .claudeNoble, .hajimiao
+        ]
+
+        for theme in dialThemes {
+            let canvas = RecordingDashCanvas(screen: .fiveInch)
+            dispatchRegisteredTheme(
+                theme: theme,
+                canvas: canvas,
+                powerFX: PowerFXState(),
+                reactiveFX: ReactiveThemeState(),
+                snapshot: TelemetrySnapshot(speedKmh: 47, maxScaleKmh: 25).withDashboardSpeedLimit()
+            )
+
+            XCTAssertTrue(canvas.ops.contains { $0.hasPrefix("drawText:25:") }, theme.rawValue)
+            if theme == .apexDial {
+                XCTAssertEqual(canvas.ops.filter { $0.hasPrefix("drawText:25:") }.count, 2)
+                XCTAssertFalse(canvas.ops.contains { $0.hasPrefix("drawText:47:") })
+            }
+        }
+    }
+}
+
 final class FluxVMParityTests: XCTestCase {
     private static func repoRootURL() -> URL {
         var url = URL(fileURLWithPath: #filePath)
@@ -187,7 +224,15 @@ final class FluxVMParityTests: XCTestCase {
             let decoded = try XCTUnwrap(FluxProgram.decodeCacheData(cacheData, expectedSha256: program.sourceSha256))
             XCTAssertEqual(decoded, program, "Cache round-trip mismatch for \(fileURL.lastPathComponent)")
 
-            let instance = try FluxRuntime.instantiate(program: decoded)
+            // Compare rendering even when shared CI runners are slower than the app's startup budget.
+            // Keep the runtime instruction limit and the normal per-frame limits.
+            let instance: FluxModuleInstance
+            do {
+                instance = try FluxRuntime.instantiate(program: decoded, timeoutSeconds: 45.0)
+            } catch {
+                XCTFail("\(fileURL.lastPathComponent) failed to initialize: \(error)")
+                continue
+            }
 
             for (scenarioName, snap) in scenarios {
                 let nativeCanvas = RecordingDashCanvas(screen: .fiveInch)

@@ -116,7 +116,7 @@ fun drawTrackProTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX: Rea
     }
 
     val maxS = iMax(20, toInt(s.maxScaleKmh))
-    val stepS = iMax(10, maxS / 4)
+    val stepS = if (maxS == 25) 5 else iMax(10, maxS / 4)
     var v = 0
     while (v <= maxS) {
         val t = toDouble(v) / toDouble(maxS)

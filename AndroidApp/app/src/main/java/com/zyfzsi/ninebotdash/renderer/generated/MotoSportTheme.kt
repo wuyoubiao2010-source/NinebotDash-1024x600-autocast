@@ -90,7 +90,7 @@ fun drawMotoSportTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX: Re
     // 1. Dynamic Navigation Viewport (mounts in-place & mirrors automatically on top-left keepout)
     drawNavViewportWidget( canvas = canvas, slot = stage.navSlot, slideOffsetX = stage.navSlideOffsetX, ctx = ctx, pal = themePal, frameStyle = NavFrameStyle.SEAMLESS_VIGNETTE )
 
-    val maxScale = dMax(40.0, s.maxScaleKmh)
+    val maxScale = dMax(25.0, s.maxScaleKmh)
     val orangeSpeed = maxScale * 0.75
     val redSpeed = maxScale * 0.875
 
@@ -342,7 +342,7 @@ private fun drawMotoCollapsibleEnergyWing(canvas: DashCanvas, x0: Double, topY: 
         canvas.drawText( text = "配速", x = x0, y = topY, size = mSp(m, 14.0), weight = DashFontWeight.HEAVY, color = withAlpha(pal.white, a), align = DashTextAlign.LEFT )
         canvas.drawText( text = "${prefix}${fmt1(dAbs(delta))}", x = headerRightX, y = topY - mHy(m, 0.5), size = mSp(m, 17.5), weight = DashFontWeight.HEAVY, color = withAlpha(deltaCol, a), align = DashTextAlign.RIGHT, monoDigits = true, skew = 0.08 )
 
-        val speedRatio = dClamp(s.speedKmh / dMax(40.0, maxScale), 0.0, 1.0)
+        val speedRatio = dClamp(s.speedKmh / maxScale, 0.0, 1.0)
         val litCount = if (s.speedKmh > 0.5) iMax(1, roundInt(speedRatio * toDouble(rungs))) else 0
 
         for (i in 0 until rungs) {
@@ -395,9 +395,9 @@ private fun motoEaseOutCubic(t: Double): Double {
 private fun resolveMotoGearStyle(label: String): MotoGearStyle {
     if (label == "A" || label == "E" || label == "1") {
         return MotoGearStyle( border = rgba(62.0, 224.0, 78.0), fillEdge = rgba(14.0, 92.0, 32.0, 0.90), fillCenter = rgba(38.0, 154.0, 58.0, 0.96), glow = rgba(56.0, 228.0, 82.0) )
-    } else if (label == "D" || label == "2") {
+    } else if (label == "D" || label == "C" || label == "2") {
         return MotoGearStyle( border = rgba(40.0, 138.0, 232.0), fillEdge = rgba(10.0, 58.0, 122.0, 0.90), fillCenter = rgba(24.0, 98.0, 182.0, 0.96), glow = rgba(48.0, 152.0, 248.0) )
-    } else if (label == "S" || label == "3" || label == "4" || label == "R") {
+    } else if (label == "S" || label == "F" || label == "3" || label == "4" || label == "R") {
         return MotoGearStyle( border = rgba(226.0, 48.0, 60.0), fillEdge = rgba(98.0, 20.0, 32.0, 0.90), fillCenter = rgba(160.0, 38.0, 52.0, 0.96), glow = rgba(242.0, 56.0, 68.0) )
     }
     // P, X1, X2, N, and extended gears: crisp white-silver border + cool slate luminous fill
@@ -705,7 +705,8 @@ private fun drawMotoFullWidthBottomSpeedBand(canvas: DashCanvas, bandLeft: Doubl
     val plateauMaxX = trackEndX - mWx(m, 22.0)
     val slantK = 0.30
 
-    val lowKneeSpeed = dMin(20.0, maxScale * 0.25)
+    val isLowRange = maxScale == 25.0
+    val lowKneeSpeed = if (isLowRange) 10.0 else dMin(20.0, maxScale * 0.25)
     val orangeStartX = motoSpeedX(orangeSpeed, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX)
     val redStartX = motoSpeedX(redSpeed, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX)
     val liveX = motoSpeedX(speed, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX)
@@ -778,9 +779,11 @@ private fun drawMotoFullWidthBottomSpeedBand(canvas: DashCanvas, bandLeft: Doubl
     canvas.drawLine(x1 = orangeStartX + mWx(m, 2.0), y1 = highTrackY, x2 = trackEndX, y2 = highTrackY, color = pal.crimson, width = mLine(m, 5.5))
     canvas.restore()
 
-    // 6. Original Notched Ticks (`0, 10` on low shelf + major/minor notches along upper spine)
+    // 6. Notched ticks on the low shelf and upper spine
     val upperTicks: List<Double>
-    if (maxScale <= 65.0) {
+    if (isLowRange) {
+        upperTicks = listOf(10.0, 15.0, 20.0, 25.0)
+    } else if (maxScale <= 65.0) {
         upperTicks = listOf(20.0, 30.0, 40.0, 50.0, 60.0)
     } else if (maxScale <= 85.0) {
         upperTicks = listOf(20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0)
@@ -790,7 +793,8 @@ private fun drawMotoFullWidthBottomSpeedBand(canvas: DashCanvas, bandLeft: Doubl
         upperTicks = listOf(20.0, 40.0, 60.0, 80.0, 100.0, 120.0)
     }
 
-    val lowTicks: List<Double> = listOf(0.0, 10.0)
+    val lowShelfTick = if (isLowRange) 5.0 else 10.0
+    val lowTicks: List<Double> = listOf(0.0, lowShelfTick)
     for (lv in lowTicks) {
         val tx = motoSpeedX(lv, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX)
         canvas.drawLine(x1 = tx, y1 = lowTrackY - mHy(m, 3.5), x2 = tx, y2 = lowTrackY + mHy(m, 5.0), color = rgba(8.0, 11.0, 16.0), width = mLine(m, 2.4))
@@ -807,11 +811,11 @@ private fun drawMotoFullWidthBottomSpeedBand(canvas: DashCanvas, bandLeft: Doubl
         canvas.drawLine( x1 = tx + mWx(m, 1.0), y1 = highTrackY + mHy(m, 3.5), x2 = tx - mWx(m, 2.0), y2 = highTrackY + mHy(m,if (isMajor) 10.0 else 7.0), color = if (tickVal >= orangeSpeed) pal.crimson else rgba(226.0, 234.0, 244.0, 0.9), width = mLine(m,if (isMajor) 2.4 else 1.6) )
     }
 
-    // 7. Original Slanted Scale Numerals (`0`, `10`, `20..50`, + Crimson-Stroked `60, 70, 80`)
+    // 7. Slanted scale numerals
     val x0Pos = motoSpeedX(0.0, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX)
-    val x10Pos = motoSpeedX(10.0, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX)
+    val lowShelfTickX = motoSpeedX(lowShelfTick, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX)
     canvas.drawText( text = "0", x = x0Pos + mWx(m, 2.0), y = lowTrackY - mHy(m, 22.0), size = mSp(m, 25.0), weight = DashFontWeight.HEAVY, color = pal.white, align = DashTextAlign.CENTER, monoDigits = true, skew = 0.22 )
-    canvas.drawText( text = "10", x = x10Pos + mWx(m, 2.0), y = lowTrackY - mHy(m, 20.0), size = mSp(m, 18.0), weight = DashFontWeight.BOLD, color = rgba(226.0, 234.0, 244.0), align = DashTextAlign.CENTER, monoDigits = true, skew = 0.20 )
+    canvas.drawText( text = "${toInt(lowShelfTick)}", x = lowShelfTickX + mWx(m, 2.0), y = lowTrackY - mHy(m, 20.0), size = mSp(m, 18.0), weight = DashFontWeight.BOLD, color = rgba(226.0, 234.0, 244.0), align = DashTextAlign.CENTER, monoDigits = true, skew = 0.20 )
     for (tickVal in upperTicks) {
         val tx = motoSpeedX(tickVal, maxScale = maxScale, lowKneeSpeed = lowKneeSpeed, zeroX = zeroX, plateauStartX = plateauStartX, plateauMaxX = plateauMaxX) + mWx(m, 4.0)
         val label = "${toInt(tickVal)}"

@@ -65,7 +65,7 @@ fun updateVirtualCockpitFX(fx: VirtualCockpitFXState, s: TelemetrySnapshot, read
     val hasPower = (s.vehiclePowerWatts != null)
     val targetPowerMix = if (hasPower) 1.0 else 0.0
 
-    val scaleMax = dMax(40.0, s.maxScaleKmh)
+    val scaleMax = dMax(25.0, s.maxScaleKmh)
     val targetSpeedFrac = dClamp(s.speedKmh / scaleMax, 0.0, 1.0)
     val targetRedline = dClamp((targetSpeedFrac - 0.78) / 0.22, 0.0, 1.0)
 
@@ -412,8 +412,8 @@ private fun drawCockpitMainDial(canvas: DashCanvas, cx: Double, cy: Double, oute
     }
 
     // Precision chronograph ticks & backlit numerals
-    val scaleVal = dMax(40.0, s.maxScaleKmh)
-    val majorStep = if (scaleVal >= 115.0) 20 else 10
+    val scaleVal = dMax(25.0, s.maxScaleKmh)
+    val majorStep = if (scaleVal == 25.0) 5 else (if (scaleVal >= 115.0) 20 else 10)
     val majorCount = iMax(4, roundInt(scaleVal / toDouble(majorStep)))
     val subDivs = 5
     val totalTicks = majorCount * subDivs
@@ -635,7 +635,7 @@ private fun drawCockpitLowerStacks(canvas: DashCanvas, mainCx: Double, mainOuter
         canvas.drawText(text = "${fmt1(rng)} km", x = rMaxX, y = r2Y, size = mSp(m, 19.5), weight = DashFontWeight.HEAVY, color = rgba(255.0, 96.0, 112.0), align = DashTextAlign.RIGHT, monoDigits = true)
     } else {
         canvas.drawText(text = "量程", x = rMinX, y = r2Y, size = mSp(m, 13.0), weight = DashFontWeight.BOLD, color = pal.textMuted, align = DashTextAlign.LEFT)
-        canvas.drawText(text = "${fmt0(dMax(40.0, s.maxScaleKmh))} km/h", x = rMaxX, y = r2Y, size = mSp(m, 19.5), weight = DashFontWeight.HEAVY, color = pal.textPrimary, align = DashTextAlign.RIGHT, monoDigits = true)
+        canvas.drawText(text = "${fmt0(dMax(25.0, s.maxScaleKmh))} km/h", x = rMaxX, y = r2Y, size = mSp(m, 19.5), weight = DashFontWeight.HEAVY, color = pal.textPrimary, align = DashTextAlign.RIGHT, monoDigits = true)
     }
 
     drawChromeDivider(canvas = canvas, x1 = rMinX, x2 = rMaxX, y = div2Y, m = m)

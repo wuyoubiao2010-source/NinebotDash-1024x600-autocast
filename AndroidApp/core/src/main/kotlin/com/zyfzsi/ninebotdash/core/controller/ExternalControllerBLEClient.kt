@@ -97,8 +97,10 @@ class ExternalControllerBLEClient(
             val kindChanged = prev.kind != normalized.kind
             val targetChanged = prev.preferredDeviceID != normalized.preferredDeviceID ||
                 !prev.deviceNameHint.equals(normalized.deviceNameHint, ignoreCase = true)
-            val pinChanged = normalized.kind == ExternalControllerKind.LINGBO &&
-                prev.lingboBondPassword != normalized.lingboBondPassword
+            val pinChanged = (normalized.kind == ExternalControllerKind.LINGBO &&
+                prev.lingboBondPassword != normalized.lingboBondPassword) ||
+                (normalized.kind == ExternalControllerKind.YANXIN &&
+                    prev.yanxinPassword != normalized.yanxinPassword)
 
             if (userWantsConnection) {
                 if (!normalized.enabled || !normalized.isDeviceConfigured) {
