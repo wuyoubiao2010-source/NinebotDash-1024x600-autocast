@@ -2793,6 +2793,14 @@ final class DashboardController: ObservableObject {
     /// 用计数器支持 sheet 叠加（设置页内 push 子页 / 多个 sheet 同时打开）。
     private var settingsOverlayDepth: Int = 0
     private var isSettingsOverlayActive: Bool = false
+
+    /// V1.8.7: 高频遥测影子变量。设置页覆盖期把 BLE/BMS/控制器/导航遥测写入这里而非 @Published，
+    /// 避免每秒数十次的 BLE 包 invalidate 整个设置 Form。关闭时合并回最新值，数据/逻辑不丢。
+    private var pendingBLETelemetry: VehicleBLETelemetry?
+    private var pendingControllerTelemetry: ExternalControllerTelemetry?
+    private var pendingBMSTelemetry: BMSTelemetry?
+    private var pendingStreamStats: NinebotStreamStats?
+    private var pendingNavHUDState: NavigationHUDState?
     private var hasTriggeredInitialUpdateCheck: Bool = false
     private let pairingEpochLock = NSLock()
     private var _pairingSessionEpoch: UInt64 = 0
@@ -4150,6 +4158,7 @@ final class DashboardController: ObservableObject {
         guard settingsOverlayDepth == 0 else { return }
         isSettingsOverlayActive = false
         flushDeferredLogs()
+        flushDeferredTelemetry()
         syncBackgroundPowerState()
     }
 
@@ -4521,7 +4530,13 @@ final class DashboardController: ObservableObject {
             self?.appendLog(msg, category: "NAV")
         }
         pipeline.onPreviewImage = { [weak self] cg in
-            self?.previewStore.image = cg
+            guard let self else { return }
+            // V1.8.7: 设置 sheet 覆盖期停止向预览视图发布每帧截图。预览被 sheet 盖住用户看不到，
+            // 但 @Published image 每帧更新会让底层 canvas 重绘、抢主线程导致设置页滑动掉帧。
+            // 投屏到车机走独立 streamer，不依赖 previewStore.image，故车机画面不受影响。
+            if !self.isSettingsOverlayActive {
+                self.previewStore.image = cg
+            }
         }
         pipeline.onTelemetrySourceChanged = { [weak self] source in
             Task { @MainActor [weak self] in
@@ -4544,7 +4559,11 @@ final class DashboardController: ObservableObject {
                 guard let self else { return }
                 let wasConnected = self.wasStreamHeartbeatConnected
                 self.wasStreamHeartbeatConnected = stats.isConnected
-                self.streamStats = stats
+                if self.isSettingsOverlayActive {
+                    self.pendingStreamStats = stats
+                } else {
+                    self.streamStats = stats
+                }
                 if stats.isConnected && !wasConnected,
                    self.dashboardModel.brand == .ninebot,
                    self.isStreamingToNinebot,
@@ -4729,7 +4748,11 @@ final class DashboardController: ObservableObject {
         bleClient.onTelemetryUpdated = { [weak self] data in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.bleTelemetry = data
+                if self.isSettingsOverlayActive {
+                    self.pendingBLETelemetry = data
+                } else {
+                    self.bleTelemetry = data
+                }
 
                 // 1. Primary power/lock detection via real-scooter verified DIS 0x01:0xB2 bit 1 (0x0002):
                 //    0 = unlocked/powered on (e.g. 0xD801), 1 = locked/powered off (e.g. 0xD803).
@@ -4846,7 +4869,11 @@ final class DashboardController: ObservableObject {
         externalControllerClient.onTelemetryUpdated = { [weak self] data in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.controllerTelemetry = data
+                if self.isSettingsOverlayActive {
+                    self.pendingControllerTelemetry = data
+                } else {
+                    self.controllerTelemetry = data
+                }
                 self.syncGearPollingModeToBLEClient()
             }
         }
@@ -4900,12 +4927,18 @@ final class DashboardController: ObservableObject {
         }
         smartBMSClient.onStateChanged = { [weak self] newState in
             Task { @MainActor [weak self] in
+                // V1.8.7: 连接状态低频且设置页需显示 bmsState，保持实时；遥测数据延后发布。
                 self?.bmsState = newState
             }
         }
         smartBMSClient.onTelemetryUpdated = { [weak self] data in
             Task { @MainActor [weak self] in
-                self?.bmsTelemetry = data
+                guard let self else { return }
+                if self.isSettingsOverlayActive {
+                    self.pendingBMSTelemetry = data
+                } else {
+                    self.bmsTelemetry = data
+                }
             }
         }
         smartBMSClient.onConnectedDeviceUpdated = { [weak self] devName, devID in
@@ -5009,9 +5042,15 @@ final class DashboardController: ObservableObject {
             }
         }
         pipeline.onNavigationHUDChanged = { [weak self] hud in
-            Task { @MainActor in
-                self?.navHUDState = hud
-                self?.voiceNav.consumeHUD(hud)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                // voiceNav 副作用必须实时；UI 用的 navHUDState 在设置页覆盖期延后发布。
+                self.voiceNav.consumeHUD(hud)
+                if self.isSettingsOverlayActive {
+                    self.pendingNavHUDState = hud
+                } else {
+                    self.navHUDState = hud
+                }
             }
         }
         pipeline.onNavigationArrived = { [weak self] destinationName in
@@ -5117,6 +5156,16 @@ final class DashboardController: ObservableObject {
         if logs.count > 1500 {
             logs.removeFirst(logs.count - 1500)
         }
+    }
+
+    /// V1.8.7: 关闭设置页时把覆盖期暂存的高频遥测一次性合并回 @Published，
+    /// 只发布各流的最新值，既不丢数据也不在滑动期间反复 invalidate 大 Form。
+    private func flushDeferredTelemetry() {
+        if let v = pendingBLETelemetry { bleTelemetry = v; pendingBLETelemetry = nil }
+        if let v = pendingControllerTelemetry { controllerTelemetry = v; pendingControllerTelemetry = nil }
+        if let v = pendingBMSTelemetry { bmsTelemetry = v; pendingBMSTelemetry = nil }
+        if let v = pendingStreamStats { streamStats = v; pendingStreamStats = nil }
+        if let v = pendingNavHUDState { navHUDState = v; pendingNavHUDState = nil }
     }
 
     // MARK: - Amap Cycling Navigation Controls
