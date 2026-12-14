@@ -74,10 +74,16 @@ enum class BMSKind(
         "陆行电量计 (LuXing)",
         "陆行",
         "支持陆行（EM2APP / EM02）蓝牙电量计（Modbus RTU 只读协议，兼容中继 BMS 单体与温度）"
+    ),
+    BYD(
+        "byd",
+        "比亚迪两轮锂电 (BYD)",
+        "比亚迪",
+        "支持比亚迪两轮车锂电（FD 开头 · Nordic UART · F403 只读寄存器，读取真实 SOC/电压/电流/单体/温度，无需小程序鉴权）"
     );
 
     companion object {
-        val concreteKinds: List<BMSKind> = listOf(JIKONG, JBD, ANT, DALY, TIANPOWER, YANYANG, LANBAO, LUXING)
+        val concreteKinds: List<BMSKind> = listOf(JIKONG, JBD, ANT, DALY, TIANPOWER, YANYANG, LANBAO, LUXING, BYD)
 
         fun fromRaw(raw: String?): BMSKind =
             entries.firstOrNull { it.rawValue == raw } ?: AUTO

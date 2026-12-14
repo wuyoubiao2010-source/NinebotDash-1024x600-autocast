@@ -63,6 +63,7 @@ object BMSDriverRegistry {
         BMSKind.YANYANG -> YanyangBMSDriver()
         BMSKind.LANBAO -> LanbaoBMSDriver(lanbaoMatchCode)
         BMSKind.LUXING -> LuxingBMSDriver()
+        BMSKind.BYD -> BYDBMSDriver()
     }
 
     fun profile(kind: BMSKind): BMSBLEProfile = when (kind) {
@@ -75,6 +76,7 @@ object BMSDriverRegistry {
         BMSKind.YANYANG -> YanyangBMSDriver.BLE_PROFILE
         BMSKind.LANBAO -> LanbaoBMSDriver.BLE_PROFILE
         BMSKind.LUXING -> LuxingBMSDriver.BLE_PROFILE
+        BMSKind.BYD -> BYDBMSDriver.BLE_PROFILE
     }
 
     fun inferKind(device: BLEDiscoveredDevice): Pair<BMSKind, Int>? {

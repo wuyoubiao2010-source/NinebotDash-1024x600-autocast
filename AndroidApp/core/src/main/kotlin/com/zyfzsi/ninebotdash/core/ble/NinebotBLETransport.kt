@@ -144,6 +144,12 @@ data class BLEDiscoveredDevice(
             if (LuxingBMSDriver.looksLikeLuxingDeviceName(upper14)) {
                 return true
             }
+            // BYD two-wheeler lithium batteries advertise an `FD`-prefixed name (e.g. FDA90705).
+            if (BYDBMSDriver().matchConfidence(
+                    BLEDiscoveredDevice(id = "", name = upper14, rssi = 0, advertisesNUS = false)
+                ) > 0) {
+                return true
+            }
             return NON_NINEBOT_14_CHAR_PREFIXES.any { upper14.startsWith(it) }
         }
     }
