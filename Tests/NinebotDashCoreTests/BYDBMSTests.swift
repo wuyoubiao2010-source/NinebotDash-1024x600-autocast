@@ -137,29 +137,47 @@ final class BYDBMSTests: XCTestCase {
 
     // MARK: - End-to-end block reassembly via driver state machine
 
+    /// Parses the address and byte count encoded in a command like "F40310003C9445".
+    private static func commandAddrAndCount(_ cmd: Data) -> (UInt16, Int) {
+        let t = String(bytes: cmd, encoding: .utf8)!
+        let hi = Int(String(t[4...6]), radix: 16)!
+        let lo = Int(String(t[6...8]), radix: 16)!
+        let addr = UInt16(hi << 8 | lo)
+        let count = Int(String(t[8...10]), radix: 16)!
+        return (addr, count)
+    }
+
     func testDriverReassemblesBlocksIntoTelemetry() {
         let driver = BYDBMSDriver()
         var telemetry = BMSTelemetry()
-
-        let hs = driver.initialHandshakeFrames()
-        XCTAssertEqual(hs.count, 1)
-        XCTAssertEqual(String(bytes: hs[0], encoding: .utf8), "F40310003C9445")
-
         let registers = Self.makeRegisters()
-        // Feed three chunks (60 + 60 + 4) as canonical ASCII frames, split mid-frame to test buffering.
-        let chunks = [Array(registers[0..<60]), Array(registers[60..<120]), Array(registers[120..<124])]
-        for payload in chunks {
-            let frameText = Self.makeCanonicalResponse(payload: payload)
-            let frameBytes = Array(frameText.utf8)
-            // Deliver first half, then second half, to exercise ASCII stream reassembly.
+
+        // Simulate a full BLE session: for each command the driver issues, serve exactly the
+        // register slice at that command's address, delivered in two halves to test ASCII buffering.
+        var cmd = driver.initialHandshakeFrames()[0]
+        XCTAssertEqual(String(bytes: cmd, encoding: .utf8), "F40310003C9445")
+        var served = 0
+        var lastResult = BMSDecodeResult()
+        while served < BYDBMSDriver.totalRegisterBytes {
+            let (addr, count) = Self.commandAddrAndCount(cmd)
+            let off = Int(addr) - Int(BYDBMSDriver.registerBaseAddress)
+            let payload = Array(registers[off..<(off + count)])
+            let frameBytes = Array(Self.makeCanonicalResponse(payload: payload).utf8)
             let half = frameBytes.count / 2
             _ = driver.ingestNotification(Data(frameBytes[0..<half]), into: &telemetry, now: Date(), uptime: 11)
-            let res = driver.ingestNotification(Data(frameBytes[half...]), into: &telemetry, now: Date(), uptime: 11)
-            XCTAssertGreaterThan(res.validFrames, 0)
-            if payload.count < 60 {
-                XCTAssertTrue(res.telemetryUpdated, "final block should complete 124B dump")
+            lastResult = driver.ingestNotification(Data(frameBytes[half...]), into: &telemetry, now: Date(), uptime: 11)
+            XCTAssertGreaterThan(lastResult.validFrames, 0)
+            served += count
+            if served < BYDBMSDriver.totalRegisterBytes {
+                // Advance the driver to issue the next block command (past request timeout).
+                let next = driver.nextPollFrames(
+                    uptime: 20, connectedAtUptime: 0, lastValidFrameUptime: 11,
+                    lastPollUptime: nil, pollIntervalSec: 3)
+                XCTAssertEqual(next.count, 1)
+                cmd = next[0]
             }
         }
+        XCTAssertTrue(lastResult.telemetryUpdated, "final block should complete 124B dump")
         XCTAssertEqual(telemetry.socPercent, 100)
         XCTAssertEqual(telemetry.packVoltageVolts ?? -1, 51.1, accuracy: 0.01)
         XCTAssertEqual(telemetry.cellVoltagesVolts.count, 15)

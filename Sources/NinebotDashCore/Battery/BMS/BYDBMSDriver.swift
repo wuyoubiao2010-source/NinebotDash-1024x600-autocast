@@ -190,10 +190,15 @@ public final class BYDBMSDriver: BMSDriver {
 
     /// Stream buffer of ASCII characters from notify packets (commands/responses are text).
     private var asciiBuffer: [UInt8] = []
-    private var accumulatedBytes: [UInt8] = []
+    /// 124-byte register image assembled by absolute address. Each in-flight command writes its
+    /// response into the slice starting at its own request address, which makes reassembly robust
+    /// against out-of-order chunks, retries and device-side chunk-size differences.
+    private var registerBytes: [UInt8] = [UInt8](repeating: 0, count: BYDBMSDriver.totalRegisterBytes)
+    private var receivedMask: [Bool] = [Bool](repeating: false, count: BYDBMSDriver.totalRegisterBytes)
+    private var receivedCount = 0
     private var chunkSizeIndex = 0
     private var blockIndex = 0
-    private var pendingCount = 0
+    private var pendingAddress: UInt16 = BYDBMSDriver.registerBaseAddress
     private var awaitingResponse = false
     private var awaitSinceUptime: TimeInterval?
     private var roundCompleteUptime: TimeInterval?
@@ -205,14 +210,18 @@ public final class BYDBMSDriver: BMSDriver {
 
     public func reset() {
         asciiBuffer.removeAll(keepingCapacity: true)
-        accumulatedBytes.removeAll(keepingCapacity: true)
+        clearRound()
         chunkSizeIndex = 0
         blockIndex = 0
-        pendingCount = Self.chunkSizes[0]
-        awaitingResponse = false
-        awaitSinceUptime = nil
-        roundCompleteUptime = nil
         hasValidReading = false
+    }
+
+    private func clearRound() {
+        registerBytes = [UInt8](repeating: 0, count: BYDBMSDriver.totalRegisterBytes)
+        receivedMask = [Bool](repeating: false, count: BYDBMSDriver.totalRegisterBytes)
+        receivedCount = 0
+        pendingAddress = Self.registerBaseAddress
+        roundCompleteUptime = nil
     }
 
     public func matchConfidence(for device: BLEDiscoveredDevice) -> Int {
@@ -237,8 +246,8 @@ public final class BYDBMSDriver: BMSDriver {
         let offset = block * currentChunkSize
         let remaining = Self.totalRegisterBytes - offset
         let count = max(0, min(currentChunkSize, remaining))
-        pendingCount = count
         let addr = Self.registerBaseAddress + UInt16(offset)
+        pendingAddress = addr
         return Self.makeReadCommand(address: addr, byteCount: count)
     }
 
@@ -259,8 +268,8 @@ public final class BYDBMSDriver: BMSDriver {
         if awaitingResponse {
             if awaitSinceUptime == nil { awaitSinceUptime = uptime }
             guard (uptime - awaitSinceUptime!) >= Self.requestTimeoutSec else { return [] }
-            // Timed out with no response: degrade block size once if no frame has ever arrived.
-            if accumulatedBytes.isEmpty, !hasValidReading, chunkSizeIndex < Self.chunkSizes.count - 1 {
+            // Nothing received at all: degrade block size once to cope with small-MTU modules.
+            if receivedCount == 0, !hasValidReading, chunkSizeIndex < Self.chunkSizes.count - 1 {
                 chunkSizeIndex += 1
                 blockIndex = 0
                 asciiBuffer.removeAll(keepingCapacity: true)
@@ -269,9 +278,10 @@ public final class BYDBMSDriver: BMSDriver {
             return [prepareCommand(forBlock: blockIndex)]
         }
 
-        if accumulatedBytes.isEmpty, let completeAt = roundCompleteUptime {
+        if receivedCount >= Self.totalRegisterBytes {
+            let completeAt = roundCompleteUptime ?? connectedAtUptime
             guard (uptime - completeAt) >= pollIntervalSec else { return [] }
-            roundCompleteUptime = nil
+            clearRound()
             blockIndex = 0
         }
         awaitingResponse = true
@@ -323,17 +333,24 @@ public final class BYDBMSDriver: BMSDriver {
             awaitingResponse = false
             awaitSinceUptime = nil
 
-            guard payload.count == pendingCount else {
-                result.diagnosticMessage = "比亚迪响应块长度不符（收到 \(payload.count)B，期望 \(pendingCount)B）"
-                accumulatedBytes.removeAll(keepingCapacity: true)
-                blockIndex = 0
+            // Place payload at the absolute register offset of the command we issued.
+            let offset = Int(pendingAddress) - Int(Self.registerBaseAddress)
+            guard offset >= 0, offset + payload.count <= Self.totalRegisterBytes else {
+                result.diagnosticMessage = "比亚迪响应块超出寄存器范围，已丢弃"
                 continue
             }
-            accumulatedBytes.append(contentsOf: payload)
+            for (i, byte) in payload.enumerated() {
+                let idx = offset + i
+                if !receivedMask[idx] {
+                    receivedMask[idx] = true
+                    receivedCount += 1
+                }
+                registerBytes[idx] = byte
+            }
 
-            if accumulatedBytes.count >= Self.totalRegisterBytes {
-                let dump = Array(accumulatedBytes.prefix(Self.totalRegisterBytes))
-                accumulatedBytes.removeAll(keepingCapacity: true)
+            if receivedCount >= Self.totalRegisterBytes {
+                let dump = registerBytes
+                clearRound()
                 blockIndex = 0
                 roundCompleteUptime = uptime
                 if Self.decodeRegisters(dump, into: &telemetry, now: now, uptime: uptime) {
