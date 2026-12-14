@@ -140,10 +140,10 @@ final class BYDBMSTests: XCTestCase {
     /// Parses the address and byte count encoded in a command like "F40310003C9445".
     private static func commandAddrAndCount(_ cmd: Data) -> (UInt16, Int) {
         let t = String(bytes: cmd, encoding: .utf8)!
-        let hi = Int(String(t[4...6]), radix: 16)!
-        let lo = Int(String(t[6...8]), radix: 16)!
+        let hi = Int(String(t.dropFirst(4).prefix(2)), radix: 16)!
+        let lo = Int(String(t.dropFirst(6).prefix(2)), radix: 16)!
         let addr = UInt16(hi << 8 | lo)
-        let count = Int(String(t[8...10]), radix: 16)!
+        let count = Int(String(t.dropFirst(8).prefix(2)), radix: 16)!
         return (addr, count)
     }
 
