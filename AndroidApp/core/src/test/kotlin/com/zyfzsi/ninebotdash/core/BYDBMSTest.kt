@@ -4,6 +4,8 @@
 
 package com.zyfzsi.ninebotdash.core
 
+import java.util.Locale
+
 import com.zyfzsi.ninebotdash.core.ble.BLEDiscoveredDevice
 import com.zyfzsi.ninebotdash.core.bms.BMSDecodeResult
 import com.zyfzsi.ninebotdash.core.bms.BYDBMSDriver
@@ -36,8 +38,8 @@ class BYDBMSTest {
     }
 
     private fun canonicalResponse(payload: ByteArray): String {
-        val body = "F403" + String.format("%02X", payload.size) +
-            payload.joinToString("") { String.format("%02X", it) }
+        val body = "F403" + String.format(Locale.US, "%02X", payload.size) +
+            payload.joinToString("") { String.format(Locale.US, "%02X", it) }
         return body + BYDBMSDriver.crc16Hex(BYDBMSDriver.hexToBytes(body)!!)
     }
 

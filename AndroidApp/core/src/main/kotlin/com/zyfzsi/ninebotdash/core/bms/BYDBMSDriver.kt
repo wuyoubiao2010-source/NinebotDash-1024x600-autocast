@@ -4,6 +4,8 @@
 
 package com.zyfzsi.ninebotdash.core.bms
 
+import java.util.Locale
+
 import com.zyfzsi.ninebotdash.core.ble.BLEDiscoveredDevice
 import kotlin.math.roundToInt
 
@@ -48,7 +50,7 @@ class BYDBMSDriver : BMSDriver {
         fun crc16Hex(bytes: ByteArray): String {
             val crc = BMSChecksum.crc16Modbus(bytes, 0, bytes.size)
             val swapped = ((crc and 0xFF) shl 8) or ((crc ushr 8) and 0xFF)
-            return String.format("%04X", swapped)
+            return String.format(Locale.US, "%04X", swapped)
         }
 
         /** Builds a strictly read-only ASCII-hex F403 register read command. */
@@ -60,8 +62,8 @@ class BYDBMSDriver : BMSDriver {
                 (address and 0xFF).toByte(),
                 bc.toByte()
             )
-            val cmd = "F403" + String.format("%04X", address and 0xFFFF) +
-                String.format("%02X", bc) + crc16Hex(payload)
+            val cmd = "F403" + String.format(Locale.US, "%04X", address and 0xFFFF) +
+                String.format(Locale.US, "%02X", bc) + crc16Hex(payload)
             return cmd.toByteArray(Charsets.UTF_8)
         }
 

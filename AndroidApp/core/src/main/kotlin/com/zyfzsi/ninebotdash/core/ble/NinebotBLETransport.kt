@@ -9,6 +9,7 @@ import com.zyfzsi.ninebotdash.core.battery.XiaohaBatteryReading
 import com.zyfzsi.ninebotdash.core.bms.AutoDetectBMSDriver
 import com.zyfzsi.ninebotdash.core.bms.BMSChecksum
 import com.zyfzsi.ninebotdash.core.bms.BMSDriverRegistry
+import com.zyfzsi.ninebotdash.core.bms.BYDBMSDriver
 import com.zyfzsi.ninebotdash.core.bms.LanbaoBMSDriver
 import com.zyfzsi.ninebotdash.core.bms.LuxingBMSDriver
 import com.zyfzsi.ninebotdash.core.controller.ExternalControllerRegistry
