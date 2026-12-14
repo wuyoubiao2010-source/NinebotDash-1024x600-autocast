@@ -34,7 +34,7 @@ class ZeehoPxcProtocolTest {
         assertTrue(DashboardBrand.ZEEHO.isCastingSupported)
         assertEquals(DashboardScreenSize.SIX_TWO_INCH, model.screenSize)
         assertEquals(1024, model.width)
-        assertEquals(480, model.height)
+        assertEquals(600, model.height)
         assertEquals(NinebotTransportCodec.H264_ZEEHO_TCP, model.codec)
         assertEquals("192.168.0.1", model.defaultIp)
         assertEquals(60, model.maxFps)
