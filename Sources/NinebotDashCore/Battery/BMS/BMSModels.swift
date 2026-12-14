@@ -18,6 +18,7 @@ public enum BMSKind: String, CaseIterable, Codable, Sendable, Identifiable {
     case yanyang = "yanyang"
     case lanbao = "lanbao"
     case luxing = "luxing"
+    case byd = "byd"
 
     public var id: String { rawValue }
 
@@ -32,6 +33,7 @@ public enum BMSKind: String, CaseIterable, Codable, Sendable, Identifiable {
         case .yanyang: return "彦阳 BMS (YYBMS)"
         case .lanbao: return "蓝宝计量板 (Lanbao)"
         case .luxing: return "陆行电量计 (LuXing)"
+        case .byd: return "比亚迪两轮锂电 (BYD)"
         }
     }
 
@@ -46,6 +48,7 @@ public enum BMSKind: String, CaseIterable, Codable, Sendable, Identifiable {
         case .yanyang: return "彦阳"
         case .lanbao: return "蓝宝"
         case .luxing: return "陆行"
+        case .byd: return "比亚迪"
         }
     }
 
@@ -60,11 +63,12 @@ public enum BMSKind: String, CaseIterable, Codable, Sendable, Identifiable {
         case .yanyang: return "支持武汉彦阳 YYBMS / Heltec 智能保护板（BLE Modbus RTU 只读协议）"
         case .lanbao: return "支持蓝宝（BLUEBABE）FA50 双表蓝牙计量模块（兼容中继 BMS 单体/压差，支持自定义匹配码）"
         case .luxing: return "支持陆行（EM2APP / EM02）蓝牙电量计（Modbus RTU 只读协议，兼容中继 BMS 单体与温度）"
+        case .byd: return "支持比亚迪两轮车锂电（FD 开头 · Nordic UART · F403 只读寄存器，读取真实 SOC/电压/电流/单体/温度，无需小程序鉴权）"
         }
     }
 
     public static var concreteKinds: [BMSKind] {
-        [.jikong, .jbd, .ant, .daly, .tianpower, .yanyang, .lanbao, .luxing]
+        [.jikong, .jbd, .ant, .daly, .tianpower, .yanyang, .lanbao, .luxing, .byd]
     }
 }
 

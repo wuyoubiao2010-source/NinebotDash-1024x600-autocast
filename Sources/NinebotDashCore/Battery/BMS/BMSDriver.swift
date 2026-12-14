@@ -94,6 +94,7 @@ public enum BMSDriverRegistry {
         case .yanyang: return YanyangBMSDriver()
         case .lanbao: return LanbaoBMSDriver(matchCode: lanbaoMatchCode)
         case .luxing: return LuxingBMSDriver()
+        case .byd: return BYDBMSDriver()
         }
     }
 
@@ -108,6 +109,7 @@ public enum BMSDriverRegistry {
         case .yanyang: return YanyangBMSDriver.bleProfileStatic
         case .lanbao: return LanbaoBMSDriver.bleProfileStatic
         case .luxing: return LuxingBMSDriver.bleProfileStatic
+        case .byd: return BYDBMSDriver.bleProfileStatic
         }
     }
 

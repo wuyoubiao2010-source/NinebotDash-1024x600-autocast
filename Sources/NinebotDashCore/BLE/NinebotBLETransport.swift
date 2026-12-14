@@ -85,6 +85,11 @@ public struct BLEDiscoveredDevice: Identifiable, Sendable, Equatable {
         if LuxingBMSDriver.looksLikeLuxingDeviceName(upper14) {
             return true
         }
+        // BYD two-wheeler lithium batteries advertise an `FD`-prefixed name (e.g. FDA90705).
+        if BYDBMSDriver().matchConfidence(for: BLEDiscoveredDevice(
+            id: "", name: upper14, rssi: 0, advertisesNUS: false)) > 0 {
+            return true
+        }
         return nonNinebot14CharPrefixes.contains { upper14.hasPrefix($0) }
     }
 
