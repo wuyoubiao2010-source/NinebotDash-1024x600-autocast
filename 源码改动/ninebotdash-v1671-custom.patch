@@ -1,0 +1,1444 @@
+diff --git a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
+index 4c40802..2826ae8 100644
+--- a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
++++ b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
+@@ -131,9 +131,9 @@ data class DashScreenProfile(
+ 
+         val ZEEHO_SIX_TWO_INCH = DashScreenProfile(
+             id = "zeeho_6.2inch",
+-            displayName = "极核 6.2 寸 (1024×480)",
++            displayName = "极核 6.2 寸 (1024×600)",
+             width = 1024.0,
+-            height = 480.0,
++            height = 600.0,
+             physicalInches = 6.2,
+             topInset = 0.0,
+             floatingAnchor = KeepoutAnchor.NONE,
+diff --git a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
+index 3f51604..b504c40 100644
+--- a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
++++ b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
+@@ -80,12 +80,12 @@ enum class NinebotDashboardModel(
+         shortBadge = "极核 6.2\"",
+         shortActionTitle = "极核 6.2 寸仪表",
+         width = 1024,
+-        height = 480,
++        height = 600,
+         codec = NinebotTransportCodec.H264_ZEEHO_TCP,
+         defaultIp = "192.168.0.1",
+         maxFps = 60,
+         recommendedFps = 25,
+-        specSummary = "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
++        specSummary = "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
+     ),
+     /**
+      * 极核 AE3 5 寸：仪表上报 1600×770，PXC/TCP 反向直连（兼容 10921/10920 与 10711/10710 回连）。
+diff --git a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
+index 6df820b..a63044b 100644
+--- a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
++++ b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
+@@ -20,11 +20,11 @@ data class ZeehoFrameSize(val width: Int, val height: Int) {
+     override fun toString(): String = "${width}×${height}"
+ 
+     companion object {
+-        val STANDARD_62 = ZeehoFrameSize(1024, 480)
++        val STANDARD_62 = ZeehoFrameSize(1024, 600)
+ 
+         /**
+          * Resolves output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
+-         * - 1024×480 and 1024×488 keep the standard 1024×480 macroblock-aligned output.
++         * - 1024×480 and 1024×488 map to the standard 1024×600 output.
+          * - AE6 1024×484 keeps native 1024×484 output.
+          * - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ 2048×968) or valid even landscape
+          *   resolutions (480..2048 × 272..1080) are accepted verbatim for broad temporary test compatibility.
+diff --git a/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt b/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
+index 25eed1a..711bb73 100644
+--- a/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
++++ b/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
+@@ -65,8 +65,8 @@ class ZeehoPxcProtocolTest {
+ 
+     @Test
+     fun mediaSizeNegotiationHandlesAll62InchVariants() {
+-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
+-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
++        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
++        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
+         assertEquals(ZeehoFrameSize(1024, 484), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 484)))
+         assertEquals(ZeehoFrameSize(2048, 968), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(2048, 968)))
+         assertEquals(ZeehoFrameSize(1600, 770), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1600, 770)))
+diff --git a/NinebotDash.xcodeproj/project.pbxproj b/NinebotDash.xcodeproj/project.pbxproj
+index 9bf14a1..0c181c3 100644
+--- a/NinebotDash.xcodeproj/project.pbxproj
++++ b/NinebotDash.xcodeproj/project.pbxproj
+@@ -7,6 +7,7 @@
+ 	objects = {
+ 
+ /* Begin PBXBuildFile section */
++		A1B2C3D4E5F60718293A4B50 /* BLEDiagnosticView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B51 /* BLEDiagnosticView.swift */; };
+ 		2CA16B31FED43AAEFC452DCE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 992E5E25203626C8BFB9D8E9 /* Assets.xcassets */; };
+ 		971FB0E70BBDC99E4F43F2D8 /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143B67FF123FA0AEEA82E792 /* AppUpdateChecker.swift */; };
+ 		D42CFA9169109E416D8DEA72 /* NinebotBLEAdvertisement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87E9A40B495DD34B0FA6BF10 /* NinebotBLEAdvertisement.swift */; };
+@@ -322,6 +323,7 @@
+ 		E19446947D24DD771E25CD56 /* ZeehoPXCProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZeehoPXCProtocol.swift"; path = "Sources/NinebotDashCore/ZeehoPXCProtocol.swift"; sourceTree = "<group>"; };
+ 		DB8E9C5E727A6F9D0700721C /* ZeehoPXCStreamer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZeehoPXCStreamer.swift"; path = "Sources/NinebotDashCore/ZeehoPXCStreamer.swift"; sourceTree = "<group>"; };
+ 		767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BLESettingsView.swift"; path = "iOSApp/BLESettingsView.swift"; sourceTree = "<group>"; };
++		A1B2C3D4E5F60718293A4B51 /* BLEDiagnosticView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BLEDiagnosticView.swift"; path = "iOSApp/BLEDiagnosticView.swift"; sourceTree = "<group>"; };
+ 		D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackgroundKeepAlive.swift"; path = "iOSApp/BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
+ 		CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BatterySettingsView.swift"; path = "iOSApp/BatterySettingsView.swift"; sourceTree = "<group>"; };
+ 		4CB583DC71C744CFF1BCDD0C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ContentView.swift"; path = "iOSApp/ContentView.swift"; sourceTree = "<group>"; };
+@@ -662,6 +664,7 @@
+ 				5CFA092228951739AEBA7652 /* Info.plist */,
+ 				992E5E25203626C8BFB9D8E9 /* Assets.xcassets */,
+ 				767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */,
++				A1B2C3D4E5F60718293A4B51 /* BLEDiagnosticView.swift */,
+ 				D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */,
+ 				CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */,
+ 				4CB583DC71C744CFF1BCDD0C /* ContentView.swift */,
+@@ -953,6 +956,7 @@
+ 				355B43DCF1D18E7CBE16EEE1 /* ZeehoPXCProtocol.swift in Sources */,
+ 				5D6C4F698780C1AA8548D5E3 /* ZeehoPXCStreamer.swift in Sources */,
+ 				AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */,
++				A1B2C3D4E5F60718293A4B50 /* BLEDiagnosticView.swift in Sources */,
+ 				121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */,
+ 				F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */,
+ 				107902592732E1CC5DC04AA4 /* ContentView.swift in Sources */,
+diff --git a/README.md b/README.md
+index d088c0a..4244cab 100644
+--- a/README.md
++++ b/README.md
+@@ -84,7 +84,7 @@
+ 
+ - **双端一致与单文件主题注册**：仪表主题以 Swift（`DashCanvas`）为单一真源，支持单文件 `@ninebot-theme` 声明式零样板自动注册，经 `Tools/sync_themes.py` 自动同步生成 Android Kotlin 与 Xcode 工程索引，保证双端 11 套主题渲染一致；支持锁屏后台持续推流与非投屏状态休眠；内置静默版本检查（仅提示前往 Releases 手动下载，离线静默跳过）。
+ - **全主题可插拔高德骑行导航**：配置个人免费高德「Web服务」Key 后，**全部 11 套内置主题**均原生支持高德导航视口动态热插拔与无框暗角融合（支持电动车 / 自行车路线规划、偏航重算、路口转向提示与暗黑街景底图），并提供适合 4.3 寸小屏或强光环境的 **简易导航模式**（纯黑背景大号转向箭头、转向距离与剩余里程）；投屏走仪表 Wi-Fi、导航走手机蜂窝数据，纯视觉显示不打断音频。
+-- **跨车型响应式座舱与多尺寸联动**：主力支持 **九号 5 寸屏（`848×480` H.264/UDP）**，实验性支持 **九号 4.3 寸（`480×272` JPEG/UDP）**、**九号 7 寸（`1024×600` H.264/KCP）** 以及 **极核 6.2 寸（`1024×480` / AE6 `1024×484` / 高分 `2048×968`）与极核 AE3 5 寸（`1600×770` 原生渲染，PXC/TCP 自动发现，支持 Full-Range 黑场优化、等比视口与独立 `60 FPS` 选项）**；全部主题遵循无框车机座舱 HMI 架构（[设计规范 v3.4](docs/DASHBOARD_DESIGN_SPEC.md)），可根据不同尺寸及原生状态栏/悬浮窗位置自动重排安全区与导航镜像；支持仪表网段识别、Wi-Fi 自动联动、可选实验性 **BLE 投屏开屏（`0x23:0x71` 白名单）** 与热开关机重连。
++- **跨车型响应式座舱与多尺寸联动**：主力支持 **九号 5 寸屏（`848×480` H.264/UDP）**，实验性支持 **九号 4.3 寸（`480×272` JPEG/UDP）**、**九号 7 寸（`1024×600` H.264/KCP）** 以及 **极核 6.2 寸（标准 `1024×600` / AE6 `1024×484` / 高分 `2048×968`）与极核 AE3 5 寸（`1600×770` 原生渲染，PXC/TCP 自动发现，支持 Full-Range 黑场优化、等比视口与独立 `60 FPS` 选项）**；全部主题遵循无框车机座舱 HMI 架构（[设计规范 v3.4](docs/DASHBOARD_DESIGN_SPEC.md)），可根据不同尺寸及原生状态栏/悬浮窗位置自动重排安全区与导航镜像；支持仪表网段识别、Wi-Fi 自动联动、可选实验性 **BLE 投屏开屏（`0x23:0x71` 白名单）** 与热开关机重连。
+ - **低延迟与链路保护**：默认 `15 FPS` 低延迟档位，内置 `5013` 心跳积压排空、动态关键帧画质保护与静止低帧保活；支持端口占用检测、防抢屏保活以及 Android Wi-Fi Direct 蓝牙 MAC 同号段核验与断线重连。
+ - **多来源电量与原厂胎压优显**：支持原厂电量、蓝牙智能 BMS / 计量模块直连、无库仑计车型 **48V / 60V / 72V 实时电压 + 容量估算** 以及 **小哈锂电 BLE 广播读取**（支持绑定防串台与锁屏保持）；连入带原厂胎压车型（`0x04:0x8A`）时，全量主题优先以紧凑无框副状态栏呈现前后胎压与胎温并支持高低压/高温异常告警变色，无胎压车型自动零像素折叠不留空白。
+ - **动态功率 / 纵向 G 同组件切换与界面避让**：蓝牙获取功率时（支持九号车机、外置控制器与蓝牙 BMS 三路），实时功率以整瓦（`W`）显示，输出/回收量程上限随本次骑行实测最高功率自动浮动（输出 `500 W` 起步至 `20 kW+`，回收 `200 W` 起步，行程「清零」重置）并带分级变色与峰值保持标记；纯 GPS 模式无功率源时同组件自动切换为纵向加减速 `±G` 显示，严格避让九号顶部原生状态栏与右上角悬浮卡片。
+@@ -127,7 +127,7 @@ flowchart LR
+   // navigation: true
+   // mapBackdrop: true
+   ```
+-- **跨车型异形避让响应式拓扑（Keepout-Aware Reactive Layout）**：内置 `ReactiveLayout` 几何求解器，针对九号 5 寸（`848×480`）、4.3 寸（`480×272`）、7 寸（`1024×600`）、极核 6.2 寸（`1024×480` 等比矢量视口）以及不同车型原生状态栏与悬浮卡片遮挡区（右上悬浮 vs 左上停靠），自动重算安全视口、自动镜像翻转导航区并按比例缩放字号与表盘。
++- **跨车型异形避让响应式拓扑（Keepout-Aware Reactive Layout）**：内置 `ReactiveLayout` 几何求解器，针对九号 5 寸（`848×480`）、4.3 寸（`480×272`）、7 寸（`1024×600`）、极核 6.2 寸（`1024×600` 等比矢量视口）以及不同车型原生状态栏与悬浮卡片遮挡区（右上悬浮 vs 左上停靠），自动重算安全视口、自动镜像翻转导航区并按比例缩放字号与表盘。
+ - **组件级热插拔与零像素折叠（Hot-Pluggable Widgets）**：全量主题共享高德无框暗角导航视口（`NavViewportWidget`）、紧凑胎压胎温副状态条与 `W ↔ ±G` 自适应双模量程表——发起导航时自动收起次要装饰区腾出视野；未配备原厂胎压传感器的车型自动零像素折叠，绝不留下空框或无效占位符。
+ - **纯正无框车机座舱美学（Spec v3.4 Frameless Cluster）**：遵循 [仪表盘设计规范 v3.4](docs/DASHBOARD_DESIGN_SPEC.md)，摒弃网页式圆角卡片容器，所有数字、发光刻度弧与导航底图直接生长在纯粹座舱底色之上，并由自动化像素级避让检测（0 像素越界）与零卡片容器单元测试全程守卫。
+ 
+diff --git a/Sources/NinebotDashCore/NinebotDashboardModel.swift b/Sources/NinebotDashCore/NinebotDashboardModel.swift
+index 438626f..578bcc0 100644
+--- a/Sources/NinebotDashCore/NinebotDashboardModel.swift
++++ b/Sources/NinebotDashCore/NinebotDashboardModel.swift
+@@ -150,7 +150,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable,
+         case .fiveInch: return 480
+         case .fourThreeInch: return 272
+         case .sevenInch: return 600
+-        case .zeehoSixTwoInch: return 480
++        case .zeehoSixTwoInch: return 600
+         case .zeehoAE3FiveInch: return 770
+         }
+     }
+@@ -211,7 +211,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable,
+         case .sevenInch:
+             return "实验支持 · 原生大屏宽幅显示"
+         case .zeehoSixTwoInch:
+-            return "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
++            return "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
+         case .zeehoAE3FiveInch:
+             return "实验测试 · 极核 AE3 5 寸 (1600×770) · PXC/TCP 原生渲染，支持 60 FPS"
+         }
+diff --git a/Sources/NinebotDashCore/Themes/DashCanvas.swift b/Sources/NinebotDashCore/Themes/DashCanvas.swift
+index 5849b4b..b070f00 100644
+--- a/Sources/NinebotDashCore/Themes/DashCanvas.swift
++++ b/Sources/NinebotDashCore/Themes/DashCanvas.swift
+@@ -186,12 +186,12 @@ public struct DashScreenProfile: Equatable, Sendable {
+         screenSize: .sevenInch
+     )
+ 
+-    /// ZEEHO 6.2-inch TFT (`1024x480`, full-canvas profile for temporary casting tests without Ninebot keepouts).
++    /// ZEEHO 6.2-inch TFT (`1024x600`, full-canvas profile for temporary casting tests without Ninebot keepouts).
+     public static let zeehoSixTwoInch = DashScreenProfile(
+         id: "zeeho_6.2inch",
+-        displayName: "极核 6.2 寸 (1024×480)",
++        displayName: "极核 6.2 寸 (1024×600)",
+         width: 1024.0,
+-        height: 480.0,
++        height: 600.0,
+         physicalInches: 6.2,
+         topInset: 0.0,
+         floatingAnchor: .none,
+diff --git a/Sources/NinebotDashCore/ZeehoPXCProtocol.swift b/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
+index e70918a..ca04328 100644
+--- a/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
++++ b/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
+@@ -56,7 +56,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
+     public let width: Int
+     public let height: Int
+ 
+-    public static let standard62 = ZeehoFrameSize(width: 1024, height: 480)
++    public static let standard62 = ZeehoFrameSize(width: 1024, height: 600)
+ 
+     public init(width: Int, height: Int) {
+         self.width = width
+@@ -66,7 +66,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
+     public var description: String { "\(width)×\(height)" }
+ 
+     /// Resolves the output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
+-    /// - 1024×480 and 1024×488 dashboards keep the standard 1024×480 macroblock-aligned output.
++    /// - 1024×480 and 1024×488 dashboards map to the standard 1024×600 output.
+     /// - AE6 1024×484 keeps native 1024×484 output.
+     /// - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ reporting 2048×968) or other valid even landscape
+     ///   resolutions (480...2048 × 272...1080) are accepted verbatim for broad temporary test compatibility.
+@@ -126,7 +126,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
+         model: String = "iPhone",
+         systemVersion: String = "17.0",
+         width: Int = 1024,
+-        height: Int = 480,
++        height: Int = 600,
+         rotation: Int = 0
+     ) {
+         self.packageName = packageName
+@@ -149,7 +149,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
+         ]
+     }
+ 
+-    public static func current(width: Int = 1024, height: Int = 480) -> ZeehoPhoneInfo {
++    public static func current(width: Int = 1024, height: Int = 600) -> ZeehoPhoneInfo {
+         let bundleId = Bundle.main.bundleIdentifier ?? "com.zyfzsi.NinebotDash"
+         let buildStr = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+         let versionCode = Int(buildStr) ?? 1
+diff --git a/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift b/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
+index 9ae23a9..9b6c65f 100644
+--- a/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
++++ b/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
+@@ -16,7 +16,7 @@ final class ZeehoPXCTests: XCTestCase {
+         XCTAssertTrue(DashboardBrand.zeeho.isCastingSupported)
+         XCTAssertEqual(model.screenSize, .sixTwoInch)
+         XCTAssertEqual(model.width, 1024)
+-        XCTAssertEqual(model.height, 480)
++        XCTAssertEqual(model.height, 600)
+         XCTAssertEqual(model.codec, .h264ZeehoTCP)
+         XCTAssertEqual(model.defaultIP, "192.168.0.1")
+         XCTAssertEqual(model.maxFps, 60)
+@@ -59,11 +59,11 @@ final class ZeehoPXCTests: XCTestCase {
+     func testZeeho62MediaSizeNegotiation() {
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 480)),
+-            ZeehoFrameSize(width: 1024, height: 480)
++            ZeehoFrameSize(width: 1024, height: 600)
+         )
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 488)),
+-            ZeehoFrameSize(width: 1024, height: 480)
++            ZeehoFrameSize(width: 1024, height: 600)
+         )
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 484)),
+@@ -173,8 +173,8 @@ final class ZeehoPXCTests: XCTestCase {
+     func testZeehoLoopbackHandshakeAndPullVideoFlow() throws {
+         let identity = try ZeehoPXCIdentity.generate()
+         for (reported, expected) in [
+-            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 480)),
+-            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 480)),
++            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 600)),
++            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 600)),
+             (ZeehoFrameSize(width: 1024, height: 484), ZeehoFrameSize(width: 1024, height: 484)),
+             (ZeehoFrameSize(width: 1600, height: 770), ZeehoFrameSize(width: 1600, height: 770))
+         ] {
+diff --git a/iOSApp/BLEDiagnosticView.swift b/iOSApp/BLEDiagnosticView.swift
+new file mode 100644
+index 0000000..373e26f
+--- /dev/null
++++ b/iOSApp/BLEDiagnosticView.swift
+@@ -0,0 +1,1010 @@
++// Copyright (c) 2026 Fancy (zyfzsi) <https://github.com/zyfzsi/NinebotDash>
++// SPDX-License-Identifier: GPL-3.0-only
++// Licensed under the GNU General Public License v3.0 with additional terms under Section 7 (see NOTICE).
++//
++// Diagnostic-only BLE sniffer used to reverse-engineer third-party vehicle dashboards
++// (e.g. ZEEHO / 极核). It is intentionally self-contained and does NOT touch the
++// production Ninebot BLE connection stack. Data collected here is shown verbatim so it
++// can be copied back to the developer for protocol analysis.
++
++#if os(iOS)
++import SwiftUI
++import CoreBluetooth
++import UIKit
++
++// MARK: - Data model
++
++private struct SniffedDevice: Identifiable, Hashable {
++    let id: UUID
++    var name: String
++    var rssi: Int
++    var manufacturerHex: String
++    var manufacturerIDs: [UInt16]
++    var serviceUUIDs: [String]
++    var isConnectable: Bool
++    var firstSeen: Date
++    var lastSeen: Date
++
++    var displayName: String {
++        name.isEmpty ? "(未命名设备)" : name
++    }
++
++    var mfgSummary: String {
++        manufacturerHex.isEmpty ? "—" : manufacturerHex
++    }
++}
++
++private struct GATTCharacteristicInfo: Identifiable, Hashable {
++    let id = UUID()
++    var uuid: String
++    var properties: String
++    var valueHex: String
++    var isReadable: Bool
++    var isNotifiable: Bool
++}
++
++private struct NotificationEvent: Identifiable, Hashable {
++    let id = UUID()
++    var timestamp: Date
++    var characteristicUUID: String
++    var hex: String
++    var source: String = "N"   // N = 通知推送, P = 主动轮询读数, MARK = 操作标记, W = 写入探测
++    var repeatCount: Int = 1   // 相同值连续推送的合并计数
++    var label: String? = nil   // MARK/W 的标签，直接写进报告便于对齐
++
++    var timeString: String {
++        DateFormatter.localizedString(from: timestamp, dateStyle: .none, timeStyle: .medium)
++    }
++
++    /// 从特征 UUID 中提取可辨识段：0000B357-... -> B357，避免都显示成 BCBC 尾缀
++    var shortUUID: String {
++        if source == "MARK" || source == "W" { return label ?? (source == "W" ? "写入" : "操作标记") }
++        let first = characteristicUUID.split(separator: "-").first.map(String.init) ?? characteristicUUID
++        let trimmed = first.drop(while: { $0 == "0" })
++        return trimmed.isEmpty ? "0000" : String(trimmed)
++    }
++}
++
++/// 5AA5 协议完整帧的构造方式（V6）
++private enum FrameLayout: String, CaseIterable, Identifiable {
++    case lenCmdData = "LEN+CMD+DATA"
++    case cmdData = "CMD+DATA"
++    case rawBroadcast = "回放广播数据"
++
++    var id: String { rawValue }
++}
++
++private enum CheckMode: String, CaseIterable, Identifiable {
++    case sum = "累加和"
++    case xor = "异或"
++    case sumInvert = "累加取反"
++    case crc8 = "CRC8"
++    case none = "无校验"
++
++    var id: String { rawValue }
++}
++
++private struct GATTServiceInfo: Identifiable, Hashable {
++    let id = UUID()
++    var uuid: String
++    var characteristics: [GATTCharacteristicInfo]
++}
++
++// MARK: - Bluetooth sniffer controller
++
++private final class BLESniffer: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
++    @Published var devices: [SniffedDevice] = []
++    @Published var managerState: String = "初始化…"
++    @Published var isScanning: Bool = false
++    @Published var connectedDeviceName: String = ""
++    @Published var gattServices: [GATTServiceInfo] = []
++    @Published var gattLog: [String] = []
++    @Published var notificationEvents: [NotificationEvent] = []
++    @Published var writeHex: String = "01"
++    @Published var selectedWriteChar: String = ""
++    @Published var pollEnabled: Bool = true
++    // V6 完整帧探测
++    @Published var frameLayout: FrameLayout = .lenCmdData
++    @Published var checkMode: CheckMode = .sum
++    @Published var probeCommand: String = "01"
++    @Published var probePayload: String = "00"
++    @Published var probeProgress: String = ""
++
++    private var central: CBCentralManager!
++    private var peripherals: [UUID: CBPeripheral] = [:]
++    private var connectedPeripheral: CBPeripheral?
++    private var pollTimer: Timer?
++    private var pollChars: [CBCharacteristic] = []
++    private var lastSeenValues: [String: String] = [:]
++    private var lastSource: [String: String] = [:]
++    private var serviceDiscoveryRetryCount = 0
++
++    override init() {
++        super.init()
++        central = CBCentralManager(delegate: self, queue: .main, options: [
++            CBCentralManagerOptionShowPowerAlertKey: true
++        ])
++    }
++
++    // MARK: Scan control
++
++    func startScan() {
++        devices = []
++        peripherals = [:]
++        guard central.state == .poweredOn else {
++            appendLog("蓝牙未就绪：\(managerState)")
++            return
++        }
++        // Allow duplicates so RSSI / manufacturer data refresh continuously.
++        central.scanForPeripherals(
++            withServices: nil,
++            options: [CBCentralManagerScanOptionAllowDuplicatesKey: true]
++        )
++        isScanning = true
++        appendLog("已开始扫描全部 BLE 广播（不过滤厂商）")
++    }
++
++    func stopScan() {
++        central.stopScan()
++        isScanning = false
++        appendLog("已停止扫描")
++    }
++
++    func clear() {
++        devices = []
++        peripherals = [:]
++        gattServices = []
++        connectedDeviceName = ""
++        gattLog = []
++        notificationEvents = []
++    }
++
++    func clearNotifications() {
++        notificationEvents = []
++        lastSeenValues = [:]
++        lastSource = [:]
++    }
++
++    /// 用户操作车辆（转向灯/大灯/档位）时手动打点，便于把操作和字节变化对齐
++    /// V6：打点瞬间主动读一次所有可读特征，尽量捕捉操作当时的字节（即使轮询间隔错过）
++    func markOperation(_ label: String) {
++        let ev = NotificationEvent(
++            timestamp: Date(),
++            characteristicUUID: "",
++            hex: "",
++            source: "MARK",
++            repeatCount: 1,
++            label: label
++        )
++        notificationEvents.append(ev)
++        appendLog(">>> 操作标记：\(label)")
++        if let p = connectedPeripheral, p.state == .connected {
++            for ch in pollChars { p.readValue(for: ch) }
++        }
++        if notificationEvents.count > 500 { notificationEvents.removeFirst(notificationEvents.count - 500) }
++    }
++
++    /// V6：写入探测也打一个 W 标记，报告里可精确对齐「发了什么命令 -> B357 回了什么」
++    private func markWrite(_ hex: String) {
++        let ev = NotificationEvent(
++            timestamp: Date(),
++            characteristicUUID: "",
++            hex: hex,
++            source: "W",
++            repeatCount: 1,
++            label: hex
++        )
++        notificationEvents.append(ev)
++        if notificationEvents.count > 500 { notificationEvents.removeFirst(notificationEvents.count - 500) }
++    }
++
++    /// 探测命令：向指定可写特征写入十六进制字节，用于触发车机推送状态。
++    func writeProbe() {
++        writeRaw(writeHex, log: true)
++    }
++
++    /// 底层写入：供手动命令与批量探测复用
++    private func writeRaw(_ hex: String, log: Bool) {
++        guard let p = connectedPeripheral, p.state == .connected else {
++            if log { appendLog("未连接设备，无法发送命令") }
++            return
++        }
++        let data = Self.hexToData(hex)
++        guard !data.isEmpty else {
++            if log { appendLog("命令为空或格式无效") }
++            return
++        }
++        guard let service = p.services?.first(where: { svc in
++            (svc.characteristics ?? []).contains { $0.uuid.uuidString == selectedWriteChar }
++        }), let ch = (service.characteristics ?? []).first(where: { $0.uuid.uuidString == selectedWriteChar }) else {
++            if log { appendLog("未找到选定特征 \(selectedWriteChar)") }
++            return
++        }
++        let type: CBCharacteristicWriteType = ch.properties.contains(.write) ? .withResponse : .withoutResponse
++        p.writeValue(data, for: ch, type: type)
++        let hx = data.map { String(format: "%02X", $0) }.joined()
++        markWrite(hx)
++        if log { appendLog("写入 \(ch.uuid.uuidString) [\(hx)]") }
++        // 写入后在几个时间点主动读一次通知特征，尽量抓住设备回应
++        for delay in [0.15, 0.4, 0.9] {
++            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
++                guard let self, let p = self.connectedPeripheral, p.state == .connected else { return }
++                for c in self.pollChars { p.readValue(for: c) }
++            }
++        }
++    }
++
++    // MARK: - V6 完整 5AA5 帧构造 + 批量探测
++
++    /// 依据广播厂商数据 5AA5 魔数构造完整命令帧。
++    /// 广播 5A A5 35 25 01 10 84 60 中尾段 8460 = 型号后缀，帧头 5AA5 已确认。
++    /// 这里按「命令字 + 载荷 + 校验」拼出多种候选，逐帧写入观察 B357 回应。
++    private static func build5AA5Frame(
++        layout: FrameLayout,
++        check: CheckMode,
++        command: UInt8,
++        payload: [UInt8]
++    ) -> String {
++        var body: [UInt8] = [command] + payload
++        switch layout {
++        case .rawBroadcast:
++            return "5AA5352501108460"   // 直接回放广播数据，测试设备是否认握手帧
++        case .lenCmdData:
++            // 5A A5 LEN CMD DATA [CHK]，LEN = CMD+DATA+CHK 的长度
++            let hasChk = check != .none
++            let len = UInt8(body.count + (hasChk ? 1 : 0))
++            var frame: [UInt8] = [0x5A, 0xA5, len] + body
++            if hasChk { frame.append(checksum(of: body, mode: check)) }
++            return frame.map { String(format: "%02X", $0) }.joined()
++        case .cmdData:
++            // 5A A5 CMD DATA [CHK]
++            var frame: [UInt8] = [0x5A, 0xA5] + body
++            if check != .none { frame.append(checksum(of: body, mode: check)) }
++            return frame.map { String(format: "%02X", $0) }.joined()
++        }
++    }
++
++    private static func checksum(of bytes: [UInt8], mode: CheckMode) -> UInt8 {
++        switch mode {
++        case .none:
++            return 0
++        case .sum:
++            return bytes.reduce(0) { ($0 + $1) & 0xFF }
++        case .xor:
++            return bytes.reduce(0) { $0 ^ $1 }
++        case .sumInvert:
++            return (~bytes.reduce(0) { ($0 + $1) & 0xFF }) & 0xFF
++        case .crc8:
++            var crc: UInt8 = 0
++            for b in bytes {
++                crc ^= b
++                for _ in 0..<8 {
++                    crc = (crc & 0x80) != 0 ? ((crc << 1) ^ 0x07) & 0xFF : (crc << 1) & 0xFF
++                }
++            }
++            return crc
++        }
++    }
++
++    /// 用当前界面的命令字/载荷/帧布局/校验方式，构造并写入一帧
++    func writeConstructedFrame() {
++        let cmd = UInt8(Self.hexToData(probeCommand).first ?? 0x01)
++        let payload = Array(Self.hexToData(probePayload))
++        let hex = Self.build5AA5Frame(layout: frameLayout, check: checkMode, command: cmd, payload: payload)
++        if frameLayout == .rawBroadcast {
++            writeHex = hex
++        } else {
++            writeHex = hex
++        }
++        appendLog("构造完整帧（\(frameLayout.rawValue)/\(checkMode.rawValue)）：\(hex)")
++        writeRaw(hex, log: true)
++    }
++
++    /// 批量探测：预置一组最可能的命令字 × 校验组合，每 0.9s 写一帧，观察 B357 回应
++    /// 探测期间每帧前后自动打 W 标记，便于把「哪一帧触发了状态变化」定位出来
++    func batchProbe() {
++        guard let p = connectedPeripheral, p.state == .connected else {
++            appendLog("未连接设备，无法批量探测")
++            return
++        }
++        // 先清掉旧数据流，避免和上一轮混淆
++        clearNotifications()
++        appendLog("===== 开始 V6 批量探测（共 13 帧，每 0.9s 一帧）=====")
++
++        var frames: [(String, String)] = []
++        frames.append(("回放广播握手帧", Self.build5AA5Frame(layout: .rawBroadcast, check: .none, command: 0, payload: [])))
++        // 常见查询/激活命令字，累加和校验 + LEN 布局
++        for cmd in [UInt8(0x01), 0x03, 0x10, 0x11, 0x20, 0x30] {
++            frames.append((String(format: "LEN/CMD=%02X/累加和", cmd),
++                           Self.build5AA5Frame(layout: .lenCmdData, check: .sum, command: cmd, payload: [0x00])))
++        }
++        // 同一查询命令换校验方式，验证校验算法
++        for check in [CheckMode.xor, .sumInvert, .crc8, .none] {
++            frames.append((String(format: "LEN/CMD=01/%@", check.rawValue),
++                           Self.build5AA5Frame(layout: .lenCmdData, check: check, command: 0x01, payload: [0x00])))
++        }
++        // CMD+DATA 布局（无 LEN）
++        frames.append(("CMD=01/无LEN/累加和",
++                       Self.build5AA5Frame(layout: .cmdData, check: .sum, command: 0x01, payload: [0x00])))
++        frames.append(("CMD=03/无LEN/累加和",
++                       Self.build5AA5Frame(layout: .cmdData, check: .sum, command: 0x03, payload: [0x00])))
++
++        for (idx, item) in frames.enumerated() {
++            let delay = Double(idx) * 0.9
++            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
++                guard let self, let p = self.connectedPeripheral, p.state == .connected else {
++                    self?.appendLog("批量探测中断：设备已断开")
++                    return
++                }
++                self.probeProgress = "\(idx + 1)/\(frames.count) · \(item.0)"
++                self.appendLog("探测帧 \(idx + 1)/\(frames.count) [\(item.0)]：\(item.1)")
++                self.writeRaw(item.1, log: false)
++            }
++        }
++        DispatchQueue.main.asyncAfter(deadline: .now() + Double(frames.count) * 0.9 + 0.5) { [weak self] in
++            self?.probeProgress = ""
++            self?.appendLog("===== 批量探测结束，请导出报告查看哪些帧触发了 B357 变化 =====")
++        }
++    }
++
++    // MARK: Active polling — 即使车机不主动推送，也定时读取可读特征，捕捉状态变化
++    func startPolling() {
++        stopPolling()
++        guard pollEnabled else { return }
++        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
++            guard let self, let p = self.connectedPeripheral, p.state == .connected else { return }
++            for ch in self.pollChars {
++                p.readValue(for: ch)
++            }
++        }
++        appendLog("已开启主动轮询（每 0.6s 读取可读特征）")
++    }
++
++    func stopPolling() {
++        pollTimer?.invalidate()
++        pollTimer = nil
++    }
++
++    func setPollEnabled(_ enabled: Bool) {
++        pollEnabled = enabled
++        if enabled && connectedPeripheral != nil { startPolling() }
++        else { stopPolling() }
++    }
++
++    private static func hexToData(_ hex: String) -> Data {
++        let cleaned = hex.replacingOccurrences(of: " ", with: "")
++            .replacingOccurrences(of: "0x", with: "")
++            .replacingOccurrences(of: "0X", with: "")
++        guard cleaned.count % 2 == 0 else { return Data() }
++        var bytes: [UInt8] = []
++        var i = cleaned.startIndex
++        while i < cleaned.endIndex {
++            let j = cleaned.index(i, offsetBy: 2)
++            guard let b = UInt8(cleaned[i..<j], radix: 16) else { return Data() }
++            bytes.append(b)
++            i = j
++        }
++        return Data(bytes)
++    }
++
++    private func appendLog(_ line: String) {
++        let ts = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
++        gattLog.append("[\(ts)] \(line)")
++        if gattLog.count > 200 { gattLog.removeFirst(gattLog.count - 200) }
++    }
++
++    // MARK: GATT connect / enumerate
++
++    func connect(_ device: SniffedDevice) {
++        guard let peripheral = peripherals[device.id] else {
++            appendLog("无法找到设备对象：\(device.displayName)")
++            return
++        }
++        stopScan()
++        connectedPeripheral?.delegate = nil
++        central.cancelPeripheralConnection(connectedPeripheral ?? peripheral)
++        connectedPeripheral = peripheral
++        peripheral.delegate = self
++        connectedDeviceName = device.displayName
++        gattServices = []
++        gattLog = []
++        notificationEvents = []
++        selectedWriteChar = ""
++        pollChars = []
++        lastSeenValues = [:]
++        lastSource = [:]
++        appendLog("正在连接 \(device.displayName) …")
++        central.connect(peripheral, options: nil)
++    }
++
++    func disconnect() {
++        stopPolling()
++        if let p = connectedPeripheral {
++            central.cancelPeripheralConnection(p)
++            p.delegate = nil
++        }
++        connectedPeripheral = nil
++        connectedDeviceName = ""
++        appendLog("已断开")
++    }
++
++    // MARK: Report
++
++    func buildReport() -> String {
++        var lines: [String] = []
++        lines.append("NinebotDash BLE 诊断报告（v6 · 完整5AA5帧探测 + 值去重 + 操作标记）")
++        lines.append("生成时间：\(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .medium))")
++        lines.append("蓝牙状态：\(managerState)")
++        lines.append("说明：W=写入探测帧（含构造的完整5AA5帧），N=通知推送，P=主动轮询，MARK=操作标记")
++        lines.append("")
++        lines.append("=== 扫描到的广播设备（\(devices.count)）===")
++        let sorted = devices.sorted { $0.rssi > $1.rssi }
++        for (idx, d) in sorted.enumerated() {
++            lines.append("[\(idx + 1)] \(d.displayName)")
++            lines.append("    RSSI: \(d.rssi) dBm")
++            lines.append("    ID: \(d.id.uuidString)")
++            lines.append("    厂商数据: \(d.manufacturerHex.isEmpty ? "—" : d.manufacturerHex)")
++            lines.append("    厂商ID(小端): \(d.manufacturerIDs.map { String(format: "0x%04X", $0) }.joined(separator: ", "))")
++            lines.append("    服务UUID: \(d.serviceUUIDs.isEmpty ? "—" : d.serviceUUIDs.joined(separator: ", "))")
++            lines.append("    可连接: \(d.isConnectable ? "是" : "否")")
++        }
++        lines.append("")
++        lines.append("=== GATT 服务/特征（\(connectedDeviceName.isEmpty ? "未连接" : connectedDeviceName)）===")
++        if gattServices.isEmpty {
++            lines.append("（尚未连接或未发现服务）")
++        } else {
++            for s in gattServices {
++                lines.append("服务 \(s.uuid)")
++                for c in s.characteristics {
++                    lines.append("    特征 \(c.uuid) [\(c.properties)] = \(c.valueHex)")
++                }
++            }
++        }
++        lines.append("")
++        lines.append("=== 实时状态数据流（\(notificationEvents.count) 段；N=通知推送 P=轮询 W=写入探测 MARK=操作标记；×n=连续相同次数）===")
++        if notificationEvents.isEmpty {
++            lines.append("（无数据；确认已连接并订阅，且正在操作车辆转向灯/大灯/档位）")
++        } else {
++            for ev in notificationEvents {
++                if ev.source == "MARK" {
++                    lines.append("[\(ev.timeString)] >>> ===== 操作标记：\(ev.label ?? "") =====")
++                } else if ev.source == "W" {
++                    lines.append("[\(ev.timeString)] [W] 写入探测：\(ev.hex)")
++                } else {
++                    lines.append("[\(ev.timeString)] [\(ev.source)] \(ev.shortUUID): \(ev.hex)\(ev.repeatCount > 1 ? " ×\(ev.repeatCount)" : "")")
++                }
++            }
++        }
++        lines.append("")
++        lines.append("=== 事件日志 ===")
++        lines.append(contentsOf: gattLog)
++        return lines.joined(separator: "\n")
++    }
++
++    // MARK: CBCentralManagerDelegate
++
++    func centralManagerDidUpdateState(_ central: CBCentralManager) {
++        switch central.state {
++        case .poweredOn: managerState = "就绪（已开启）"
++        case .poweredOff: managerState = "蓝牙已关闭"
++        case .unauthorized: managerState = "未授权蓝牙权限"
++        case .unsupported: managerState = "设备不支持蓝牙"
++        case .resetting: managerState = "蓝牙重置中"
++        case .unknown: managerState = "状态未知"
++        @unknown default: managerState = "未知状态"
++        }
++        appendLog("蓝牙状态：\(managerState)")
++    }
++
++    func centralManager(
++        _ central: CBCentralManager,
++        didDiscover peripheral: CBPeripheral,
++        advertisementData: [String: Any],
++        rssi RSSI: NSNumber
++    ) {
++        let advName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)?
++            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
++        let gapName = (peripheral.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
++        let name = advName.isEmpty ? gapName : advName
++
++        var mfgIDs: [UInt16] = []
++        var mfgHex = ""
++        if let mfg = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data, !mfg.isEmpty {
++            mfgHex = mfg.map { String(format: "%02X", $0) }.joined()
++            if mfg.count >= 2 {
++                let id = UInt16(mfg[0]) | (UInt16(mfg[1]) << 8)
++                mfgIDs.append(id)
++            }
++        }
++
++        var uuids: [String] = []
++        if let svc = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] {
++            uuids.append(contentsOf: svc.map(\.uuidString))
++        }
++        if let svcData = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data] {
++            for u in svcData.keys where !uuids.contains(u.uuidString) { uuids.append(u.uuidString) }
++        }
++        let connectable = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue ?? false
++
++        peripherals[peripheral.identifier] = peripheral
++        let now = Date()
++        if let idx = devices.firstIndex(where: { $0.id == peripheral.identifier }) {
++            devices[idx].rssi = RSSI.intValue
++            devices[idx].lastSeen = now
++            if !name.isEmpty { devices[idx].name = name }
++            if !mfgHex.isEmpty { devices[idx].manufacturerHex = mfgHex }
++            if !mfgIDs.isEmpty { devices[idx].manufacturerIDs = mfgIDs }
++            if !uuids.isEmpty { devices[idx].serviceUUIDs = uuids }
++            devices[idx].isConnectable = connectable
++        } else {
++            devices.append(SniffedDevice(
++                id: peripheral.identifier,
++                name: name,
++                rssi: RSSI.intValue,
++                manufacturerHex: mfgHex,
++                manufacturerIDs: mfgIDs,
++                serviceUUIDs: uuids,
++                isConnectable: connectable,
++                firstSeen: now,
++                lastSeen: now
++            ))
++        }
++    }
++
++    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
++        appendLog("已连接 \(peripheral.name ?? "设备")（广播名 \(connectedDeviceName)）")
++        serviceDiscoveryRetryCount = 0
++        // v4: 延迟发现服务——部分车机需等加密握手/配对完成后才暴露 GATT 服务
++        appendLog("等待 1.2s 让配对/加密握手完成后再发现服务…")
++        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
++            guard let self, peripheral.state == .connected else {
++                self?.appendLog("发现服务前设备已断开，跳过")
++                return
++            }
++            self.appendLog("开始发现服务（第 1 次）…")
++            peripheral.discoverServices(nil)
++        }
++    }
++
++    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
++        appendLog("连接失败：\(error?.localizedDescription ?? "未知")")
++    }
++
++    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
++        appendLog("设备断开：\(error?.localizedDescription ?? "正常断开")")
++        if connectedPeripheral?.identifier == peripheral.identifier {
++            stopPolling()
++            pollChars = []
++            connectedPeripheral = nil
++            connectedDeviceName = ""
++        }
++    }
++
++    // MARK: CBPeripheralDelegate
++
++    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
++        if let error { appendLog("发现服务失败：\(error.localizedDescription)"); return }
++        let services = peripheral.services ?? []
++        appendLog("发现 \(services.count) 个服务（第 \(serviceDiscoveryRetryCount + 1) 次）")
++        // v4: 0 服务常见于加密/配对未完成——延迟重试，等待车机暴露 GATT
++        if services.isEmpty && serviceDiscoveryRetryCount < 5 {
++            serviceDiscoveryRetryCount += 1
++            let attempt = serviceDiscoveryRetryCount + 1
++            appendLog("服务为空，可能配对/加密未完成；1s 后重试（第 \(attempt) 次，最多 6 次）")
++            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
++                guard let self, peripheral.state == .connected else { return }
++                peripheral.discoverServices(nil)
++            }
++            return
++        }
++        if services.isEmpty {
++            appendLog("多次重试仍为 0 服务：该设备可能需先在官方 App 配对，或不被 iOS 暴露 GATT")
++            return
++        }
++        gattServices = []
++        for service in services {
++            let info = GATTServiceInfo(uuid: service.uuid.uuidString, characteristics: [])
++            gattServices.append(info)
++            peripheral.discoverCharacteristics(nil, for: service)
++        }
++    }
++
++    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
++        if let error { appendLog("发现特征失败（\(service.uuid.uuidString)）：\(error.localizedDescription)"); return }
++        guard let idx = gattServices.firstIndex(where: { $0.uuid == service.uuid.uuidString }),
++              let chars = service.characteristics else { return }
++        appendLog("服务 \(service.uuid.uuidString) 发现 \(chars.count) 个特征")
++        for ch in chars {
++            let props = Self.propertyString(ch.properties)
++            let readable = ch.properties.contains(.read)
++            let notifiable = ch.properties.contains(.notify) || ch.properties.contains(.indicate)
++            let info = GATTCharacteristicInfo(uuid: ch.uuid.uuidString, properties: props, valueHex: "", isReadable: readable, isNotifiable: notifiable)
++            gattServices[idx].characteristics.append(info)
++            if readable {
++                peripheral.readValue(for: ch)
++                if !pollChars.contains(where: { $0.uuid == ch.uuid }) { pollChars.append(ch) }
++            }
++            if notifiable {
++                // Subscribe so the vehicle pushes live status updates (turn lights / headlight / gear).
++                peripheral.setNotifyValue(true, for: ch)
++                appendLog("请求订阅通知 \(ch.uuid.uuidString)（等待系统回调确认）")
++            }
++            if selectedWriteChar.isEmpty && (ch.properties.contains(.write) || ch.properties.contains(.writeWithoutResponse)) {
++                selectedWriteChar = ch.uuid.uuidString
++            }
++        }
++        // 所有服务特征发现完成后启动主动轮询
++        if pollEnabled { startPolling() }
++    }
++
++    /// 系统回调确认订阅结果——v3 新增，用于判断通知是否真正生效
++    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
++        let short = String(characteristic.uuid.uuidString.suffix(4))
++        if let error {
++            appendLog("订阅失败 \(short)：\(error.localizedDescription)")
++        } else {
++            appendLog("订阅成功 \(short)：isNotifying=\(characteristic.isNotifying)")
++        }
++    }
++
++    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
++        let hex: String
++        if let error {
++            hex = "读取失败: \(error.localizedDescription)"
++        } else if let value = characteristic.value {
++            hex = value.map { String(format: "%02X", $0) }.joined()
++        } else {
++            hex = "空"
++        }
++        for sidx in gattServices.indices {
++            guard gattServices[sidx].uuid == characteristic.service?.uuid.uuidString else { continue }
++            for cidx in gattServices[sidx].characteristics.indices {
++                if gattServices[sidx].characteristics[cidx].uuid == characteristic.uuid.uuidString {
++                    gattServices[sidx].characteristics[cidx].valueHex = hex
++                }
++            }
++        }
++        // v5: 相同值合并计数——只在值变化时新增一条，重复推送累加到最后一条
++        if error == nil, let value = characteristic.value {
++            let hexValue = value.map { String(format: "%02X", $0) }.joined()
++            let key = characteristic.uuid.uuidString
++            let source = characteristic.isNotifying ? "N" : "P"
++            let changed = lastSeenValues[key] != hexValue || lastSource[key] != source
++            let firstRead = lastSeenValues[key] == nil
++            lastSeenValues[key] = hexValue
++            lastSource[key] = source
++            if changed || firstRead {
++                let ev = NotificationEvent(
++                    timestamp: Date(),
++                    characteristicUUID: key,
++                    hex: hexValue,
++                    source: source,
++                    repeatCount: 1
++                )
++                notificationEvents.append(ev)
++                if notificationEvents.count > 500 { notificationEvents.removeFirst(notificationEvents.count - 500) }
++            } else if let lastIdx = notificationEvents.indices.last,
++                      notificationEvents[lastIdx].characteristicUUID == key,
++                      notificationEvents[lastIdx].source == source {
++                notificationEvents[lastIdx].repeatCount += 1
++                notificationEvents[lastIdx].timestamp = Date()
++            }
++        }
++    }
++
++    private static func propertyString(_ p: CBCharacteristicProperties) -> String {
++        var parts: [String] = []
++        if p.contains(.read) { parts.append("R") }
++        if p.contains(.write) { parts.append("W") }
++        if p.contains(.writeWithoutResponse) { parts.append("WNR") }
++        if p.contains(.notify) { parts.append("N") }
++        if p.contains(.indicate) { parts.append("I") }
++        return parts.isEmpty ? "-" : parts.joined(separator: "/")
++    }
++}
++
++// MARK: - SwiftUI view
++
++struct BLEDiagnosticView: View {
++    @StateObject private var sniffer = BLESniffer()
++    @Environment(\.dismiss) private var dismiss
++    @State private var showReport = false
++    @State private var reportText = ""
++
++    private var sortedDevices: [SniffedDevice] {
++        sniffer.devices.sorted { $0.rssi > $1.rssi }
++    }
++
++    var body: some View {
++        NavigationStack {
++            List {
++                Section {
++                    HStack(spacing: 8) {
++                        Image(systemName: sniffer.managerState.hasPrefix("就绪") ? "checkmark.circle.fill" : "hourglass")
++                            .foregroundStyle(sniffer.managerState.hasPrefix("就绪") ? DS.green : DS.amber)
++                        Text("蓝牙状态：\(sniffer.managerState)")
++                            .font(.subheadline)
++                            .foregroundStyle(DS.textSecondary)
++                    }
++                    Text("让极核车通电并靠近 iPhone，点击下方「开始扫描」。扫描到车辆后点它可连接并枚举 GATT 服务/特征值；最后用「导出报告」把全部原始数据复制发回开发者。")
++                        .font(.caption)
++                        .foregroundStyle(DS.textTertiary)
++                }
++
++                Section {
++                    HStack(spacing: 12) {
++                        Button {
++                            if sniffer.isScanning { sniffer.stopScan() } else { sniffer.startScan() }
++                        } label: {
++                            Label(sniffer.isScanning ? "停止扫描" : "开始扫描", systemImage: sniffer.isScanning ? "stop.circle.fill" : "radar")
++                        }
++                        .buttonStyle(.borderedProminent)
++                        .tint(sniffer.isScanning ? DS.red : DS.accent)
++
++                        Button {
++                            reportText = sniffer.buildReport()
++                            showReport = true
++                        } label: {
++                            Label("导出报告", systemImage: "doc.on.doc")
++                        }
++                        .buttonStyle(.bordered)
++                    }
++                }
++
++                if !sniffer.connectedDeviceName.isEmpty {
++                    Section("已连接：\(sniffer.connectedDeviceName)") {
++                        Button("断开连接") { sniffer.disconnect() }
++                            .foregroundStyle(DS.red)
++                        if sniffer.gattServices.isEmpty {
++                            Text("正在发现服务…").foregroundStyle(DS.textTertiary)
++                        } else {
++                            ForEach(sniffer.gattServices) { service in
++                                VStack(alignment: .leading, spacing: 4) {
++                                    Text("服务 \(service.uuid)")
++                                        .font(.caption.weight(.bold))
++                                        .foregroundStyle(DS.accent)
++                                    ForEach(service.characteristics) { ch in
++                                        VStack(alignment: .leading, spacing: 1) {
++                                            HStack(spacing: 4) {
++                                                Text("\(ch.uuid)  [\(ch.properties)]")
++                                                    .font(.caption2.monospaced())
++                                                    .foregroundStyle(DS.textPrimary)
++                                                if ch.isNotifiable {
++                                                    Text("已订阅")
++                                                        .font(.caption2.weight(.bold))
++                                                        .foregroundStyle(DS.green)
++                                                }
++                                            }
++                                            Text("值: \(ch.valueHex.isEmpty ? "—" : ch.valueHex)")
++                                                .font(.caption2.monospaced())
++                                                .foregroundStyle(DS.textSecondary)
++                                                .textSelection(.enabled)
++                                        }
++                                        .padding(.leading, 8)
++                                    }
++                                }
++                                .padding(.vertical, 2)
++                            }
++                        }
++                    }
++
++                    Section("命令探测（尝试触发车机推送状态）") {
++                        Picker("目标特征", selection: $sniffer.selectedWriteChar) {
++                            ForEach(sniffer.gattServices.flatMap { $0.characteristics }.filter { $0.properties.contains("W") }) { ch in
++                                Text(ch.uuid).tag(ch.uuid)
++                            }
++                        }
++                        .font(.caption)
++                        HStack(spacing: 8) {
++                            TextField("十六进制命令，如 01 / 5AA5", text: $sniffer.writeHex)
++                                .textFieldStyle(.roundedBorder)
++                                .font(.caption.monospaced())
++                            Button("发送") { sniffer.writeProbe() }
++                                .buttonStyle(.borderedProminent)
++                                .tint(DS.accent)
++                        }
++                        HStack(spacing: 8) {
++                            ForEach(["01", "00", "5AA5", "10", "A001", "AA55", "3A3A", "7E00", "0301", "F1F1"], id: \.self) { cmd in
++                                Button(cmd) { sniffer.writeHex = cmd; sniffer.writeProbe() }
++                                    .font(.caption2.monospaced())
++                                    .buttonStyle(.bordered)
++                            }
++                        }
++                        Toggle("主动轮询读数（v3，即使不推送也定时读特征）", isOn: Binding(
++                            get: { sniffer.pollEnabled },
++                            set: { sniffer.setPollEnabled($0) }
++                        ))
++                        .font(.caption)
++                        Text("v3 诊断版：日志会显示每个通知的「订阅成功/失败」确认。很多车机需先发特定命令才推送状态；发送后操作转向灯/大灯/档位，观察下方数据流（N=通知 P=轮询）。")
++                            .font(.caption2)
++                            .foregroundStyle(DS.textTertiary)
++                    }
++
++                    Section("V6 完整 5AA5 帧探测（关键）") {
++                        Text("广播数据 5AA5352501108460 以 5AA5 为帧头、8460 为型号后缀。只写 5AA5 两字节是不完整帧，会导致设备超时断开。请构造完整帧写入。")
++                            .font(.caption2).foregroundStyle(DS.textTertiary)
++                        Picker("帧结构", selection: $sniffer.frameLayout) {
++                            ForEach(FrameLayout.allCases) { Text($0.rawValue).tag($0) }
++                        }.font(.caption)
++                        Picker("校验方式", selection: $sniffer.checkMode) {
++                            ForEach(CheckMode.allCases) { Text($0.rawValue).tag($0) }
++                        }.font(.caption)
++                        HStack(spacing: 8) {
++                            TextField("命令字", text: $sniffer.probeCommand)
++                                .textFieldStyle(.roundedBorder).font(.caption.monospaced())
++                            TextField("载荷HEX", text: $sniffer.probePayload)
++                                .textFieldStyle(.roundedBorder).font(.caption.monospaced())
++                        }
++                        Button("构造并写入一帧") { sniffer.writeConstructedFrame() }
++                            .buttonStyle(.borderedProminent).tint(DS.accent).font(.caption)
++                        Button {
++                            sniffer.batchProbe()
++                        } label: {
++                            Label("一键批量探测（13 帧）", systemImage: "waveform.path.ecg")
++                        }
++                        .buttonStyle(.borderedProminent).tint(DS.amber).font(.caption)
++                        if !sniffer.probeProgress.isEmpty {
++                            HStack(spacing: 6) {
++                                ProgressView()
++                                Text("探测中：\(sniffer.probeProgress)").font(.caption2).foregroundStyle(DS.accent)
++                            }
++                        }
++                        Text("批量探测会按最可能的命令字×校验组合逐帧写入 B356，每帧前后自动打 W 标记并读取 B357。探测时请同步拨动转向灯/大灯/档位，报告即可对出哪一帧能激活状态推送。")
++                            .font(.caption2).foregroundStyle(DS.textTertiary)
++                    }
++
++                    Section("操作标记（拨灯/换档瞬间点一下）") {
++                        HStack(spacing: 8) {
++                            Button("左转") { sniffer.markOperation("左转") }.font(.caption2).buttonStyle(.bordered)
++                            Button("右转") { sniffer.markOperation("右转") }.font(.caption2).buttonStyle(.bordered)
++                            Button("双闪") { sniffer.markOperation("双闪") }.font(.caption2).buttonStyle(.bordered)
++                            Button("近光") { sniffer.markOperation("近光") }.font(.caption2).buttonStyle(.bordered)
++                        }
++                        HStack(spacing: 8) {
++                            Button("远光") { sniffer.markOperation("远光") }.font(.caption2).buttonStyle(.bordered)
++                            Button("档位A") { sniffer.markOperation("档位A") }.font(.caption2).buttonStyle(.bordered)
++                            Button("档位D") { sniffer.markOperation("档位D") }.font(.caption2).buttonStyle(.bordered)
++                            Button("其他") { sniffer.markOperation("其他操作") }.font(.caption2).buttonStyle(.bordered)
++                        }
++                        Text("v5：每拨一次灯/换一次档，立刻点对应按钮打标记，报告里就能把你的操作和字节变化精确对齐。")
++                            .font(.caption2).foregroundStyle(DS.textTertiary)
++                    }
++
++                    Section("实时数据流（\(sniffer.notificationEvents.count) 段）") {
++                        if sniffer.notificationEvents.isEmpty {
++                            Text("等待数据… 请操作车辆转向灯/大灯/档位").font(.caption).foregroundStyle(DS.textTertiary)
++                        } else {
++                            HStack { Button("清空") { sniffer.clearNotifications() }; Spacer() }
++                            ForEach(sniffer.notificationEvents.suffix(80)) { ev in
++                                if ev.source == "MARK" {
++                                    HStack { Text("===== 操作标记：\(ev.label ?? "") =====").font(.caption2.monospaced()).foregroundStyle(DS.accent) }
++                                } else if ev.source == "W" {
++                                    HStack(spacing: 6) {
++                                        Text(ev.timeString).font(.caption2.monospaced()).foregroundStyle(DS.textTertiary)
++                                        Text("W").font(.caption2.monospaced()).foregroundStyle(DS.red)
++                                        Text("写入 \(ev.hex)").font(.caption2.monospaced()).foregroundStyle(DS.textPrimary).textSelection(.enabled)
++                                    }
++                                } else {
++                                    HStack(spacing: 6) {
++                                        Text(ev.timeString).font(.caption2.monospaced()).foregroundStyle(DS.textTertiary)
++                                        Text(ev.source).font(.caption2.monospaced()).foregroundStyle(ev.source == "N" ? DS.green : DS.amber)
++                                        Text(ev.shortUUID).font(.caption2.monospaced()).foregroundStyle(DS.blue)
++                                        Text(ev.hex).font(.caption2.monospaced()).foregroundStyle(DS.textPrimary).textSelection(.enabled)
++                                        if ev.repeatCount > 1 {
++                                            Text("×\(ev.repeatCount)").font(.caption2.monospaced()).foregroundStyle(DS.textTertiary)
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++
++                Section("扫描结果（\(sortedDevices.count)）") {
++                    if sortedDevices.isEmpty {
++                        HStack(spacing: 8) {
++                            if sniffer.isScanning { ProgressView() }
++                            Text(sniffer.isScanning ? "正在扫描附近 BLE 设备…" : "尚未扫描，点击上方「开始扫描」")
++                                .font(.subheadline)
++                                .foregroundStyle(DS.textTertiary)
++                        }
++                        .padding(.vertical, 8)
++                    } else {
++                        ForEach(sortedDevices) { device in
++                            Button {
++                                sniffer.connect(device)
++                            } label: {
++                                VStack(alignment: .leading, spacing: 4) {
++                                    HStack {
++                                        Text(device.displayName)
++                                            .font(.subheadline.weight(.bold).monospaced())
++                                            .foregroundStyle(DS.textPrimary)
++                                        Spacer()
++                                        Text("\(device.rssi) dBm")
++                                            .font(.caption2)
++                                            .foregroundStyle(DS.textTertiary)
++                                    }
++                                    Text("厂商: \(device.mfgSummary)")
++                                        .font(.caption2.monospaced())
++                                        .foregroundStyle(DS.accent)
++                                    Text("服务: \(device.serviceUUIDs.isEmpty ? "—" : device.serviceUUIDs.joined(separator: ", "))")
++                                        .font(.caption2.monospaced())
++                                        .foregroundStyle(DS.textSecondary)
++                                        .lineLimit(2)
++                                }
++                                .padding(.vertical, 2)
++                            }
++                        }
++                    }
++                }
++
++                if !sniffer.gattLog.isEmpty {
++                    Section("事件日志") {
++                        ForEach(sniffer.gattLog, id: \.self) { line in
++                            Text(line)
++                                .font(.caption2.monospaced())
++                                .foregroundStyle(DS.textSecondary)
++                                .textSelection(.enabled)
++                        }
++                    }
++                }
++            }
++            .navigationTitle("BLE 诊断嗅探")
++            .navigationBarTitleDisplayMode(.inline)
++            .toolbar {
++                ToolbarItem(placement: .navigationBarLeading) {
++                    Button("清除") { sniffer.clear() }
++                }
++                ToolbarItem(placement: .navigationBarTrailing) {
++                    Button("完成") { dismiss() }
++                }
++            }
++            .sheet(isPresented: $showReport) {
++                ReportShareView(text: reportText)
++            }
++            .onAppear { sniffer.startScan() }
++            .onDisappear { sniffer.stopScan() }
++        }
++    }
++}
++
++private struct ReportShareView: View {
++    let text: String
++    @Environment(\.dismiss) private var dismiss
++
++    var body: some View {
++        NavigationStack {
++            VStack(spacing: 12) {
++                Text("全选复制下面的报告，发回开发者用于协议分析。")
++                    .font(.subheadline)
++                    .foregroundStyle(DS.textSecondary)
++                    .padding(.horizontal)
++                ScrollView {
++                    Text(text)
++                        .font(.caption2.monospaced())
++                        .textSelection(.enabled)
++                        .frame(maxWidth: .infinity, alignment: .leading)
++                        .padding()
++                }
++                Button {
++                    UIPasteboard.general.string = text
++                } label: {
++                    Label("复制到剪贴板", systemImage: "doc.on.doc.fill")
++                        .frame(maxWidth: .infinity)
++                }
++                .buttonStyle(.borderedProminent)
++                .tint(DS.accent)
++                .padding(.horizontal)
++                .padding(.bottom)
++            }
++            .navigationTitle("诊断报告")
++            .navigationBarTitleDisplayMode(.inline)
++            .toolbar {
++                ToolbarItem(placement: .navigationBarTrailing) {
++                    Button("完成") { dismiss() }
++                }
++            }
++        }
++    }
++}
++#endif
+diff --git a/iOSApp/ContentView.swift b/iOSApp/ContentView.swift
+index 9409c88..c224b35 100644
+--- a/iOSApp/ContentView.swift
++++ b/iOSApp/ContentView.swift
+@@ -1915,6 +1915,26 @@ private struct SettingsSheet: View {
+                                 .font(.caption.monospacedDigit())
+                         }
+                     }
++                    Toggle(isOn: $controller.autoCastOnTrustedWiFi) {
++                        SettingsLabel(
++                            title: "连接信任 Wi-Fi 后台自动投屏",
++                            subtitle: "无需蓝牙凭证：连上下列网段的 Wi-Fi 即自动开播，App 退到后台/锁屏也会投屏（进程须保持运行，不能被手动杀掉）",
++                            icon: "wifi.circle.fill",
++                            tint: DS.green
++                        )
++                    }
++                    if controller.autoCastOnTrustedWiFi {
++                        TextField("信任网段前缀，如 192.168.43.,10.0.0.", text: $controller.trustedWiFiSubnetPrefixes)
++                            .textFieldStyle(.roundedBorder)
++                            .autocapitalization(.none)
++                            .disableAutocorrection(true)
++                            .font(.caption.monospacedDigit())
++                        LabeledContent("本机 Wi-Fi IP", value: controller.localIP)
++                            .font(.caption.monospacedDigit())
++                        Text("填本机 IP 的前三段加英文句点作为网段（多个用英文逗号分隔）。只有匹配这些网段的 Wi-Fi 才会触发，避免在其他场所误投。")
++                            .font(.caption2)
++                            .foregroundStyle(.secondary)
++                    }
+                     Toggle(isOn: $controller.antiPreemptKeepalive) {
+                         SettingsLabel(title: "防官方投屏抢屏", subtitle: "停车时保持画面持续刷新，避免后台「九号出行」抢回画面", icon: "shield.lefthalf.filled", tint: DS.amber)
+                     }
+diff --git a/iOSApp/DashboardController.swift b/iOSApp/DashboardController.swift
+index b484df8..2feb026 100644
+--- a/iOSApp/DashboardController.swift
++++ b/iOSApp/DashboardController.swift
+@@ -1389,6 +1389,36 @@ final class DashboardController: ObservableObject {
+         }
+     }
+ 
++    /// Background auto-cast on a trusted Wi-Fi network (default OFF).
++    /// Independent of Ninebot BLE credentials: when the iPhone (still running this app in background)
++    /// joins a Wi-Fi whose subnet prefix matches `trustedWiFiSubnetPrefixes`, casting starts automatically
++    /// without requiring the app to be opened. This is the only iOS-supported form of "hands-free" casting
++    /// (iOS cannot launch a killed/suspended app on a Wi-Fi event — see ContentView notice).
++    @Published var autoCastOnTrustedWiFi: Bool = false {
++        didSet {
++            guard oldValue != autoCastOnTrustedWiFi else { return }
++            UserDefaults.standard.set(autoCastOnTrustedWiFi, forKey: "nd_auto_cast_trusted_wifi")
++            syncWiFiPollTimer()
++            appendLog("信任 Wi-Fi 后台自动投屏：\(autoCastOnTrustedWiFi ? "已开启" : "已关闭")", category: "SYS")
++            if autoCastOnTrustedWiFi {
++                autoTriggeredForTrustedWiFiKey = nil
++                evaluateDashboardWiFiAutoTrigger(reason: "开启信任 Wi-Fi 自动投屏")
++            }
++        }
++    }
++
++    /// Comma-separated IPv4 subnet prefixes that are trusted for credential-free background auto-cast,
++    /// e.g. "192.168.43.,10.0.0.". Empty means no trusted network (feature stays dormant).
++    @Published var trustedWiFiSubnetPrefixes: String = "" {
++        didSet {
++            guard oldValue != trustedWiFiSubnetPrefixes else { return }
++            UserDefaults.standard.set(trustedWiFiSubnetPrefixes, forKey: "nd_trusted_wifi_subnets")
++            autoTriggeredForTrustedWiFiKey = nil
++            evaluateDashboardWiFiAutoTrigger(reason: "信任 Wi-Fi 网段变更")
++        }
++    }
++    private var autoTriggeredForTrustedWiFiKey: String?
++
+     /// Opt-in experimental BLE TFT projection trigger (`0x23:0x71`, default OFF -> strictly read-only).
+     @Published var bleProjectionTriggerEnabled: Bool = false {
+         didSet {
+@@ -1731,6 +1761,12 @@ final class DashboardController: ObservableObject {
+         if d.object(forKey: "nd_auto_cast_on_dash_wifi") != nil {
+             autoConnectAndCastOnDashboardWiFi = d.bool(forKey: "nd_auto_cast_on_dash_wifi")
+         }
++        if d.object(forKey: "nd_auto_cast_trusted_wifi") != nil {
++            autoCastOnTrustedWiFi = d.bool(forKey: "nd_auto_cast_trusted_wifi")
++        }
++        if let savedTrusted = d.string(forKey: "nd_trusted_wifi_subnets") {
++            trustedWiFiSubnetPrefixes = savedTrusted
++        }
+         if !d.bool(forKey: "nd_ble_tft_mode_v2_default01") {
+             bleProjectionMode = .simpleNavi
+             d.set(NinebotTFTProjectionMode.simpleNavi.rawValue, forKey: "nd_ble_tft_mode")
+@@ -1956,12 +1992,16 @@ final class DashboardController: ObservableObject {
+             wifiIP: LocalNetworkAddress.wifiIPv4(),
+             configuredTargetIP: targetIP
+         )?.sessionKey ?? detectedDashboardWiFi?.sessionKey
++        // For a trusted Wi-Fi outside the known Ninebot subnets, fall back to its own session key so a
++        // manual stop is remembered and the background poll does not immediately re-trigger casting.
++        let effectiveLiveKey = liveKey ?? trustedWiFiMatch()?.2
+         if fromDashboardExit {
+-            stoppedByDashboardExitForWiFiKey = liveKey
+-        } else if recordManualStop, let key = liveKey {
++            stoppedByDashboardExitForWiFiKey = effectiveLiveKey
++        } else if recordManualStop, let key = effectiveLiveKey {
+             userManuallyStoppedForWiFiKey = key
+             stoppedByDashboardExitForWiFiKey = nil
+         }
++        autoTriggeredForTrustedWiFiKey = nil
+         lastBlockedAutoTriggerLogKey = nil
+         pendingAutoCastWiFiKey = nil
+         wasStreamHeartbeatConnected = false
+@@ -2846,13 +2886,17 @@ final class DashboardController: ObservableObject {
+     }
+ 
+     private func syncWiFiPollTimer() {
+-        let shouldPoll = (!isInBackgroundState || !powerSavingEnabled) && hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
++        let backgroundPollAllowed = !isInBackgroundState || !powerSavingEnabled || autoCastOnTrustedWiFi
++        let bleAutoCast = hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
++        let shouldPoll = backgroundPollAllowed && (bleAutoCast || autoCastOnTrustedWiFi)
+         if shouldPoll {
+             guard wifiPollTimer == nil else { return }
+             wifiPollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+                 Task { @MainActor [weak self] in
+                     guard let self else { return }
+-                    guard (!self.isInBackgroundState || !self.powerSavingEnabled) && self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi else {
++                    let bgAllowed = !self.isInBackgroundState || !self.powerSavingEnabled || self.autoCastOnTrustedWiFi
++                    let bleCast = self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi
++                    guard bgAllowed && (bleCast || self.autoCastOnTrustedWiFi) else {
+                         self.syncWiFiPollTimer()
+                         return
+                     }
+@@ -2895,11 +2939,57 @@ final class DashboardController: ObservableObject {
+         evaluateDashboardWiFiAutoTrigger(reason: "应用启动")
+     }
+ 
++    /// Returns (localIP, gatewayIP, sessionKey) when the current Wi-Fi IPv4 matches one of the
++    /// user-configured trusted subnet prefixes (comma separated, e.g. "192.168.43.,10.0.0.").
++    private func trustedWiFiMatch() -> (String, String, String)? {
++        guard autoCastOnTrustedWiFi else { return nil }
++        let prefixes = trustedWiFiSubnetPrefixes
++            .split(separator: ",")
++            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
++            .filter { !$0.isEmpty }
++        guard !prefixes.isEmpty, let ip = LocalNetworkAddress.wifiIPv4() else { return nil }
++        for prefix in prefixes where ip.hasPrefix(prefix) {
++            let parts = ip.split(separator: ".")
++            let gateway = parts.count == 4 ? "\(parts[0]).\(parts[1]).\(parts[2]).1" : ip
++            return (ip, gateway, "trusted:\(ip)->\(gateway)")
++        }
++        return nil
++    }
++
++    /// Credential-free background auto-cast for a trusted Wi-Fi (e.g. an Android car head unit that has no
++    /// Ninebot BLE). Runs whenever the Wi-Fi monitor/poll fires, including while the app is backgrounded
++    /// (as long as its process is alive — iOS cannot relaunch a killed app on a network event).
++    private func evaluateTrustedWiFiAutoCast(reason: String) {
++        guard let match = trustedWiFiMatch() else {
++            if autoTriggeredForTrustedWiFiKey != nil {
++                appendLog("[\(reason)] 信任 Wi-Fi 已断开，重置自动投屏状态", category: "SYS")
++                autoTriggeredForTrustedWiFiKey = nil
++                userManuallyStoppedForWiFiKey = nil
++            }
++            return
++        }
++        let (localIP, gateway, key) = match
++        if userManuallyStoppedForWiFiKey == key { return }
++        guard !isStreamingToNinebot else { return }
++        guard autoTriggeredForTrustedWiFiKey != key else { return }
++        autoTriggeredForTrustedWiFiKey = key
++        // Align target IP to the trusted gateway only when the user has not set a specific host.
++        if targetIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
++            || NinebotDashboardModel.isKnownDefaultIP(targetIP) {
++            targetIP = gateway
++            UserDefaults.standard.set(gateway, forKey: "nd_target_ip")
++        }
++        appendLog("[\(reason)] 已连接信任 Wi-Fi（en0=\(localIP)），后台自动开启投屏 -> \(targetIP)", category: "SYS")
++        startNinebotStreaming()
++    }
++
+     /// Switchable feature #1 (iOS): Automatically detects Ninebot dashboard Wi-Fi (`en0` in 192.168.49.x /
+     /// 192.168.169.x / 192.168.1.x or configured target subnet), connects BLE, and starts casting.
+     /// For ambiguous `192.168.1.x` subnets (which can overlap with home routers), waits for BLE vehicle
+     /// authentication before launching UDP streaming to avoid false triggers at home.
+     func evaluateDashboardWiFiAutoTrigger(reason: String) {
++        // Trusted Wi-Fi path is independent of Ninebot BLE credentials / brand, so run it first.
++        evaluateTrustedWiFiAutoCast(reason: reason)
+         let detected = LocalNetworkAddress.detectDashboardWiFi(
+             wifiIP: LocalNetworkAddress.wifiIPv4(),
+             configuredTargetIP: targetIP

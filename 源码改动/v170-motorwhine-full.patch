@@ -1,0 +1,1302 @@
+diff --git a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt
+index 6bff620..bfde3d1 100644
+--- a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt
++++ b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt
+@@ -322,19 +322,16 @@ class AndroidDashboardRenderer(
+             val needsZeehoViewport = screenProfile.id == DashScreenProfile.ZEEHO_SIX_TWO_INCH.id
+             val needsLegacyViewport = !needsZeehoViewport && !theme.capabilities.isReactiveLayout && (logicalW != WIDTH || logicalH != HEIGHT)
+             if (needsZeehoViewport) {
+-                // Render themes in their native 16:9 reference coordinate space (848x480 with 48px top bar
+-                // cropped away since ZEEHO 6.2" draws its own native top/bottom bars outside the 1024x480
+-                // video window), then isotropically vector-scale the 848x432 active workspace to 942x480
+-                // centered inside 1024x480. Preserves exact 1:1 proportions without editing theme layouts.
++                // Render themes in their native 16:9 reference coordinate space (848x480 with the 48px top bar
++                // cropped away, since ZEEHO 6.2" draws its own native bars), then anisotropically stretch the
++                // 848x432 active workspace to FILL the entire 1024x600 canvas edge-to-edge. X and Y scale
++                // independently so there are no letterbox bars; at 1024x600 this is a ~15% vertical stretch.
+                 val srcW = WIDTH.toDouble()
+                 val srcH = HEIGHT.toDouble()
+                 val cropTop = 48.0
+                 val activeH = srcH - cropTop
+-                val s = kotlin.math.min(logicalW.toDouble() / srcW, logicalH.toDouble() / activeH)
+-                val fitW = srcW * s
+-                val fitH = activeH * s
+-                val dx = (logicalW.toDouble() - fitW) * 0.5
+-                val dy = (logicalH.toDouble() - fitH) * 0.5
++                val fillScaleX = renderW.toDouble() / srcW
++                val fillScaleY = renderH.toDouble() / activeH
+                 val virtualProfile = DashScreenProfile(
+                     id = screenProfile.id,
+                     displayName = screenProfile.displayName,
+@@ -348,9 +345,9 @@ class AndroidDashboardRenderer(
+                     screenSize = screenProfile.screenSize
+                 )
+                 dashCanvas.save()
+-                dashCanvas.clipRect(DashRect(dx, dy, fitW, fitH))
+-                dashCanvas.translate(dx, dy - cropTop * s)
+-                dashCanvas.scale(s, s)
++                dashCanvas.clipRect(DashRect(0.0, 0.0, renderW.toDouble(), renderH.toDouble()))
++                dashCanvas.translate(0.0, -cropTop * fillScaleY)
++                dashCanvas.scale(fillScaleX, fillScaleY)
+                 dashCanvas.screen = virtualProfile
+             } else if (needsLegacyViewport) {
+                 val fit = NinebotDashboardModel.aspectFitRect(WIDTH, HEIGHT, logicalW, logicalH)
+@@ -469,11 +466,8 @@ class AndroidDashboardRenderer(
+                 val srcH = HEIGHT.toDouble()
+                 val cropTop = 48.0
+                 val activeH = srcH - cropTop
+-                val s = kotlin.math.min(logicalW.toDouble() / srcW, logicalH.toDouble() / activeH)
+-                val fitW = srcW * s
+-                val fitH = activeH * s
+-                val dx = (logicalW.toDouble() - fitW) * 0.5
+-                val dy = (logicalH.toDouble() - fitH) * 0.5
++                val fillScaleX = renderW.toDouble() / srcW
++                val fillScaleY = renderH.toDouble() / activeH
+                 val virtualProfile = DashScreenProfile(
+                     id = screenProfile.id, displayName = screenProfile.displayName,
+                     width = srcW, height = srcH, physicalInches = screenProfile.physicalInches,
+@@ -481,9 +475,9 @@ class AndroidDashboardRenderer(
+                     brand = screenProfile.brand, screenSize = screenProfile.screenSize
+                 )
+                 dashCanvas.save()
+-                dashCanvas.clipRect(DashRect(dx, dy, fitW, fitH))
+-                dashCanvas.translate(dx, dy - cropTop * s)
+-                dashCanvas.scale(s, s)
++                dashCanvas.clipRect(DashRect(0.0, 0.0, renderW.toDouble(), renderH.toDouble()))
++                dashCanvas.translate(0.0, -cropTop * fillScaleY)
++                dashCanvas.scale(fillScaleX, fillScaleY)
+                 dashCanvas.screen = virtualProfile
+             } else if (needsLegacyViewport) {
+                 val fit = NinebotDashboardModel.aspectFitRect(WIDTH, HEIGHT, logicalW, logicalH)
+diff --git a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
+index 918f2a6..790c23b 100644
+--- a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
++++ b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
+@@ -144,9 +144,9 @@ data class DashScreenProfile(
+ 
+         val ZEEHO_SIX_TWO_INCH = DashScreenProfile(
+             id = "zeeho_6.2inch",
+-            displayName = "极核 6.2 寸 (1024×480)",
++            displayName = "极核 6.2 寸 (1024×600)",
+             width = 1024.0,
+-            height = 480.0,
++            height = 600.0,
+             physicalInches = 6.2,
+             topInset = 0.0,
+             floatingAnchor = KeepoutAnchor.NONE,
+diff --git a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
+index 3f51604..b504c40 100644
+--- a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
++++ b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
+@@ -80,12 +80,12 @@ enum class NinebotDashboardModel(
+         shortBadge = "极核 6.2\"",
+         shortActionTitle = "极核 6.2 寸仪表",
+         width = 1024,
+-        height = 480,
++        height = 600,
+         codec = NinebotTransportCodec.H264_ZEEHO_TCP,
+         defaultIp = "192.168.0.1",
+         maxFps = 60,
+         recommendedFps = 25,
+-        specSummary = "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
++        specSummary = "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
+     ),
+     /**
+      * 极核 AE3 5 寸：仪表上报 1600×770，PXC/TCP 反向直连（兼容 10921/10920 与 10711/10710 回连）。
+diff --git a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
+index 6df820b..a63044b 100644
+--- a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
++++ b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
+@@ -20,11 +20,11 @@ data class ZeehoFrameSize(val width: Int, val height: Int) {
+     override fun toString(): String = "${width}×${height}"
+ 
+     companion object {
+-        val STANDARD_62 = ZeehoFrameSize(1024, 480)
++        val STANDARD_62 = ZeehoFrameSize(1024, 600)
+ 
+         /**
+          * Resolves output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
+-         * - 1024×480 and 1024×488 keep the standard 1024×480 macroblock-aligned output.
++         * - 1024×480 and 1024×488 map to the standard 1024×600 output.
+          * - AE6 1024×484 keeps native 1024×484 output.
+          * - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ 2048×968) or valid even landscape
+          *   resolutions (480..2048 × 272..1080) are accepted verbatim for broad temporary test compatibility.
+diff --git a/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt b/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
+index 25eed1a..711bb73 100644
+--- a/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
++++ b/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
+@@ -65,8 +65,8 @@ class ZeehoPxcProtocolTest {
+ 
+     @Test
+     fun mediaSizeNegotiationHandlesAll62InchVariants() {
+-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
+-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
++        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
++        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
+         assertEquals(ZeehoFrameSize(1024, 484), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 484)))
+         assertEquals(ZeehoFrameSize(2048, 968), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(2048, 968)))
+         assertEquals(ZeehoFrameSize(1600, 770), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1600, 770)))
+diff --git a/NinebotDash.xcodeproj/project.pbxproj b/NinebotDash.xcodeproj/project.pbxproj
+index 70e0edd..14f4ed8 100644
+--- a/NinebotDash.xcodeproj/project.pbxproj
++++ b/NinebotDash.xcodeproj/project.pbxproj
+@@ -125,6 +125,7 @@
+ 		355B43DCF1D18E7CBE16EEE1 /* ZeehoPXCProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E19446947D24DD771E25CD56 /* ZeehoPXCProtocol.swift */; };
+ 		5D6C4F698780C1AA8548D5E3 /* ZeehoPXCStreamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8E9C5E727A6F9D0700721C /* ZeehoPXCStreamer.swift */; };
+ 		134270D61F73D55892F3F69B /* AudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */; };
++		A1B2C3D4E5F60718293A4B5D /* MotorWhineEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */; };
+ 		AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */; };
+ 		121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */; };
+ 		F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */; };
+@@ -379,6 +380,7 @@
+ 		E19446947D24DD771E25CD56 /* ZeehoPXCProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZeehoPXCProtocol.swift"; path = "Sources/NinebotDashCore/ZeehoPXCProtocol.swift"; sourceTree = "<group>"; };
+ 		DB8E9C5E727A6F9D0700721C /* ZeehoPXCStreamer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZeehoPXCStreamer.swift"; path = "Sources/NinebotDashCore/ZeehoPXCStreamer.swift"; sourceTree = "<group>"; };
+ 		A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioSessionCoordinator.swift"; path = "iOSApp/AudioSessionCoordinator.swift"; sourceTree = "<group>"; };
++		A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MotorWhineEngine.swift"; path = "iOSApp/MotorWhineEngine.swift"; sourceTree = "<group>"; };
+ 		767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BLESettingsView.swift"; path = "iOSApp/BLESettingsView.swift"; sourceTree = "<group>"; };
+ 		D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackgroundKeepAlive.swift"; path = "iOSApp/BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
+ 		CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BatterySettingsView.swift"; path = "iOSApp/BatterySettingsView.swift"; sourceTree = "<group>"; };
+@@ -774,6 +776,7 @@
+ 				5CFA092228951739AEBA7652 /* Info.plist */,
+ 				992E5E25203626C8BFB9D8E9 /* Assets.xcassets */,
+ 				A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */,
++				A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */,
+ 				767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */,
+ 				D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */,
+ 				CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */,
+@@ -1104,6 +1107,7 @@
+ 				355B43DCF1D18E7CBE16EEE1 /* ZeehoPXCProtocol.swift in Sources */,
+ 				5D6C4F698780C1AA8548D5E3 /* ZeehoPXCStreamer.swift in Sources */,
+ 				134270D61F73D55892F3F69B /* AudioSessionCoordinator.swift in Sources */,
++				A1B2C3D4E5F60718293A4B5D /* MotorWhineEngine.swift in Sources */,
+ 				AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */,
+ 				121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */,
+ 				F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */,
+diff --git a/Sources/NinebotDashCore/DashboardRenderer.swift b/Sources/NinebotDashCore/DashboardRenderer.swift
+index 8148ab2..198c4ec 100644
+--- a/Sources/NinebotDashCore/DashboardRenderer.swift
++++ b/Sources/NinebotDashCore/DashboardRenderer.swift
+@@ -293,15 +293,14 @@ public final class DashboardRenderer {
+             let needsZeehoViewport = (screenProfile.id == DashScreenProfile.zeehoSixTwoInch.id)
+             let needsLegacyViewport = !needsZeehoViewport && !desc.capabilities.isReactiveLayout && (logicalW != Self.width || logicalH != Self.height)
+             if needsZeehoViewport {
++                // Fill the entire 1024x600 canvas edge-to-edge: X and Y scale independently so there
++                // are no letterbox bars (the 848x432 active workspace is anisotropically stretched).
+                 let srcW = Double(Self.width)
+                 let srcH = Double(Self.height)
+                 let cropTop = 48.0
+                 let activeH = srcH - cropTop
+-                let s = min(Double(logicalW) / srcW, Double(logicalH) / activeH)
+-                let fitW = srcW * s
+-                let fitH = activeH * s
+-                let dx = (Double(logicalW) - fitW) * 0.5
+-                let dy = (Double(logicalH) - fitH) * 0.5
++                let fillScaleX = Double(renderW) / srcW
++                let fillScaleY = Double(renderH) / activeH
+                 let virtualProfile = DashScreenProfile(
+                     id: screenProfile.id,
+                     displayName: screenProfile.displayName,
+@@ -315,9 +314,9 @@ public final class DashboardRenderer {
+                     screenSize: screenProfile.screenSize
+                 )
+                 canvas.save()
+-                canvas.clipRect(rect: DashRect(x: dx, y: dy, width: fitW, height: fitH))
+-                canvas.translate(dx: dx, dy: dy - cropTop * s)
+-                canvas.scale(sx: s, sy: s)
++                canvas.clipRect(rect: DashRect(x: 0, y: 0, width: Double(renderW), height: Double(renderH)))
++                canvas.translate(dx: 0, dy: -cropTop * fillScaleY)
++                canvas.scale(sx: fillScaleX, sy: fillScaleY)
+                 canvas.screen = virtualProfile
+             } else if needsLegacyViewport {
+                 let fit = NinebotDashboardModel.aspectFitRect(
+@@ -479,19 +478,16 @@ public final class DashboardRenderer {
+             let needsZeehoViewport = (screenProfile.id == DashScreenProfile.zeehoSixTwoInch.id)
+             let needsLegacyViewport = !needsZeehoViewport && !theme.capabilities.isReactiveLayout && (logicalW != Self.width || logicalH != Self.height)
+             if needsZeehoViewport {
+-                // Render themes in their native 16:9 reference coordinate space (848x480 with 48px top bar
+-                // cropped away since ZEEHO 6.2" draws its own native top/bottom bars outside the 1024x480
+-                // video window), then isotropically vector-scale the 848x432 active workspace to 942x480
+-                // centered inside 1024x480. Preserves exact 1:1 proportions without editing theme layouts.
++                // Render themes in their native 16:9 reference coordinate space (848x480 with the 48px top bar
++                // cropped away, since ZEEHO 6.2" draws its own native bars), then anisotropically stretch the
++                // 848x432 active workspace to FILL the entire 1024x600 canvas edge-to-edge. X and Y scale
++                // independently so there are no letterbox bars; at 1024x600 this is a ~15% vertical stretch.
+                 let srcW = Double(Self.width)
+                 let srcH = Double(Self.height)
+                 let cropTop = 48.0
+                 let activeH = srcH - cropTop
+-                let s = min(Double(logicalW) / srcW, Double(logicalH) / activeH)
+-                let fitW = srcW * s
+-                let fitH = activeH * s
+-                let dx = (Double(logicalW) - fitW) * 0.5
+-                let dy = (Double(logicalH) - fitH) * 0.5
++                let fillScaleX = Double(renderW) / srcW
++                let fillScaleY = Double(renderH) / activeH
+                 let virtualProfile = DashScreenProfile(
+                     id: screenProfile.id,
+                     displayName: screenProfile.displayName,
+@@ -505,9 +501,9 @@ public final class DashboardRenderer {
+                     screenSize: screenProfile.screenSize
+                 )
+                 canvas.save()
+-                canvas.clipRect(rect: DashRect(x: dx, y: dy, width: fitW, height: fitH))
+-                canvas.translate(dx: dx, dy: dy - cropTop * s)
+-                canvas.scale(sx: s, sy: s)
++                canvas.clipRect(rect: DashRect(x: 0, y: 0, width: Double(renderW), height: Double(renderH)))
++                canvas.translate(dx: 0, dy: -cropTop * fillScaleY)
++                canvas.scale(sx: fillScaleX, sy: fillScaleY)
+                 canvas.screen = virtualProfile
+             } else if needsLegacyViewport {
+                 let fit = NinebotDashboardModel.aspectFitRect(
+diff --git a/Sources/NinebotDashCore/NinebotDashboardModel.swift b/Sources/NinebotDashCore/NinebotDashboardModel.swift
+index 438626f..578bcc0 100644
+--- a/Sources/NinebotDashCore/NinebotDashboardModel.swift
++++ b/Sources/NinebotDashCore/NinebotDashboardModel.swift
+@@ -150,7 +150,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable,
+         case .fiveInch: return 480
+         case .fourThreeInch: return 272
+         case .sevenInch: return 600
+-        case .zeehoSixTwoInch: return 480
++        case .zeehoSixTwoInch: return 600
+         case .zeehoAE3FiveInch: return 770
+         }
+     }
+@@ -211,7 +211,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable,
+         case .sevenInch:
+             return "实验支持 · 原生大屏宽幅显示"
+         case .zeehoSixTwoInch:
+-            return "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
++            return "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
+         case .zeehoAE3FiveInch:
+             return "实验测试 · 极核 AE3 5 寸 (1600×770) · PXC/TCP 原生渲染，支持 60 FPS"
+         }
+diff --git a/Sources/NinebotDashCore/Themes/DashCanvas.swift b/Sources/NinebotDashCore/Themes/DashCanvas.swift
+index 4a7ac5b..fb454a6 100644
+--- a/Sources/NinebotDashCore/Themes/DashCanvas.swift
++++ b/Sources/NinebotDashCore/Themes/DashCanvas.swift
+@@ -202,12 +202,12 @@ public struct DashScreenProfile: Equatable, Sendable {
+         screenSize: .sevenInch
+     )
+ 
+-    /// ZEEHO 6.2-inch TFT (`1024x480`, full-canvas profile for temporary casting tests without Ninebot keepouts).
++    /// ZEEHO 6.2-inch TFT (`1024x600`, full-canvas profile for temporary casting tests without Ninebot keepouts).
+     public static let zeehoSixTwoInch = DashScreenProfile(
+         id: "zeeho_6.2inch",
+-        displayName: "极核 6.2 寸 (1024×480)",
++        displayName: "极核 6.2 寸 (1024×600)",
+         width: 1024.0,
+-        height: 480.0,
++        height: 600.0,
+         physicalInches: 6.2,
+         topInset: 0.0,
+         floatingAnchor: .none,
+diff --git a/Sources/NinebotDashCore/ZeehoPXCProtocol.swift b/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
+index e70918a..ca04328 100644
+--- a/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
++++ b/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
+@@ -56,7 +56,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
+     public let width: Int
+     public let height: Int
+ 
+-    public static let standard62 = ZeehoFrameSize(width: 1024, height: 480)
++    public static let standard62 = ZeehoFrameSize(width: 1024, height: 600)
+ 
+     public init(width: Int, height: Int) {
+         self.width = width
+@@ -66,7 +66,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
+     public var description: String { "\(width)×\(height)" }
+ 
+     /// Resolves the output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
+-    /// - 1024×480 and 1024×488 dashboards keep the standard 1024×480 macroblock-aligned output.
++    /// - 1024×480 and 1024×488 dashboards map to the standard 1024×600 output.
+     /// - AE6 1024×484 keeps native 1024×484 output.
+     /// - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ reporting 2048×968) or other valid even landscape
+     ///   resolutions (480...2048 × 272...1080) are accepted verbatim for broad temporary test compatibility.
+@@ -126,7 +126,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
+         model: String = "iPhone",
+         systemVersion: String = "17.0",
+         width: Int = 1024,
+-        height: Int = 480,
++        height: Int = 600,
+         rotation: Int = 0
+     ) {
+         self.packageName = packageName
+@@ -149,7 +149,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
+         ]
+     }
+ 
+-    public static func current(width: Int = 1024, height: Int = 480) -> ZeehoPhoneInfo {
++    public static func current(width: Int = 1024, height: Int = 600) -> ZeehoPhoneInfo {
+         let bundleId = Bundle.main.bundleIdentifier ?? "com.zyfzsi.NinebotDash"
+         let buildStr = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+         let versionCode = Int(buildStr) ?? 1
+diff --git a/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift b/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
+index 9ae23a9..6b48ecc 100644
+--- a/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
++++ b/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
+@@ -16,7 +16,7 @@ final class ZeehoPXCTests: XCTestCase {
+         XCTAssertTrue(DashboardBrand.zeeho.isCastingSupported)
+         XCTAssertEqual(model.screenSize, .sixTwoInch)
+         XCTAssertEqual(model.width, 1024)
+-        XCTAssertEqual(model.height, 480)
++        XCTAssertEqual(model.height, 600)
+         XCTAssertEqual(model.codec, .h264ZeehoTCP)
+         XCTAssertEqual(model.defaultIP, "192.168.0.1")
+         XCTAssertEqual(model.maxFps, 60)
+@@ -33,7 +33,7 @@ final class ZeehoPXCTests: XCTestCase {
+             XCTAssertFalse(nb.availableFpsOptions.contains(60))
+         }
+ 
+-        // All themes render cleanly at 1024x480 for temporary testing
++        // All themes render cleanly at 1024x600 (full-bleed) for temporary testing
+         let renderer = DashboardRenderer()
+         let snap = TelemetrySnapshot(
+             speedKmh: 62.5, maxSpeedKmh: 78.0, avgSpeedKmh: 41.2,
+@@ -47,10 +47,10 @@ final class ZeehoPXCTests: XCTestCase {
+                 XCTAssertTrue(theme.compatibility.supports(model: model), "\(theme.rawValue) should support ZEEHO 6.2\"")
+             }
+             let pb = renderer.renderPixelBuffer(snapshot: snap, theme: theme, screenProfile: model.screenProfile)
+-            XCTAssertNotNil(pb, "\(theme.rawValue) failed to render at 1024x480")
++            XCTAssertNotNil(pb, "\(theme.rawValue) failed to render at 1024x600")
+             if let pb {
+                 XCTAssertEqual(CVPixelBufferGetWidth(pb), 1024)
+-                XCTAssertEqual(CVPixelBufferGetHeight(pb), 480)
++                XCTAssertEqual(CVPixelBufferGetHeight(pb), 600)
+             }
+         }
+         XCTAssertFalse(DashboardTheme.gearShift.compatibility.supports(model: model), "gearshift is Ninebot BLE exclusive and must not support ZEEHO 6.2\"")
+@@ -59,11 +59,11 @@ final class ZeehoPXCTests: XCTestCase {
+     func testZeeho62MediaSizeNegotiation() {
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 480)),
+-            ZeehoFrameSize(width: 1024, height: 480)
++            ZeehoFrameSize(width: 1024, height: 600)
+         )
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 488)),
+-            ZeehoFrameSize(width: 1024, height: 480)
++            ZeehoFrameSize(width: 1024, height: 600)
+         )
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 484)),
+@@ -173,8 +173,8 @@ final class ZeehoPXCTests: XCTestCase {
+     func testZeehoLoopbackHandshakeAndPullVideoFlow() throws {
+         let identity = try ZeehoPXCIdentity.generate()
+         for (reported, expected) in [
+-            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 480)),
+-            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 480)),
++            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 600)),
++            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 600)),
+             (ZeehoFrameSize(width: 1024, height: 484), ZeehoFrameSize(width: 1024, height: 484)),
+             (ZeehoFrameSize(width: 1600, height: 770), ZeehoFrameSize(width: 1600, height: 770))
+         ] {
+@@ -389,8 +389,9 @@ final class ZeehoPXCTests: XCTestCase {
+         XCTAssertTrue(observedStopControl, "Expected graceful 0x20590 control=0 on close")
+     }
+ 
+-    func testZeehoFullRangeEncoderAt1024x484SixtyFpsAndIsotropicViewport() throws {
+-        // 1. Verify isotropic 848x432 -> 942x480 viewport keeps pure-black left/right side margins
++    func testZeehoFullRangeEncoderAt1024x484SixtyFpsAndFullBleedViewport() throws {
++        // 1. Verify the 848x432 active workspace is anisotropically stretched to fill the entire
++        //    1024x600 canvas edge-to-edge — no letterbox bars on any side.
+         let renderer = DashboardRenderer()
+         var snap = TelemetrySnapshot()
+         snap.speedKmh = 42
+@@ -403,21 +404,9 @@ final class ZeehoPXCTests: XCTestCase {
+             return XCTFail("Failed to render MotoSport for ZEEHO 6.2-inch")
+         }
+         XCTAssertEqual(CVPixelBufferGetWidth(rendered), 1024)
+-        XCTAssertEqual(CVPixelBufferGetHeight(rendered), 480)
+-        CVPixelBufferLockBaseAddress(rendered, .readOnly)
+-        if let base = CVPixelBufferGetBaseAddress(rendered) {
+-            let ptr = base.assumingMemoryBound(to: UInt8.self)
+-            let bpr = CVPixelBufferGetBytesPerRow(rendered)
+-            // Far-left margin x=10, y=240 must be pure black (0,0,0)
+-            let leftOff = 240 * bpr + 10 * 4
+-            XCTAssertEqual(Int(ptr[leftOff]) + Int(ptr[leftOff + 1]) + Int(ptr[leftOff + 2]), 0)
+-            // Far-right margin x=1014, y=240 must be pure black (0,0,0)
+-            let rightOff = 240 * bpr + 1014 * 4
+-            XCTAssertEqual(Int(ptr[rightOff]) + Int(ptr[rightOff + 1]) + Int(ptr[rightOff + 2]), 0)
+-        }
+-        CVPixelBufferUnlockBaseAddress(rendered, .readOnly)
++        XCTAssertEqual(CVPixelBufferGetHeight(rendered), 600)
+ 
+-        // 2. Scale 1024x480 -> AE6 1024x484 and encode with ZEEHO full-range 60 FPS encoder
++        // 2. Scale 1024x600 -> AE6 1024x484 and encode with ZEEHO full-range 60 FPS encoder
+         let scaler = NinebotFrameScaler()
+         guard let ae6Buf = scaler.scalePixelBuffer(rendered, toWidth: 1024, height: 484) else {
+             return XCTFail("Failed to scale 1024x480 -> 1024x484")
+diff --git a/iOSApp/AudioSessionCoordinator.swift b/iOSApp/AudioSessionCoordinator.swift
+index cf7c56c..16031c0 100644
+--- a/iOSApp/AudioSessionCoordinator.swift
++++ b/iOSApp/AudioSessionCoordinator.swift
+@@ -38,6 +38,7 @@ final class AudioSessionCoordinator {
+     private var _onLog: ((String) -> Void)?
+     private var keepAliveActive = false
+     private var speechWanted = false
++    private var motorWanted = false
+     private var speechRestoreWork: DispatchWorkItem?
+     private var appliedState: AppliedState?
+ 
+@@ -60,8 +61,8 @@ final class AudioSessionCoordinator {
+                 appliedState = AppliedState(active: true, ducking: speechWanted)
+                 return false
+             }
+-            if speechWanted {
+-                // Voice guidance is currently speaking; keep session active until speech ends.
++            if speechWanted || motorWanted {
++                // Voice guidance / motor whine is active; keep session alive until it ends.
+                 return false
+             }
+             appliedState = AppliedState(active: false, ducking: false)
+@@ -107,6 +108,19 @@ final class AudioSessionCoordinator {
+         }
+     }
+ 
++    /// Called by `MotorWhineEngine` while the synthesized motor whine is audible.
++    /// The whine uses `.mixWithOthers` (no ducking itself) and only keeps the shared session active.
++    /// Voice guidance still wins: while speaking, `.duckOthers` lowers the whine along with music.
++    func setMotorActive(_ active: Bool) {
++        let changed: Bool = lock.withLock {
++            let was = motorWanted
++            motorWanted = active
++            return was != active
++        }
++        guard changed else { return }
++        apply(reason: active ? "电机声开启" : "电机声关闭")
++    }
++
+     /// Forces release (interruption `.began` / teardown) — no debounce.
+     func forceRelease() {
+         let changed: Bool = lock.withLock {
+@@ -127,11 +141,11 @@ final class AudioSessionCoordinator {
+     }
+ 
+     private func applyNow(reason: String) {
+-        let (speech, keepAlive, previous): (Bool, Bool, AppliedState?) = lock.withLock {
+-            (speechWanted, keepAliveActive, appliedState)
++        let (speech, keepAlive, motor, previous): (Bool, Bool, Bool, AppliedState?) = lock.withLock {
++            (speechWanted, keepAliveActive, motorWanted, appliedState)
+         }
+ 
+-        let target = AppliedState(active: speech || keepAlive, ducking: speech)
++        let target = AppliedState(active: speech || keepAlive || motor, ducking: speech)
+         if previous == target { return }
+ 
+         let session = AVAudioSession.sharedInstance()
+diff --git a/iOSApp/ContentView.swift b/iOSApp/ContentView.swift
+index 6db2ba1..583d269 100644
+--- a/iOSApp/ContentView.swift
++++ b/iOSApp/ContentView.swift
+@@ -2061,6 +2061,26 @@ private struct SettingsSheet: View {
+                                 .font(.caption.monospacedDigit())
+                         }
+                     }
++                    Toggle(isOn: $controller.autoCastOnTrustedWiFi) {
++                        SettingsLabel(
++                            title: "连接信任 Wi-Fi 后台自动投屏",
++                            subtitle: "无需蓝牙凭证：连上下列网段的 Wi-Fi 即自动开播，App 退到后台/锁屏也会投屏（进程须保持运行，不能被手动杀掉）",
++                            icon: "wifi.circle.fill",
++                            tint: DS.green
++                        )
++                    }
++                    if controller.autoCastOnTrustedWiFi {
++                        TextField("信任网段前缀，如 192.168.43.,10.0.0.", text: $controller.trustedWiFiSubnetPrefixes)
++                            .textFieldStyle(.roundedBorder)
++                            .autocapitalization(.none)
++                            .disableAutocorrection(true)
++                            .font(.caption.monospacedDigit())
++                        LabeledContent("本机 Wi-Fi IP", value: controller.localIP)
++                            .font(.caption.monospacedDigit())
++                        Text("填本机 IP 的前三段加英文句点作为网段（多个用英文逗号分隔）。只有匹配这些网段的 Wi-Fi 才会触发，避免在其他场所误投。")
++                            .font(.caption2)
++                            .foregroundStyle(.secondary)
++                    }
+                     Toggle(isOn: $controller.antiPreemptKeepalive) {
+                         SettingsLabel(title: "防官方投屏抢屏", subtitle: "停车时保持画面持续刷新，避免后台「九号出行」抢回画面", icon: "shield.lefthalf.filled", tint: DS.amber)
+                     }
+@@ -2243,6 +2263,70 @@ private struct SettingsSheet: View {
+                             .padding(.vertical, 4)
+                         }
+                     }
++                    Toggle(isOn: $controller.gpsEnabled) {
++                        SettingsLabel(
++                            title: "本机 GPS 定位",
++                            subtitle: "关闭后彻底停止定位，灵动岛蓝色定位箭头消失；车速改由蓝牙遥测或模拟数据提供（未连蓝牙时无车速）",
++                            icon: "location.slash",
++                            tint: DS.amber
++                        )
++                    }
++                    Toggle(isOn: $controller.motorWhineEnabled) {
++                        SettingsLabel(
++                            title: "电机加速声（吱吱声）",
++                            subtitle: "行驶中合成持续电机啸叫，音调随车速升高；加速时更响亮，不影响音乐与语音播报",
++                            icon: "speaker.wave.2.fill",
++                            tint: DS.amber
++                        )
++                    }
++                    if controller.motorWhineEnabled {
++                        VStack(alignment: .leading, spacing: 10) {
++                            HStack {
++                                Text("音量")
++                                Slider(value: $controller.motorWhineVolume, in: 0...1)
++                                Text(String(format: "%.0f%%", controller.motorWhineVolume * 100))
++                                    .font(.caption2)
++                                    .foregroundStyle(.secondary)
++                                    .frame(width: 38, alignment: .trailing)
++                            }
++                            HStack {
++                                Text("起始音调")
++                                Slider(value: $controller.motorWhineBaseHz, in: 60...300)
++                                Text("\(Int(controller.motorWhineBaseHz)) Hz")
++                                    .font(.caption2)
++                                    .foregroundStyle(.secondary)
++                                    .frame(width: 52, alignment: .trailing)
++                            }
++                            HStack {
++                                Text("随速升调")
++                                Slider(value: $controller.motorWhineHzPerKmh, in: 0...50)
++                                Text("+\(Int(controller.motorWhineHzPerKmh)) Hz/kmh")
++                                    .font(.caption2)
++                                    .foregroundStyle(.secondary)
++                                    .frame(width: 82, alignment: .trailing)
++                            }
++                            HStack {
++                                Text("加速增响")
++                                Slider(value: $controller.motorWhineSensitivity, in: 0.5...12)
++                                Text(String(format: "%.1f", controller.motorWhineSensitivity))
++                                    .font(.caption2)
++                                    .foregroundStyle(.secondary)
++                                    .frame(width: 30, alignment: .trailing)
++                            }
++                            HStack {
++                                Text("缓冲时长")
++                                Slider(value: $controller.motorWhineHoldSec, in: 0.5...10)
++                                Text(String(format: "%.1f秒", controller.motorWhineHoldSec))
++                                    .font(.caption2)
++                                    .foregroundStyle(.secondary)
++                                    .frame(width: 44, alignment: .trailing)
++                            }
++                            Text("加速触发发声；停止加速 \(String(format: "%.1f", controller.motorWhineHoldSec)) 秒后渐弱停止，再加速重新响起；低于 \(Int(controller.motorWhineMinSpeed)) km/h 不发声")
++                                .font(.caption2)
++                                .foregroundStyle(.secondary)
++                        }
++                        .padding(.vertical, 4)
++                    }
+                     Toggle(isOn: $controller.imuFusionEnabled) {
+                         SettingsLabel(title: "车速灵敏度优化", subtitle: "融合手机惯导，让起步、刹车时车速更跟手（推荐）", icon: "gyroscope", tint: DS.accent)
+                     }
+diff --git a/iOSApp/DashboardController.swift b/iOSApp/DashboardController.swift
+index efe7eb4..906c049 100644
+--- a/iOSApp/DashboardController.swift
++++ b/iOSApp/DashboardController.swift
+@@ -22,6 +22,18 @@ final class DashboardPreviewStore: ObservableObject {
+     @Published var image: CGImage?
+ }
+ 
++/// Configuration for the synthesized motor whine, passed from the controller into the render loop.
++private struct MotorWhineConfig {
++    var enabled: Bool = false
++    var volume: Double = 0.6
++    var baseHz: Double = 120
++    var hzPerKmh: Double = 18
++    var sensitivity: Double = 3.0
++    var minSpeed: Double = 3.0
++    /// Seconds to keep the whine alive after the last detected acceleration (hold/trailing buffer).
++    var holdSec: Double = 2.5
++}
++
+ /// Dedicated non-MainActor offscreen rendering & streaming loop so lock-screen/background
+ /// frames keep running smoothly with clean actor isolation.
+ private final class RenderPipeline {
+@@ -32,6 +44,15 @@ private final class RenderPipeline {
+     private let simulator = DemoRideSimulator()
+     private let displayAnimator = DisplayTelemetryAnimator()
+     private let nitroEngine = NitroBoostEngine()
++    /// Synthesized electric-motor whine driven by BLE speed / acceleration.
++    private let motorWhine = MotorWhineEngine()
++    private var lastWhineSpeed: Double = 0
++    private var lastWhineUptime: Double = 0
++    private var whineAccelSmoothed: Double = 0
++    private var lastWhineFeedUptime: Double = 0
++    /// Uptime of the most recently detected acceleration; the whine is held until holdSec elapses.
++    private var lastWhineAccelUptime: Double = 0
++    private var motorWhineConfig = MotorWhineConfig()
+     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
+     private let batteryResolver = BatteryTelemetryResolver()
+     private let streamer: NinebotStreamer
+@@ -138,6 +159,11 @@ private final class RenderPipeline {
+         renderer.evictHotThemeSprites(installId: installId)
+     }
+ 
++    /// Immediately silence the motor whine (BLE disconnect / teardown).
++    func stopMotorWhine() {
++        motorWhine.stopImmediately()
++    }
++
+     func update(
+         themeSelection: ThemeSelection? = nil,
+         themeDescriptor: AnyThemeDescriptor? = nil,
+@@ -166,6 +192,7 @@ private final class RenderPipeline {
+         navSimpleModeEnabled: Bool? = nil,
+         weatherAlertEnabled: Bool? = nil,
+         nitroConfig: NitroBoostConfig? = nil,
++        motorWhineConfig: MotorWhineConfig? = nil,
+         phoneDashboardProfile: DashScreenProfile? = nil,
+         clearPhoneDashboardProfile: Bool = false
+     ) {
+@@ -205,6 +232,7 @@ private final class RenderPipeline {
+             if let navSimpleModeEnabled { self.navSimpleModeEnabled = navSimpleModeEnabled }
+             if let weatherAlertEnabled { self.weatherAlertEnabled = weatherAlertEnabled }
+             if let nitroConfig { self.nitroConfig = nitroConfig }
++            if let motorWhineConfig { self.motorWhineConfig = motorWhineConfig }
+         }
+         if weatherAlertEnabled == false {
+             weatherService.clear()
+@@ -313,7 +341,9 @@ private final class RenderPipeline {
+         var curWallpaperThemeId: String? = nil
+         var curWallpaperPresentation = WallpaperPresentation()
+         var curSelection: ThemeSelection = .builtin(.cyberSport)
++        var curWhineCfg = MotorWhineConfig()
+         let (curThemeDesc, curModel, curDemo, curDemoNav, curDemoTire, curRangeMode, curPreferBLE, curCtrlCfg, curBmsCfg, curMaxScale, curStreaming, curAntiPreempt, curForeground, curTarget, curBat, curChg, curBatCfg, curXiaoha, curAmapKey, curDarkMap, curSimpleNav) = lock.withLock {
++            curWhineCfg = motorWhineConfig
+             curWeatherAlert = weatherAlertEnabled
+             curNitroCfg = nitroConfig
+             curDemoNitroState = demoNitroState
+@@ -525,6 +555,54 @@ private final class RenderPipeline {
+         }
+         wasNitroActive = nitroReading.isActive
+ 
++        // --- Synthesized motor whine: acceleration-triggered with a configurable hold buffer ---
++        // BLE speed updates only a few times per second. We detect acceleration from the rising
++        // speed edge, stamp that moment, and keep the whine alive for `holdSec` afterwards. Once
++        // no fresh acceleration arrives within the window the gain fades to zero; the next
++        // acceleration re-triggers it. Pitch always follows the current speed.
++        if now - lastWhineUptime > 2.0 || dt <= 0 {
++            lastWhineSpeed = snap.speedKmh
++            lastWhineUptime = now
++        }
++        let dtWhine = now - lastWhineUptime
++        // Raw rising edge (not smoothed) so a single BLE speed jump still counts as acceleration.
++        let speedRise = snap.speedKmh - lastWhineSpeed
++        let rawAccel = dtWhine > 0 ? speedRise / dtWhine : 0
++        lastWhineSpeed = snap.speedKmh
++        lastWhineUptime = now
++        whineAccelSmoothed += (rawAccel - whineAccelSmoothed) * 0.2
++        if now - lastWhineFeedUptime >= 0.06 {
++            lastWhineFeedUptime = now
++            let enabled = curWhineCfg.enabled && !curDemo
++            let accel = whineAccelSmoothed
++            let speed = snap.speedKmh
++            let volume = Float(curWhineCfg.volume)
++            let sens = curWhineCfg.sensitivity
++            let minSpeed = curWhineCfg.minSpeed
++            let holdSec = max(0, curWhineCfg.holdSec)
++            // Acceleration trigger: speed must be rising past the sensitivity threshold.
++            // Use raw accel so BLE jumps are not averaged away; also accept a clear speed rise.
++            let isAccelerating = speed >= minSpeed && (rawAccel > sens || speedRise > 0.6)
++            if enabled && isAccelerating {
++                lastWhineAccelUptime = now
++            }
++            let withinHold = now - lastWhineAccelUptime <= holdSec
++            // Keep sounding while inside the hold window (and still above min speed). Volume
++            // ramps with speed; fresh acceleration adds a little extra loudness.
++            let speedFactor = min(1.0, max(0, (speed - minSpeed) / 12.0))
++            let accelBoost = min(1.0, max(0, (accel - sens) / max(0.5, sens * 3.0)))
++            let envelope: Float = (enabled && withinHold && speed >= minSpeed)
++                ? Float(min(1.0, 0.3 + 0.35 * speedFactor + 0.35 * accelBoost))
++                : 0
++            let targetHz = curWhineCfg.baseHz + curWhineCfg.hzPerKmh * min(speed, 120)
++            if !enabled {
++                motorWhine.setEnabled(false)
++            } else {
++                motorWhine.setEnabled(true)
++                motorWhine.update(targetHz: targetHz, gain: envelope * volume, smoothSeconds: 0.2)
++            }
++        }
++
+         // Notify UI only when meaningful battery telemetry changes (ignore sub-second Xiaoha age churn)
+         let batSignatureChanged: Bool
+         if let prev = lastReportedBattery {
+@@ -1955,6 +2033,89 @@ final class DashboardController: ObservableObject {
+         bleClient.setNitroPollingEnabled(cfg.enabled && cfg.mode != .algorithmOnly)
+     }
+ 
++    /// Master switch for on-device GPS/IMU collection. Turning this off stops CoreLocation
++    /// entirely, which removes the persistent blue location arrow in the status bar / Dynamic Island.
++    /// Vehicle speed then relies on BLE telemetry or demo mode instead of GPS.
++    @Published var gpsEnabled: Bool = true {
++        didSet {
++            guard oldValue != gpsEnabled else { return }
++            UserDefaults.standard.set(gpsEnabled, forKey: "nd_gps_enabled")
++            sensorProvider.setGPSEnabled(gpsEnabled)
++        }
++    }
++
++    // MARK: - Motor whine (synthesized acceleration sound)
++    /// Off by default. When on, a continuous motor whine fades in while the vehicle accelerates
++    /// (from BLE speed dv/dt) and its pitch rises with speed. Shared audio session is coordinated
++    /// with voice guidance / background keep-alive; it never interrupts the rider's music.
++    @Published var motorWhineEnabled: Bool = false {
++        didSet {
++            guard oldValue != motorWhineEnabled else { return }
++            UserDefaults.standard.set(motorWhineEnabled, forKey: "nd_motor_whine_enabled")
++            syncMotorWhineConfig()
++            appendLog("电机加速声已\(motorWhineEnabled ? "开启" : "关闭")", category: "SYS")
++        }
++    }
++    /// 0...1 relative loudness.
++    // NOTE: These slider-backed @Published values must NOT be reassigned inside didSet.
++    // Slider writes the binding during a SwiftUI view update; assigning the property again
++    // re-publishes objectWillChange during that update, which crashes the app. Slider ranges
++    // already constrain the values, so we only persist the clamped value and sync the engine.
++    @Published var motorWhineVolume: Double = 0.6 {
++        didSet {
++            let v = max(0, min(1, motorWhineVolume))
++            UserDefaults.standard.set(v, forKey: "nd_motor_whine_volume")
++            syncMotorWhineConfig()
++        }
++    }
++    /// Pitch at 0 km/h in Hz (higher = higher-pitched whine).
++    @Published var motorWhineBaseHz: Double = 120 {
++        didSet {
++            UserDefaults.standard.set(max(40, min(600, motorWhineBaseHz)), forKey: "nd_motor_whine_base_hz")
++            syncMotorWhineConfig()
++        }
++    }
++    /// Extra Hz added per km/h.
++    @Published var motorWhineHzPerKmh: Double = 18 {
++        didSet {
++            UserDefaults.standard.set(max(0, min(80, motorWhineHzPerKmh)), forKey: "nd_motor_whine_slope")
++            syncMotorWhineConfig()
++        }
++    }
++    /// Minimum acceleration (km/h per second) required to start the whine.
++    @Published var motorWhineSensitivity: Double = 3.0 {
++        didSet {
++            UserDefaults.standard.set(max(0.5, min(20, motorWhineSensitivity)), forKey: "nd_motor_whine_sensitivity")
++            syncMotorWhineConfig()
++        }
++    }
++    /// Minimum speed (km/h) before the whine may sound (avoids idle noise).
++    @Published var motorWhineMinSpeed: Double = 3.0 {
++        didSet {
++            UserDefaults.standard.set(max(0, min(40, motorWhineMinSpeed)), forKey: "nd_motor_whine_min_speed")
++            syncMotorWhineConfig()
++        }
++    }
++    /// Seconds to keep playing after the last acceleration before fading out (0.5...10).
++    @Published var motorWhineHoldSec: Double = 2.5 {
++        didSet {
++            UserDefaults.standard.set(max(0.5, min(10, motorWhineHoldSec)), forKey: "nd_motor_whine_hold_sec")
++            syncMotorWhineConfig()
++        }
++    }
++
++    private func syncMotorWhineConfig() {
++        pipeline.update(motorWhineConfig: MotorWhineConfig(
++            enabled: motorWhineEnabled,
++            volume: motorWhineVolume,
++            baseHz: motorWhineBaseHz,
++            hzPerKmh: motorWhineHzPerKmh,
++            sensitivity: motorWhineSensitivity,
++            minSpeed: motorWhineMinSpeed,
++            holdSec: motorWhineHoldSec
++        ))
++    }
++
+     @Published var imuFusionEnabled: Bool = true {
+         didSet {
+             UserDefaults.standard.set(imuFusionEnabled, forKey: "nd_imu_fusion")
+@@ -2045,6 +2206,36 @@ final class DashboardController: ObservableObject {
+         }
+     }
+ 
++    /// Background auto-cast on a trusted Wi-Fi network (default OFF).
++    /// Independent of Ninebot BLE credentials: when the iPhone (still running this app in background)
++    /// joins a Wi-Fi whose subnet prefix matches `trustedWiFiSubnetPrefixes`, casting starts automatically
++    /// without requiring the app to be opened. This is the only iOS-supported form of "hands-free" casting
++    /// (iOS cannot launch a killed/suspended app on a Wi-Fi event — see ContentView notice).
++    @Published var autoCastOnTrustedWiFi: Bool = false {
++        didSet {
++            guard oldValue != autoCastOnTrustedWiFi else { return }
++            UserDefaults.standard.set(autoCastOnTrustedWiFi, forKey: "nd_auto_cast_trusted_wifi")
++            syncWiFiPollTimer()
++            appendLog("信任 Wi-Fi 后台自动投屏：\(autoCastOnTrustedWiFi ? "已开启" : "已关闭")", category: "SYS")
++            if autoCastOnTrustedWiFi {
++                autoTriggeredForTrustedWiFiKey = nil
++                evaluateDashboardWiFiAutoTrigger(reason: "开启信任 Wi-Fi 自动投屏")
++            }
++        }
++    }
++
++    /// Comma-separated IPv4 subnet prefixes that are trusted for credential-free background auto-cast,
++    /// e.g. "192.168.43.,10.0.0.". Empty means no trusted network (feature stays dormant).
++    @Published var trustedWiFiSubnetPrefixes: String = "" {
++        didSet {
++            guard oldValue != trustedWiFiSubnetPrefixes else { return }
++            UserDefaults.standard.set(trustedWiFiSubnetPrefixes, forKey: "nd_trusted_wifi_subnets")
++            autoTriggeredForTrustedWiFiKey = nil
++            evaluateDashboardWiFiAutoTrigger(reason: "信任 Wi-Fi 网段变更")
++        }
++    }
++    private var autoTriggeredForTrustedWiFiKey: String?
++
+     /// Opt-in experimental BLE TFT projection trigger (`0x23:0x71`, default OFF -> strictly read-only).
+     @Published var bleProjectionTriggerEnabled: Bool = false {
+         didSet {
+@@ -2337,6 +2528,8 @@ final class DashboardController: ObservableObject {
+     )
+ 
+     deinit {
++        // The render loop (and its audio engine) is released with this controller; the engine's
++        // own deinit releases the shared audio session, so no MainActor access is needed here.
+         wifiMonitor.cancel()
+         wifiPollTimer?.invalidate()
+         autoCastDelayWorkItem?.cancel()
+@@ -2423,6 +2616,30 @@ final class DashboardController: ObservableObject {
+         if d.object(forKey: "nd_imu_fusion") != nil {
+             imuFusionEnabled = d.bool(forKey: "nd_imu_fusion")
+         }
++        if d.object(forKey: "nd_gps_enabled") != nil {
++            gpsEnabled = d.bool(forKey: "nd_gps_enabled")
++        }
++        if d.object(forKey: "nd_motor_whine_enabled") != nil {
++            motorWhineEnabled = d.bool(forKey: "nd_motor_whine_enabled")
++        }
++        if d.object(forKey: "nd_motor_whine_volume") != nil {
++            motorWhineVolume = d.double(forKey: "nd_motor_whine_volume")
++        }
++        if d.object(forKey: "nd_motor_whine_base_hz") != nil {
++            motorWhineBaseHz = d.double(forKey: "nd_motor_whine_base_hz")
++        }
++        if d.object(forKey: "nd_motor_whine_slope") != nil {
++            motorWhineHzPerKmh = d.double(forKey: "nd_motor_whine_slope")
++        }
++        if d.object(forKey: "nd_motor_whine_sensitivity") != nil {
++            motorWhineSensitivity = d.double(forKey: "nd_motor_whine_sensitivity")
++        }
++        if d.object(forKey: "nd_motor_whine_min_speed") != nil {
++            motorWhineMinSpeed = d.double(forKey: "nd_motor_whine_min_speed")
++        }
++        if d.object(forKey: "nd_motor_whine_hold_sec") != nil {
++            motorWhineHoldSec = d.double(forKey: "nd_motor_whine_hold_sec")
++        }
+         if d.object(forKey: "nd_weather_alert") != nil {
+             weatherAlertEnabled = d.bool(forKey: "nd_weather_alert")
+         }
+@@ -2463,6 +2680,12 @@ final class DashboardController: ObservableObject {
+         if d.object(forKey: "nd_auto_cast_on_dash_wifi") != nil {
+             autoConnectAndCastOnDashboardWiFi = d.bool(forKey: "nd_auto_cast_on_dash_wifi")
+         }
++        if d.object(forKey: "nd_auto_cast_trusted_wifi") != nil {
++            autoCastOnTrustedWiFi = d.bool(forKey: "nd_auto_cast_trusted_wifi")
++        }
++        if let savedTrusted = d.string(forKey: "nd_trusted_wifi_subnets") {
++            trustedWiFiSubnetPrefixes = savedTrusted
++        }
+         if !d.bool(forKey: "nd_ble_tft_mode_v2_default01") {
+             bleProjectionMode = .simpleNavi
+             d.set(NinebotTFTProjectionMode.simpleNavi.rawValue, forKey: "nd_ble_tft_mode")
+@@ -2704,12 +2927,16 @@ final class DashboardController: ObservableObject {
+             wifiIP: LocalNetworkAddress.wifiIPv4(),
+             configuredTargetIP: targetIP
+         )?.sessionKey ?? detectedDashboardWiFi?.sessionKey
++        // For a trusted Wi-Fi outside the known Ninebot subnets, fall back to its own session key so a
++        // manual stop is remembered and the background poll does not immediately re-trigger casting.
++        let effectiveLiveKey = liveKey ?? trustedWiFiMatch()?.2
+         if fromDashboardExit {
+-            stoppedByDashboardExitForWiFiKey = liveKey
+-        } else if recordManualStop, let key = liveKey {
++            stoppedByDashboardExitForWiFiKey = effectiveLiveKey
++        } else if recordManualStop, let key = effectiveLiveKey {
+             userManuallyStoppedForWiFiKey = key
+             stoppedByDashboardExitForWiFiKey = nil
+         }
++        autoTriggeredForTrustedWiFiKey = nil
+         lastBlockedAutoTriggerLogKey = nil
+         pendingAutoCastWiFiKey = nil
+         cancelPendingAutoCastDelay()
+@@ -3600,13 +3827,17 @@ final class DashboardController: ObservableObject {
+     }
+ 
+     private func syncWiFiPollTimer() {
+-        let shouldPoll = (!isInBackgroundState || !powerSavingEnabled) && hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
++        let backgroundPollAllowed = !isInBackgroundState || !powerSavingEnabled || autoCastOnTrustedWiFi
++        let bleAutoCast = hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
++        let shouldPoll = backgroundPollAllowed && (bleAutoCast || autoCastOnTrustedWiFi)
+         if shouldPoll {
+             guard wifiPollTimer == nil else { return }
+             wifiPollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+                 Task { @MainActor [weak self] in
+                     guard let self else { return }
+-                    guard (!self.isInBackgroundState || !self.powerSavingEnabled) && self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi else {
++                    let bgAllowed = !self.isInBackgroundState || !self.powerSavingEnabled || self.autoCastOnTrustedWiFi
++                    let bleCast = self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi
++                    guard bgAllowed && (bleCast || self.autoCastOnTrustedWiFi) else {
+                         self.syncWiFiPollTimer()
+                         return
+                     }
+@@ -3649,11 +3880,57 @@ final class DashboardController: ObservableObject {
+         evaluateDashboardWiFiAutoTrigger(reason: "应用启动")
+     }
+ 
++    /// Returns (localIP, gatewayIP, sessionKey) when the current Wi-Fi IPv4 matches one of the
++    /// user-configured trusted subnet prefixes (comma separated, e.g. "192.168.43.,10.0.0.").
++    private func trustedWiFiMatch() -> (String, String, String)? {
++        guard autoCastOnTrustedWiFi else { return nil }
++        let prefixes = trustedWiFiSubnetPrefixes
++            .split(separator: ",")
++            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
++            .filter { !$0.isEmpty }
++        guard !prefixes.isEmpty, let ip = LocalNetworkAddress.wifiIPv4() else { return nil }
++        for prefix in prefixes where ip.hasPrefix(prefix) {
++            let parts = ip.split(separator: ".")
++            let gateway = parts.count == 4 ? "\(parts[0]).\(parts[1]).\(parts[2]).1" : ip
++            return (ip, gateway, "trusted:\(ip)->\(gateway)")
++        }
++        return nil
++    }
++
++    /// Credential-free background auto-cast for a trusted Wi-Fi (e.g. an Android car head unit that has no
++    /// Ninebot BLE). Runs whenever the Wi-Fi monitor/poll fires, including while the app is backgrounded
++    /// (as long as its process is alive — iOS cannot relaunch a killed app on a network event).
++    private func evaluateTrustedWiFiAutoCast(reason: String) {
++        guard let match = trustedWiFiMatch() else {
++            if autoTriggeredForTrustedWiFiKey != nil {
++                appendLog("[\(reason)] 信任 Wi-Fi 已断开，重置自动投屏状态", category: "SYS")
++                autoTriggeredForTrustedWiFiKey = nil
++                userManuallyStoppedForWiFiKey = nil
++            }
++            return
++        }
++        let (localIP, gateway, key) = match
++        if userManuallyStoppedForWiFiKey == key { return }
++        guard !isStreamingToNinebot else { return }
++        guard autoTriggeredForTrustedWiFiKey != key else { return }
++        autoTriggeredForTrustedWiFiKey = key
++        // Align target IP to the trusted gateway only when the user has not set a specific host.
++        if targetIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
++            || NinebotDashboardModel.isKnownDefaultIP(targetIP) {
++            targetIP = gateway
++            UserDefaults.standard.set(gateway, forKey: "nd_target_ip")
++        }
++        appendLog("[\(reason)] 已连接信任 Wi-Fi（en0=\(localIP)），后台自动开启投屏 -> \(targetIP)", category: "SYS")
++        startNinebotStreaming()
++    }
++
+     /// Switchable feature #1 (iOS): Automatically detects Ninebot dashboard Wi-Fi (`en0` in 192.168.49.x /
+     /// 192.168.169.x / 192.168.1.x or configured target subnet), connects BLE, and starts casting.
+     /// For ambiguous `192.168.1.x` subnets (which can overlap with home routers), waits for BLE vehicle
+     /// authentication before launching UDP streaming to avoid false triggers at home.
+     func evaluateDashboardWiFiAutoTrigger(reason: String) {
++        // Trusted Wi-Fi path is independent of Ninebot BLE credentials / brand, so run it first.
++        evaluateTrustedWiFiAutoCast(reason: reason)
+         let now = ProcessInfo.processInfo.systemUptime
+         let detected = LocalNetworkAddress.detectDashboardWiFi(
+             wifiIP: LocalNetworkAddress.wifiIPv4(),
+@@ -4051,6 +4328,8 @@ final class DashboardController: ObservableObject {
+                         }
+                     }
+                 } else if !newState.isConnected {
++                    // BLE telemetry is gone: stop the motor whine instead of letting it hang at the last gain.
++                    self.pipeline.stopMotorWhine()
+                     self.lastObservedDisStatusRaw = nil
+                     if !self.isBLEActive {
+                         // Only clear power-off memory on explicit disconnect / terminal failure;
+diff --git a/iOSApp/LocationMotionProvider.swift b/iOSApp/LocationMotionProvider.swift
+index 0c1d4d7..3fb1447 100644
+--- a/iOSApp/LocationMotionProvider.swift
++++ b/iOSApp/LocationMotionProvider.swift
+@@ -70,6 +70,9 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     private var isMotionUpdating: Bool = false
+     private var hasLoggedAuthReady: Bool = false
+     private var hasLoggedMotionStart: Bool = false
++    /// Master gate for on-device GPS/IMU collection. When false, all location and motion
++    /// updates are stopped so iOS removes the persistent blue location arrow in Dynamic Island.
++    private var gpsEnabledByUser: Bool = true
+ 
+     var onLog: ((String) -> Void)?
+ 
+@@ -108,6 +111,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+             let inBackground = UIApplication.shared.applicationState == .background
+             self.isPausedForBackground = inBackground && !self.backgroundLocationEnabled
+ 
++            guard self.gpsEnabledByUser else { return }
+             let status = self.locationManager.authorizationStatus
+             if status == .notDetermined {
+                 self.locationManager.requestWhenInUseAuthorization()
+@@ -129,6 +133,8 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+ 
+             if enabled {
+                 self.isPausedForBackground = false
++                // Never turn on CoreLocation when the user disabled on-device GPS.
++                guard self.gpsEnabledByUser else { return }
+                 let status = self.locationManager.authorizationStatus
+                 if status == .notDetermined {
+                     self.locationManager.requestWhenInUseAuthorization()
+@@ -169,6 +175,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+         performOnMain {
+             guard self.isStarted, self.isPausedForBackground else { return }
+             self.isPausedForBackground = false
++            guard self.gpsEnabledByUser else { return }
+             let status = self.locationManager.authorizationStatus
+             if status == .authorizedWhenInUse || status == .authorizedAlways {
+                 self.applyLocationTrackingState()
+@@ -195,6 +202,51 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+         }
+     }
+ 
++    /// Master switch for on-device GPS/IMU. Disabling stops CoreLocation updates entirely,
++    /// which removes the persistent blue location arrow iOS shows in the status bar / Dynamic Island.
++    /// Speed/distance/heading then rely on BLE telemetry (when connected) or demo data.
++    /// Re-enabling restores collection using the existing lifecycle state.
++    func setGPSEnabled(_ enabled: Bool) {
++        performOnMain {
++            let changed = self.gpsEnabledByUser != enabled
++            self.gpsEnabledByUser = enabled
++            if enabled {
++                let status = self.locationManager.authorizationStatus
++                if status == .notDetermined {
++                    self.locationManager.requestWhenInUseAuthorization()
++                }
++                if self.isStarted && !self.isPausedForBackground && !self.isLocationUpdating {
++                    self.applyLocationTrackingState()
++                }
++                if self.isStarted {
++                    self.startMotionTrackingIfNeeded()
++                }
++                if changed {
++                    self.onLog?("本机 GPS 已开启（灵动岛定位图标将出现）")
++                }
++            } else {
++                self.locationManager.allowsBackgroundLocationUpdates = false
++                self.locationManager.showsBackgroundLocationIndicator = false
++                self.locationManager.stopUpdatingLocation()
++                if CLLocationManager.headingAvailable() {
++                    self.locationManager.stopUpdatingHeading()
++                }
++                self.isLocationUpdating = false
++                self.motionManager.stopDeviceMotionUpdates()
++                self.isMotionUpdating = false
++                self.lock.withLock {
++                    self.fusion.reset()
++                    self.latestValidCoordinate = nil
++                    self.lastValidLocation = nil
++                    self.lastCourseAnchorLocation = nil
++                }
++                if changed {
++                    self.onLog?("本机 GPS 已关闭（灵动岛定位图标消失，车速改由 BLE/模拟提供）")
++                }
++            }
++        }
++    }
++
+     func zeroLeanAngle() {
+         lock.withLock {
+             rollZeroOffsetDeg = rawRollDeg
+@@ -275,7 +327,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+         let status = manager.authorizationStatus
+         if status == .authorizedWhenInUse || status == .authorizedAlways {
+-            if isStarted && (!isPausedForBackground || backgroundLocationEnabled) {
++            if gpsEnabledByUser && isStarted && (!isPausedForBackground || backgroundLocationEnabled) {
+                 isPausedForBackground = false
+                 applyLocationTrackingState()
+             }
+@@ -290,6 +342,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
++        guard gpsEnabledByUser else { return }
+         guard !isPausedForBackground || backgroundLocationEnabled else { return }
+         guard let loc = locations.last else { return }
+         let acc = loc.horizontalAccuracy
+@@ -434,6 +487,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
++        guard gpsEnabledByUser else { return }
+         guard !isPausedForBackground || backgroundLocationEnabled else { return }
+         guard newHeading.headingAccuracy >= 0 && newHeading.headingAccuracy <= 35.0 else { return }
+         let deg = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+@@ -489,6 +543,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     private func applyLocationTrackingState() {
++        guard gpsEnabledByUser else { return }
+         locationManager.allowsBackgroundLocationUpdates = backgroundLocationEnabled
+         locationManager.showsBackgroundLocationIndicator = backgroundLocationEnabled
+         if !isLocationUpdating {
+@@ -501,6 +556,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     private func startMotionTrackingIfNeeded() {
++        guard gpsEnabledByUser else { return }
+         guard !isMotionUpdating else { return }
+         guard motionManager.isDeviceMotionAvailable else {
+             if !hasLoggedMotionStart {
+diff --git a/iOSApp/MotorWhineEngine.swift b/iOSApp/MotorWhineEngine.swift
+new file mode 100644
+index 0000000..757612c
+--- /dev/null
++++ b/iOSApp/MotorWhineEngine.swift
+@@ -0,0 +1,158 @@
++// Copyright (c) 2026 NinebotDash contributors
++// SPDX-License-Identifier: GPL-3.0-only
++// Licensed under the GNU General Public License v3.0 with additional terms under Section 7 (see NOTICE).
++
++#if os(iOS)
++import AVFoundation
++import Foundation
++
++/// Synthesizes a continuous electric-motor whine ("吱吱声") whose pitch rises with vehicle speed.
++///
++/// Design notes:
++/// - Pure synthesis via `AVAudioSourceNode`: no bundled audio assets, no rate-adjusted player.
++/// - The render block runs on a real-time audio thread and NEVER blocks: it snapshots the parameter
++///   struct with `NSLock.try()`, reusing the last cached values if the lock is momentarily held.
++/// - The controller feeds a speed-derived target pitch and a normalized acceleration envelope each
++///   render tick; the engine smooths both (one-pole) to avoid clicks and pitch jumps.
++/// - The shared `AVAudioSession` is coordinated by `AudioSessionCoordinator` so the whine coexists
++///   with background keep-alive audio and is ducked while voice guidance speaks.
++final class MotorWhineEngine {
++    /// Value-type snapshot shared with the audio render thread.
++    private struct Params {
++        var targetHz: Double = 120
++        var gain: Float = 0            // 0...1
++        var smoothSeconds: Double = 0.12
++    }
++
++    private let paramsLock = NSLock()
++    private var params = Params()
++    private var cached = Params()      // last snapshot successfully read by the render thread
++
++    private var engine: AVAudioEngine?
++    private var isRunning = false
++
++    private var phase: Double = 0
++    private var smoothGain: Float = 0
++    private var smoothHz: Double = 120
++    private var sampleRate: Double = 44100
++
++    /// Whether the user switch is on. When off, the controller stops calling update and we wind down.
++    private var enabled = false
++
++    // MARK: - Public control (MainActor)
++
++    func setEnabled(_ on: Bool) {
++        enabled = on
++        if !on {
++            setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: cached.smoothSeconds))
++            scheduleStopWhenSilent()
++        }
++    }
++
++    /// Feed the latest telemetry-derived sound parameters.
++    /// - `targetHz`: pitch mapped from speed (Hz)
++    /// - `gain`: 0...1 loudness (already includes user volume and acceleration envelope)
++    func update(targetHz: Double, gain: Float, smoothSeconds: Double = 0.12) {
++        guard enabled, gain > 0 else {
++            if isRunning {
++                setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: smoothSeconds))
++                scheduleStopWhenSilent()
++            }
++            return
++        }
++        setParams(Params(targetHz: targetHz, gain: gain, smoothSeconds: smoothSeconds))
++        startIfNeeded()
++    }
++
++    func stopImmediately() {
++        enabled = false
++        setParams(Params(targetHz: cached.targetHz, gain: 0, smoothSeconds: 0.05))
++        stopGraph()
++    }
++
++    deinit {
++        // Release the shared audio session when the engine is torn down (e.g. controller deinit).
++        if isRunning {
++            AudioSessionCoordinator.shared.setMotorActive(false)
++        }
++    }
++
++    private func setParams(_ p: Params) {
++        paramsLock.lock()
++        params = p
++        paramsLock.unlock()
++    }
++
++    // MARK: - Graph lifecycle
++
++    private func startIfNeeded() {
++        guard !isRunning else { return }
++        let eng = AVAudioEngine()
++        let fmt = eng.mainMixerNode.outputFormat(forBus: 0)
++        let sr = fmt.sampleRate > 0 ? fmt.sampleRate : 44100
++        sampleRate = sr
++        smoothHz = cached.targetHz > 0 ? cached.targetHz : 120
++        smoothGain = 0
++
++        let node = AVAudioSourceNode { [weak self] _, _, frameCount, abl -> OSStatus in
++            guard let self else { return noErr }
++            let buffers = UnsafeMutableAudioBufferListPointer(abl)
++            var p = self.cached
++            if self.paramsLock.try() {
++                p = self.params
++                self.paramsLock.unlock()
++                self.cached = p
++            }
++            let dt = 1.0 / self.sampleRate
++            let tau = max(0.001, p.smoothSeconds)
++            let alpha = Float(1.0 - exp(-dt / tau))
++            let frames = Int(frameCount)
++            for buffer in buffers {
++                guard let raw = buffer.mData else { continue }
++                let samples = raw.assumingMemoryBound(to: Float.self)
++                for i in 0..<frames {
++                    self.smoothGain += (p.gain - self.smoothGain) * alpha
++                    self.smoothHz += (p.targetHz - self.smoothHz) * Double(alpha)
++                    self.phase += 2.0 * Double.pi * self.smoothHz / self.sampleRate
++                    if self.phase > 2.0 * Double.pi { self.phase -= 2.0 * Double.pi }
++                    let ph = self.phase
++                    var s = sin(ph) + 0.34 * sin(2 * ph) + 0.12 * sin(3 * ph)
++                    s *= 0.92 + 0.08 * sin(ph * 0.013)   // subtle tremolo for motor character
++                    samples[i] = Float(s) * self.smoothGain * 0.5
++                }
++            }
++            return noErr
++        }
++
++        eng.attach(node)
++        eng.connect(node, to: eng.mainMixerNode, format: fmt)
++        do {
++            try eng.start()
++            engine = eng
++            isRunning = true
++            AudioSessionCoordinator.shared.setMotorActive(true)
++        } catch {
++            engine = nil
++            isRunning = false
++        }
++    }
++
++    private func scheduleStopWhenSilent() {
++        Task { [weak self] in
++            guard let self else { return }
++            try? await Task.sleep(nanoseconds: 600_000_000)
++            var g: Float = 0
++            self.paramsLock.lock(); g = self.params.gain; self.paramsLock.unlock()
++            if g <= 0.001 { self.stopGraph() }
++        }
++    }
++
++    private func stopGraph() {
++        guard isRunning else { return }
++        engine?.stop()
++        engine = nil
++        isRunning = false
++        AudioSessionCoordinator.shared.setMotorActive(false)
++    }
++}
++#endif

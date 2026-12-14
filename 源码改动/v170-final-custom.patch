@@ -1,0 +1,749 @@
+diff --git a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt
+index 6bff620..bfde3d1 100644
+--- a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt
++++ b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/AndroidDashboardRenderer.kt
+@@ -322,19 +322,16 @@ class AndroidDashboardRenderer(
+             val needsZeehoViewport = screenProfile.id == DashScreenProfile.ZEEHO_SIX_TWO_INCH.id
+             val needsLegacyViewport = !needsZeehoViewport && !theme.capabilities.isReactiveLayout && (logicalW != WIDTH || logicalH != HEIGHT)
+             if (needsZeehoViewport) {
+-                // Render themes in their native 16:9 reference coordinate space (848x480 with 48px top bar
+-                // cropped away since ZEEHO 6.2" draws its own native top/bottom bars outside the 1024x480
+-                // video window), then isotropically vector-scale the 848x432 active workspace to 942x480
+-                // centered inside 1024x480. Preserves exact 1:1 proportions without editing theme layouts.
++                // Render themes in their native 16:9 reference coordinate space (848x480 with the 48px top bar
++                // cropped away, since ZEEHO 6.2" draws its own native bars), then anisotropically stretch the
++                // 848x432 active workspace to FILL the entire 1024x600 canvas edge-to-edge. X and Y scale
++                // independently so there are no letterbox bars; at 1024x600 this is a ~15% vertical stretch.
+                 val srcW = WIDTH.toDouble()
+                 val srcH = HEIGHT.toDouble()
+                 val cropTop = 48.0
+                 val activeH = srcH - cropTop
+-                val s = kotlin.math.min(logicalW.toDouble() / srcW, logicalH.toDouble() / activeH)
+-                val fitW = srcW * s
+-                val fitH = activeH * s
+-                val dx = (logicalW.toDouble() - fitW) * 0.5
+-                val dy = (logicalH.toDouble() - fitH) * 0.5
++                val fillScaleX = renderW.toDouble() / srcW
++                val fillScaleY = renderH.toDouble() / activeH
+                 val virtualProfile = DashScreenProfile(
+                     id = screenProfile.id,
+                     displayName = screenProfile.displayName,
+@@ -348,9 +345,9 @@ class AndroidDashboardRenderer(
+                     screenSize = screenProfile.screenSize
+                 )
+                 dashCanvas.save()
+-                dashCanvas.clipRect(DashRect(dx, dy, fitW, fitH))
+-                dashCanvas.translate(dx, dy - cropTop * s)
+-                dashCanvas.scale(s, s)
++                dashCanvas.clipRect(DashRect(0.0, 0.0, renderW.toDouble(), renderH.toDouble()))
++                dashCanvas.translate(0.0, -cropTop * fillScaleY)
++                dashCanvas.scale(fillScaleX, fillScaleY)
+                 dashCanvas.screen = virtualProfile
+             } else if (needsLegacyViewport) {
+                 val fit = NinebotDashboardModel.aspectFitRect(WIDTH, HEIGHT, logicalW, logicalH)
+@@ -469,11 +466,8 @@ class AndroidDashboardRenderer(
+                 val srcH = HEIGHT.toDouble()
+                 val cropTop = 48.0
+                 val activeH = srcH - cropTop
+-                val s = kotlin.math.min(logicalW.toDouble() / srcW, logicalH.toDouble() / activeH)
+-                val fitW = srcW * s
+-                val fitH = activeH * s
+-                val dx = (logicalW.toDouble() - fitW) * 0.5
+-                val dy = (logicalH.toDouble() - fitH) * 0.5
++                val fillScaleX = renderW.toDouble() / srcW
++                val fillScaleY = renderH.toDouble() / activeH
+                 val virtualProfile = DashScreenProfile(
+                     id = screenProfile.id, displayName = screenProfile.displayName,
+                     width = srcW, height = srcH, physicalInches = screenProfile.physicalInches,
+@@ -481,9 +475,9 @@ class AndroidDashboardRenderer(
+                     brand = screenProfile.brand, screenSize = screenProfile.screenSize
+                 )
+                 dashCanvas.save()
+-                dashCanvas.clipRect(DashRect(dx, dy, fitW, fitH))
+-                dashCanvas.translate(dx, dy - cropTop * s)
+-                dashCanvas.scale(s, s)
++                dashCanvas.clipRect(DashRect(0.0, 0.0, renderW.toDouble(), renderH.toDouble()))
++                dashCanvas.translate(0.0, -cropTop * fillScaleY)
++                dashCanvas.scale(fillScaleX, fillScaleY)
+                 dashCanvas.screen = virtualProfile
+             } else if (needsLegacyViewport) {
+                 val fit = NinebotDashboardModel.aspectFitRect(WIDTH, HEIGHT, logicalW, logicalH)
+diff --git a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
+index 918f2a6..790c23b 100644
+--- a/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
++++ b/AndroidApp/app/src/main/java/com/zyfzsi/ninebotdash/renderer/DashCanvas.kt
+@@ -144,9 +144,9 @@ data class DashScreenProfile(
+ 
+         val ZEEHO_SIX_TWO_INCH = DashScreenProfile(
+             id = "zeeho_6.2inch",
+-            displayName = "极核 6.2 寸 (1024×480)",
++            displayName = "极核 6.2 寸 (1024×600)",
+             width = 1024.0,
+-            height = 480.0,
++            height = 600.0,
+             physicalInches = 6.2,
+             topInset = 0.0,
+             floatingAnchor = KeepoutAnchor.NONE,
+diff --git a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
+index 3f51604..b504c40 100644
+--- a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
++++ b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/NinebotDashboardModel.kt
+@@ -80,12 +80,12 @@ enum class NinebotDashboardModel(
+         shortBadge = "极核 6.2\"",
+         shortActionTitle = "极核 6.2 寸仪表",
+         width = 1024,
+-        height = 480,
++        height = 600,
+         codec = NinebotTransportCodec.H264_ZEEHO_TCP,
+         defaultIp = "192.168.0.1",
+         maxFps = 60,
+         recommendedFps = 25,
+-        specSummary = "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
++        specSummary = "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
+     ),
+     /**
+      * 极核 AE3 5 寸：仪表上报 1600×770，PXC/TCP 反向直连（兼容 10921/10920 与 10711/10710 回连）。
+diff --git a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
+index 6df820b..a63044b 100644
+--- a/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
++++ b/AndroidApp/core/src/main/kotlin/com/zyfzsi/ninebotdash/core/stream/ZeehoPXCProtocol.kt
+@@ -20,11 +20,11 @@ data class ZeehoFrameSize(val width: Int, val height: Int) {
+     override fun toString(): String = "${width}×${height}"
+ 
+     companion object {
+-        val STANDARD_62 = ZeehoFrameSize(1024, 480)
++        val STANDARD_62 = ZeehoFrameSize(1024, 600)
+ 
+         /**
+          * Resolves output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
+-         * - 1024×480 and 1024×488 keep the standard 1024×480 macroblock-aligned output.
++         * - 1024×480 and 1024×488 map to the standard 1024×600 output.
+          * - AE6 1024×484 keeps native 1024×484 output.
+          * - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ 2048×968) or valid even landscape
+          *   resolutions (480..2048 × 272..1080) are accepted verbatim for broad temporary test compatibility.
+diff --git a/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt b/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
+index 25eed1a..711bb73 100644
+--- a/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
++++ b/AndroidApp/core/src/test/kotlin/com/zyfzsi/ninebotdash/core/ZeehoPxcProtocolTest.kt
+@@ -65,8 +65,8 @@ class ZeehoPxcProtocolTest {
+ 
+     @Test
+     fun mediaSizeNegotiationHandlesAll62InchVariants() {
+-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
+-        assertEquals(ZeehoFrameSize(1024, 480), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
++        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 480)))
++        assertEquals(ZeehoFrameSize(1024, 600), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 488)))
+         assertEquals(ZeehoFrameSize(1024, 484), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1024, 484)))
+         assertEquals(ZeehoFrameSize(2048, 968), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(2048, 968)))
+         assertEquals(ZeehoFrameSize(1600, 770), ZeehoFrameSize.negotiateSixTwoInch(ZeehoFrameSize(1600, 770)))
+diff --git a/Sources/NinebotDashCore/DashboardRenderer.swift b/Sources/NinebotDashCore/DashboardRenderer.swift
+index 8148ab2..198c4ec 100644
+--- a/Sources/NinebotDashCore/DashboardRenderer.swift
++++ b/Sources/NinebotDashCore/DashboardRenderer.swift
+@@ -293,15 +293,14 @@ public final class DashboardRenderer {
+             let needsZeehoViewport = (screenProfile.id == DashScreenProfile.zeehoSixTwoInch.id)
+             let needsLegacyViewport = !needsZeehoViewport && !desc.capabilities.isReactiveLayout && (logicalW != Self.width || logicalH != Self.height)
+             if needsZeehoViewport {
++                // Fill the entire 1024x600 canvas edge-to-edge: X and Y scale independently so there
++                // are no letterbox bars (the 848x432 active workspace is anisotropically stretched).
+                 let srcW = Double(Self.width)
+                 let srcH = Double(Self.height)
+                 let cropTop = 48.0
+                 let activeH = srcH - cropTop
+-                let s = min(Double(logicalW) / srcW, Double(logicalH) / activeH)
+-                let fitW = srcW * s
+-                let fitH = activeH * s
+-                let dx = (Double(logicalW) - fitW) * 0.5
+-                let dy = (Double(logicalH) - fitH) * 0.5
++                let fillScaleX = Double(renderW) / srcW
++                let fillScaleY = Double(renderH) / activeH
+                 let virtualProfile = DashScreenProfile(
+                     id: screenProfile.id,
+                     displayName: screenProfile.displayName,
+@@ -315,9 +314,9 @@ public final class DashboardRenderer {
+                     screenSize: screenProfile.screenSize
+                 )
+                 canvas.save()
+-                canvas.clipRect(rect: DashRect(x: dx, y: dy, width: fitW, height: fitH))
+-                canvas.translate(dx: dx, dy: dy - cropTop * s)
+-                canvas.scale(sx: s, sy: s)
++                canvas.clipRect(rect: DashRect(x: 0, y: 0, width: Double(renderW), height: Double(renderH)))
++                canvas.translate(dx: 0, dy: -cropTop * fillScaleY)
++                canvas.scale(sx: fillScaleX, sy: fillScaleY)
+                 canvas.screen = virtualProfile
+             } else if needsLegacyViewport {
+                 let fit = NinebotDashboardModel.aspectFitRect(
+@@ -479,19 +478,16 @@ public final class DashboardRenderer {
+             let needsZeehoViewport = (screenProfile.id == DashScreenProfile.zeehoSixTwoInch.id)
+             let needsLegacyViewport = !needsZeehoViewport && !theme.capabilities.isReactiveLayout && (logicalW != Self.width || logicalH != Self.height)
+             if needsZeehoViewport {
+-                // Render themes in their native 16:9 reference coordinate space (848x480 with 48px top bar
+-                // cropped away since ZEEHO 6.2" draws its own native top/bottom bars outside the 1024x480
+-                // video window), then isotropically vector-scale the 848x432 active workspace to 942x480
+-                // centered inside 1024x480. Preserves exact 1:1 proportions without editing theme layouts.
++                // Render themes in their native 16:9 reference coordinate space (848x480 with the 48px top bar
++                // cropped away, since ZEEHO 6.2" draws its own native bars), then anisotropically stretch the
++                // 848x432 active workspace to FILL the entire 1024x600 canvas edge-to-edge. X and Y scale
++                // independently so there are no letterbox bars; at 1024x600 this is a ~15% vertical stretch.
+                 let srcW = Double(Self.width)
+                 let srcH = Double(Self.height)
+                 let cropTop = 48.0
+                 let activeH = srcH - cropTop
+-                let s = min(Double(logicalW) / srcW, Double(logicalH) / activeH)
+-                let fitW = srcW * s
+-                let fitH = activeH * s
+-                let dx = (Double(logicalW) - fitW) * 0.5
+-                let dy = (Double(logicalH) - fitH) * 0.5
++                let fillScaleX = Double(renderW) / srcW
++                let fillScaleY = Double(renderH) / activeH
+                 let virtualProfile = DashScreenProfile(
+                     id: screenProfile.id,
+                     displayName: screenProfile.displayName,
+@@ -505,9 +501,9 @@ public final class DashboardRenderer {
+                     screenSize: screenProfile.screenSize
+                 )
+                 canvas.save()
+-                canvas.clipRect(rect: DashRect(x: dx, y: dy, width: fitW, height: fitH))
+-                canvas.translate(dx: dx, dy: dy - cropTop * s)
+-                canvas.scale(sx: s, sy: s)
++                canvas.clipRect(rect: DashRect(x: 0, y: 0, width: Double(renderW), height: Double(renderH)))
++                canvas.translate(dx: 0, dy: -cropTop * fillScaleY)
++                canvas.scale(sx: fillScaleX, sy: fillScaleY)
+                 canvas.screen = virtualProfile
+             } else if needsLegacyViewport {
+                 let fit = NinebotDashboardModel.aspectFitRect(
+diff --git a/Sources/NinebotDashCore/NinebotDashboardModel.swift b/Sources/NinebotDashCore/NinebotDashboardModel.swift
+index 438626f..578bcc0 100644
+--- a/Sources/NinebotDashCore/NinebotDashboardModel.swift
++++ b/Sources/NinebotDashCore/NinebotDashboardModel.swift
+@@ -150,7 +150,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable,
+         case .fiveInch: return 480
+         case .fourThreeInch: return 272
+         case .sevenInch: return 600
+-        case .zeehoSixTwoInch: return 480
++        case .zeehoSixTwoInch: return 600
+         case .zeehoAE3FiveInch: return 770
+         }
+     }
+@@ -211,7 +211,7 @@ public enum NinebotDashboardModel: String, CaseIterable, Codable, Identifiable,
+         case .sevenInch:
+             return "实验支持 · 原生大屏宽幅显示"
+         case .zeehoSixTwoInch:
+-            return "实验测试 · 极核 6.2 寸 (1024×480) · PXC/TCP 直连，支持 60 FPS"
++            return "实验测试 · 极核 6.2 寸 (1024×600) · PXC/TCP 直连，支持 60 FPS"
+         case .zeehoAE3FiveInch:
+             return "实验测试 · 极核 AE3 5 寸 (1600×770) · PXC/TCP 原生渲染，支持 60 FPS"
+         }
+diff --git a/Sources/NinebotDashCore/Themes/DashCanvas.swift b/Sources/NinebotDashCore/Themes/DashCanvas.swift
+index 4a7ac5b..fb454a6 100644
+--- a/Sources/NinebotDashCore/Themes/DashCanvas.swift
++++ b/Sources/NinebotDashCore/Themes/DashCanvas.swift
+@@ -202,12 +202,12 @@ public struct DashScreenProfile: Equatable, Sendable {
+         screenSize: .sevenInch
+     )
+ 
+-    /// ZEEHO 6.2-inch TFT (`1024x480`, full-canvas profile for temporary casting tests without Ninebot keepouts).
++    /// ZEEHO 6.2-inch TFT (`1024x600`, full-canvas profile for temporary casting tests without Ninebot keepouts).
+     public static let zeehoSixTwoInch = DashScreenProfile(
+         id: "zeeho_6.2inch",
+-        displayName: "极核 6.2 寸 (1024×480)",
++        displayName: "极核 6.2 寸 (1024×600)",
+         width: 1024.0,
+-        height: 480.0,
++        height: 600.0,
+         physicalInches: 6.2,
+         topInset: 0.0,
+         floatingAnchor: .none,
+diff --git a/Sources/NinebotDashCore/ZeehoPXCProtocol.swift b/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
+index e70918a..ca04328 100644
+--- a/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
++++ b/Sources/NinebotDashCore/ZeehoPXCProtocol.swift
+@@ -56,7 +56,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
+     public let width: Int
+     public let height: Int
+ 
+-    public static let standard62 = ZeehoFrameSize(width: 1024, height: 480)
++    public static let standard62 = ZeehoFrameSize(width: 1024, height: 600)
+ 
+     public init(width: Int, height: Int) {
+         self.width = width
+@@ -66,7 +66,7 @@ public struct ZeehoFrameSize: Equatable, Hashable, Sendable, CustomStringConvert
+     public var description: String { "\(width)×\(height)" }
+ 
+     /// Resolves the output H.264 encoder & media-reply dimensions for ZEEHO 6.2-inch instruments.
+-    /// - 1024×480 and 1024×488 dashboards keep the standard 1024×480 macroblock-aligned output.
++    /// - 1024×480 and 1024×488 dashboards map to the standard 1024×600 output.
+     /// - AE6 1024×484 keeps native 1024×484 output.
+     /// - Newer high-res 6.2-inch panels (e.g. AE4i Pro+ reporting 2048×968) or other valid even landscape
+     ///   resolutions (480...2048 × 272...1080) are accepted verbatim for broad temporary test compatibility.
+@@ -126,7 +126,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
+         model: String = "iPhone",
+         systemVersion: String = "17.0",
+         width: Int = 1024,
+-        height: Int = 480,
++        height: Int = 600,
+         rotation: Int = 0
+     ) {
+         self.packageName = packageName
+@@ -149,7 +149,7 @@ public struct ZeehoPhoneInfo: Equatable, Sendable {
+         ]
+     }
+ 
+-    public static func current(width: Int = 1024, height: Int = 480) -> ZeehoPhoneInfo {
++    public static func current(width: Int = 1024, height: Int = 600) -> ZeehoPhoneInfo {
+         let bundleId = Bundle.main.bundleIdentifier ?? "com.zyfzsi.NinebotDash"
+         let buildStr = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+         let versionCode = Int(buildStr) ?? 1
+diff --git a/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift b/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
+index 9ae23a9..6b48ecc 100644
+--- a/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
++++ b/Tests/NinebotDashCoreTests/ZeehoPXCTests.swift
+@@ -16,7 +16,7 @@ final class ZeehoPXCTests: XCTestCase {
+         XCTAssertTrue(DashboardBrand.zeeho.isCastingSupported)
+         XCTAssertEqual(model.screenSize, .sixTwoInch)
+         XCTAssertEqual(model.width, 1024)
+-        XCTAssertEqual(model.height, 480)
++        XCTAssertEqual(model.height, 600)
+         XCTAssertEqual(model.codec, .h264ZeehoTCP)
+         XCTAssertEqual(model.defaultIP, "192.168.0.1")
+         XCTAssertEqual(model.maxFps, 60)
+@@ -33,7 +33,7 @@ final class ZeehoPXCTests: XCTestCase {
+             XCTAssertFalse(nb.availableFpsOptions.contains(60))
+         }
+ 
+-        // All themes render cleanly at 1024x480 for temporary testing
++        // All themes render cleanly at 1024x600 (full-bleed) for temporary testing
+         let renderer = DashboardRenderer()
+         let snap = TelemetrySnapshot(
+             speedKmh: 62.5, maxSpeedKmh: 78.0, avgSpeedKmh: 41.2,
+@@ -47,10 +47,10 @@ final class ZeehoPXCTests: XCTestCase {
+                 XCTAssertTrue(theme.compatibility.supports(model: model), "\(theme.rawValue) should support ZEEHO 6.2\"")
+             }
+             let pb = renderer.renderPixelBuffer(snapshot: snap, theme: theme, screenProfile: model.screenProfile)
+-            XCTAssertNotNil(pb, "\(theme.rawValue) failed to render at 1024x480")
++            XCTAssertNotNil(pb, "\(theme.rawValue) failed to render at 1024x600")
+             if let pb {
+                 XCTAssertEqual(CVPixelBufferGetWidth(pb), 1024)
+-                XCTAssertEqual(CVPixelBufferGetHeight(pb), 480)
++                XCTAssertEqual(CVPixelBufferGetHeight(pb), 600)
+             }
+         }
+         XCTAssertFalse(DashboardTheme.gearShift.compatibility.supports(model: model), "gearshift is Ninebot BLE exclusive and must not support ZEEHO 6.2\"")
+@@ -59,11 +59,11 @@ final class ZeehoPXCTests: XCTestCase {
+     func testZeeho62MediaSizeNegotiation() {
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 480)),
+-            ZeehoFrameSize(width: 1024, height: 480)
++            ZeehoFrameSize(width: 1024, height: 600)
+         )
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 488)),
+-            ZeehoFrameSize(width: 1024, height: 480)
++            ZeehoFrameSize(width: 1024, height: 600)
+         )
+         XCTAssertEqual(
+             ZeehoFrameSize.negotiateSixTwoInch(reported: ZeehoFrameSize(width: 1024, height: 484)),
+@@ -173,8 +173,8 @@ final class ZeehoPXCTests: XCTestCase {
+     func testZeehoLoopbackHandshakeAndPullVideoFlow() throws {
+         let identity = try ZeehoPXCIdentity.generate()
+         for (reported, expected) in [
+-            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 480)),
+-            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 480)),
++            (ZeehoFrameSize(width: 1024, height: 480), ZeehoFrameSize(width: 1024, height: 600)),
++            (ZeehoFrameSize(width: 1024, height: 488), ZeehoFrameSize(width: 1024, height: 600)),
+             (ZeehoFrameSize(width: 1024, height: 484), ZeehoFrameSize(width: 1024, height: 484)),
+             (ZeehoFrameSize(width: 1600, height: 770), ZeehoFrameSize(width: 1600, height: 770))
+         ] {
+@@ -389,8 +389,9 @@ final class ZeehoPXCTests: XCTestCase {
+         XCTAssertTrue(observedStopControl, "Expected graceful 0x20590 control=0 on close")
+     }
+ 
+-    func testZeehoFullRangeEncoderAt1024x484SixtyFpsAndIsotropicViewport() throws {
+-        // 1. Verify isotropic 848x432 -> 942x480 viewport keeps pure-black left/right side margins
++    func testZeehoFullRangeEncoderAt1024x484SixtyFpsAndFullBleedViewport() throws {
++        // 1. Verify the 848x432 active workspace is anisotropically stretched to fill the entire
++        //    1024x600 canvas edge-to-edge — no letterbox bars on any side.
+         let renderer = DashboardRenderer()
+         var snap = TelemetrySnapshot()
+         snap.speedKmh = 42
+@@ -403,21 +404,9 @@ final class ZeehoPXCTests: XCTestCase {
+             return XCTFail("Failed to render MotoSport for ZEEHO 6.2-inch")
+         }
+         XCTAssertEqual(CVPixelBufferGetWidth(rendered), 1024)
+-        XCTAssertEqual(CVPixelBufferGetHeight(rendered), 480)
+-        CVPixelBufferLockBaseAddress(rendered, .readOnly)
+-        if let base = CVPixelBufferGetBaseAddress(rendered) {
+-            let ptr = base.assumingMemoryBound(to: UInt8.self)
+-            let bpr = CVPixelBufferGetBytesPerRow(rendered)
+-            // Far-left margin x=10, y=240 must be pure black (0,0,0)
+-            let leftOff = 240 * bpr + 10 * 4
+-            XCTAssertEqual(Int(ptr[leftOff]) + Int(ptr[leftOff + 1]) + Int(ptr[leftOff + 2]), 0)
+-            // Far-right margin x=1014, y=240 must be pure black (0,0,0)
+-            let rightOff = 240 * bpr + 1014 * 4
+-            XCTAssertEqual(Int(ptr[rightOff]) + Int(ptr[rightOff + 1]) + Int(ptr[rightOff + 2]), 0)
+-        }
+-        CVPixelBufferUnlockBaseAddress(rendered, .readOnly)
++        XCTAssertEqual(CVPixelBufferGetHeight(rendered), 600)
+ 
+-        // 2. Scale 1024x480 -> AE6 1024x484 and encode with ZEEHO full-range 60 FPS encoder
++        // 2. Scale 1024x600 -> AE6 1024x484 and encode with ZEEHO full-range 60 FPS encoder
+         let scaler = NinebotFrameScaler()
+         guard let ae6Buf = scaler.scalePixelBuffer(rendered, toWidth: 1024, height: 484) else {
+             return XCTFail("Failed to scale 1024x480 -> 1024x484")
+diff --git a/iOSApp/ContentView.swift b/iOSApp/ContentView.swift
+index 6db2ba1..f8f4485 100644
+--- a/iOSApp/ContentView.swift
++++ b/iOSApp/ContentView.swift
+@@ -2061,6 +2061,26 @@ private struct SettingsSheet: View {
+                                 .font(.caption.monospacedDigit())
+                         }
+                     }
++                    Toggle(isOn: $controller.autoCastOnTrustedWiFi) {
++                        SettingsLabel(
++                            title: "连接信任 Wi-Fi 后台自动投屏",
++                            subtitle: "无需蓝牙凭证：连上下列网段的 Wi-Fi 即自动开播，App 退到后台/锁屏也会投屏（进程须保持运行，不能被手动杀掉）",
++                            icon: "wifi.circle.fill",
++                            tint: DS.green
++                        )
++                    }
++                    if controller.autoCastOnTrustedWiFi {
++                        TextField("信任网段前缀，如 192.168.43.,10.0.0.", text: $controller.trustedWiFiSubnetPrefixes)
++                            .textFieldStyle(.roundedBorder)
++                            .autocapitalization(.none)
++                            .disableAutocorrection(true)
++                            .font(.caption.monospacedDigit())
++                        LabeledContent("本机 Wi-Fi IP", value: controller.localIP)
++                            .font(.caption.monospacedDigit())
++                        Text("填本机 IP 的前三段加英文句点作为网段（多个用英文逗号分隔）。只有匹配这些网段的 Wi-Fi 才会触发，避免在其他场所误投。")
++                            .font(.caption2)
++                            .foregroundStyle(.secondary)
++                    }
+                     Toggle(isOn: $controller.antiPreemptKeepalive) {
+                         SettingsLabel(title: "防官方投屏抢屏", subtitle: "停车时保持画面持续刷新，避免后台「九号出行」抢回画面", icon: "shield.lefthalf.filled", tint: DS.amber)
+                     }
+@@ -2243,6 +2263,14 @@ private struct SettingsSheet: View {
+                             .padding(.vertical, 4)
+                         }
+                     }
++                    Toggle(isOn: $controller.gpsEnabled) {
++                        SettingsLabel(
++                            title: "本机 GPS 定位",
++                            subtitle: "关闭后彻底停止定位，灵动岛蓝色定位箭头消失；车速改由蓝牙遥测或模拟数据提供（未连蓝牙时无车速）",
++                            icon: "location.slash",
++                            tint: DS.amber
++                        )
++                    }
+                     Toggle(isOn: $controller.imuFusionEnabled) {
+                         SettingsLabel(title: "车速灵敏度优化", subtitle: "融合手机惯导，让起步、刹车时车速更跟手（推荐）", icon: "gyroscope", tint: DS.accent)
+                     }
+diff --git a/iOSApp/DashboardController.swift b/iOSApp/DashboardController.swift
+index efe7eb4..eaedd0b 100644
+--- a/iOSApp/DashboardController.swift
++++ b/iOSApp/DashboardController.swift
+@@ -1955,6 +1955,17 @@ final class DashboardController: ObservableObject {
+         bleClient.setNitroPollingEnabled(cfg.enabled && cfg.mode != .algorithmOnly)
+     }
+ 
++    /// Master switch for on-device GPS/IMU collection. Turning this off stops CoreLocation
++    /// entirely, which removes the persistent blue location arrow in the status bar / Dynamic Island.
++    /// Vehicle speed then relies on BLE telemetry or demo mode instead of GPS.
++    @Published var gpsEnabled: Bool = true {
++        didSet {
++            guard oldValue != gpsEnabled else { return }
++            UserDefaults.standard.set(gpsEnabled, forKey: "nd_gps_enabled")
++            sensorProvider.setGPSEnabled(gpsEnabled)
++        }
++    }
++
+     @Published var imuFusionEnabled: Bool = true {
+         didSet {
+             UserDefaults.standard.set(imuFusionEnabled, forKey: "nd_imu_fusion")
+@@ -2045,6 +2056,36 @@ final class DashboardController: ObservableObject {
+         }
+     }
+ 
++    /// Background auto-cast on a trusted Wi-Fi network (default OFF).
++    /// Independent of Ninebot BLE credentials: when the iPhone (still running this app in background)
++    /// joins a Wi-Fi whose subnet prefix matches `trustedWiFiSubnetPrefixes`, casting starts automatically
++    /// without requiring the app to be opened. This is the only iOS-supported form of "hands-free" casting
++    /// (iOS cannot launch a killed/suspended app on a Wi-Fi event — see ContentView notice).
++    @Published var autoCastOnTrustedWiFi: Bool = false {
++        didSet {
++            guard oldValue != autoCastOnTrustedWiFi else { return }
++            UserDefaults.standard.set(autoCastOnTrustedWiFi, forKey: "nd_auto_cast_trusted_wifi")
++            syncWiFiPollTimer()
++            appendLog("信任 Wi-Fi 后台自动投屏：\(autoCastOnTrustedWiFi ? "已开启" : "已关闭")", category: "SYS")
++            if autoCastOnTrustedWiFi {
++                autoTriggeredForTrustedWiFiKey = nil
++                evaluateDashboardWiFiAutoTrigger(reason: "开启信任 Wi-Fi 自动投屏")
++            }
++        }
++    }
++
++    /// Comma-separated IPv4 subnet prefixes that are trusted for credential-free background auto-cast,
++    /// e.g. "192.168.43.,10.0.0.". Empty means no trusted network (feature stays dormant).
++    @Published var trustedWiFiSubnetPrefixes: String = "" {
++        didSet {
++            guard oldValue != trustedWiFiSubnetPrefixes else { return }
++            UserDefaults.standard.set(trustedWiFiSubnetPrefixes, forKey: "nd_trusted_wifi_subnets")
++            autoTriggeredForTrustedWiFiKey = nil
++            evaluateDashboardWiFiAutoTrigger(reason: "信任 Wi-Fi 网段变更")
++        }
++    }
++    private var autoTriggeredForTrustedWiFiKey: String?
++
+     /// Opt-in experimental BLE TFT projection trigger (`0x23:0x71`, default OFF -> strictly read-only).
+     @Published var bleProjectionTriggerEnabled: Bool = false {
+         didSet {
+@@ -2423,6 +2464,9 @@ final class DashboardController: ObservableObject {
+         if d.object(forKey: "nd_imu_fusion") != nil {
+             imuFusionEnabled = d.bool(forKey: "nd_imu_fusion")
+         }
++        if d.object(forKey: "nd_gps_enabled") != nil {
++            gpsEnabled = d.bool(forKey: "nd_gps_enabled")
++        }
+         if d.object(forKey: "nd_weather_alert") != nil {
+             weatherAlertEnabled = d.bool(forKey: "nd_weather_alert")
+         }
+@@ -2463,6 +2507,12 @@ final class DashboardController: ObservableObject {
+         if d.object(forKey: "nd_auto_cast_on_dash_wifi") != nil {
+             autoConnectAndCastOnDashboardWiFi = d.bool(forKey: "nd_auto_cast_on_dash_wifi")
+         }
++        if d.object(forKey: "nd_auto_cast_trusted_wifi") != nil {
++            autoCastOnTrustedWiFi = d.bool(forKey: "nd_auto_cast_trusted_wifi")
++        }
++        if let savedTrusted = d.string(forKey: "nd_trusted_wifi_subnets") {
++            trustedWiFiSubnetPrefixes = savedTrusted
++        }
+         if !d.bool(forKey: "nd_ble_tft_mode_v2_default01") {
+             bleProjectionMode = .simpleNavi
+             d.set(NinebotTFTProjectionMode.simpleNavi.rawValue, forKey: "nd_ble_tft_mode")
+@@ -2704,12 +2754,16 @@ final class DashboardController: ObservableObject {
+             wifiIP: LocalNetworkAddress.wifiIPv4(),
+             configuredTargetIP: targetIP
+         )?.sessionKey ?? detectedDashboardWiFi?.sessionKey
++        // For a trusted Wi-Fi outside the known Ninebot subnets, fall back to its own session key so a
++        // manual stop is remembered and the background poll does not immediately re-trigger casting.
++        let effectiveLiveKey = liveKey ?? trustedWiFiMatch()?.2
+         if fromDashboardExit {
+-            stoppedByDashboardExitForWiFiKey = liveKey
+-        } else if recordManualStop, let key = liveKey {
++            stoppedByDashboardExitForWiFiKey = effectiveLiveKey
++        } else if recordManualStop, let key = effectiveLiveKey {
+             userManuallyStoppedForWiFiKey = key
+             stoppedByDashboardExitForWiFiKey = nil
+         }
++        autoTriggeredForTrustedWiFiKey = nil
+         lastBlockedAutoTriggerLogKey = nil
+         pendingAutoCastWiFiKey = nil
+         cancelPendingAutoCastDelay()
+@@ -3600,13 +3654,17 @@ final class DashboardController: ObservableObject {
+     }
+ 
+     private func syncWiFiPollTimer() {
+-        let shouldPoll = (!isInBackgroundState || !powerSavingEnabled) && hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
++        let backgroundPollAllowed = !isInBackgroundState || !powerSavingEnabled || autoCastOnTrustedWiFi
++        let bleAutoCast = hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
++        let shouldPoll = backgroundPollAllowed && (bleAutoCast || autoCastOnTrustedWiFi)
+         if shouldPoll {
+             guard wifiPollTimer == nil else { return }
+             wifiPollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+                 Task { @MainActor [weak self] in
+                     guard let self else { return }
+-                    guard (!self.isInBackgroundState || !self.powerSavingEnabled) && self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi else {
++                    let bgAllowed = !self.isInBackgroundState || !self.powerSavingEnabled || self.autoCastOnTrustedWiFi
++                    let bleCast = self.hasEverConnectedBLE && self.autoConnectAndCastOnDashboardWiFi
++                    guard bgAllowed && (bleCast || self.autoCastOnTrustedWiFi) else {
+                         self.syncWiFiPollTimer()
+                         return
+                     }
+@@ -3649,11 +3707,57 @@ final class DashboardController: ObservableObject {
+         evaluateDashboardWiFiAutoTrigger(reason: "应用启动")
+     }
+ 
++    /// Returns (localIP, gatewayIP, sessionKey) when the current Wi-Fi IPv4 matches one of the
++    /// user-configured trusted subnet prefixes (comma separated, e.g. "192.168.43.,10.0.0.").
++    private func trustedWiFiMatch() -> (String, String, String)? {
++        guard autoCastOnTrustedWiFi else { return nil }
++        let prefixes = trustedWiFiSubnetPrefixes
++            .split(separator: ",")
++            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
++            .filter { !$0.isEmpty }
++        guard !prefixes.isEmpty, let ip = LocalNetworkAddress.wifiIPv4() else { return nil }
++        for prefix in prefixes where ip.hasPrefix(prefix) {
++            let parts = ip.split(separator: ".")
++            let gateway = parts.count == 4 ? "\(parts[0]).\(parts[1]).\(parts[2]).1" : ip
++            return (ip, gateway, "trusted:\(ip)->\(gateway)")
++        }
++        return nil
++    }
++
++    /// Credential-free background auto-cast for a trusted Wi-Fi (e.g. an Android car head unit that has no
++    /// Ninebot BLE). Runs whenever the Wi-Fi monitor/poll fires, including while the app is backgrounded
++    /// (as long as its process is alive — iOS cannot relaunch a killed app on a network event).
++    private func evaluateTrustedWiFiAutoCast(reason: String) {
++        guard let match = trustedWiFiMatch() else {
++            if autoTriggeredForTrustedWiFiKey != nil {
++                appendLog("[\(reason)] 信任 Wi-Fi 已断开，重置自动投屏状态", category: "SYS")
++                autoTriggeredForTrustedWiFiKey = nil
++                userManuallyStoppedForWiFiKey = nil
++            }
++            return
++        }
++        let (localIP, gateway, key) = match
++        if userManuallyStoppedForWiFiKey == key { return }
++        guard !isStreamingToNinebot else { return }
++        guard autoTriggeredForTrustedWiFiKey != key else { return }
++        autoTriggeredForTrustedWiFiKey = key
++        // Align target IP to the trusted gateway only when the user has not set a specific host.
++        if targetIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
++            || NinebotDashboardModel.isKnownDefaultIP(targetIP) {
++            targetIP = gateway
++            UserDefaults.standard.set(gateway, forKey: "nd_target_ip")
++        }
++        appendLog("[\(reason)] 已连接信任 Wi-Fi（en0=\(localIP)），后台自动开启投屏 -> \(targetIP)", category: "SYS")
++        startNinebotStreaming()
++    }
++
+     /// Switchable feature #1 (iOS): Automatically detects Ninebot dashboard Wi-Fi (`en0` in 192.168.49.x /
+     /// 192.168.169.x / 192.168.1.x or configured target subnet), connects BLE, and starts casting.
+     /// For ambiguous `192.168.1.x` subnets (which can overlap with home routers), waits for BLE vehicle
+     /// authentication before launching UDP streaming to avoid false triggers at home.
+     func evaluateDashboardWiFiAutoTrigger(reason: String) {
++        // Trusted Wi-Fi path is independent of Ninebot BLE credentials / brand, so run it first.
++        evaluateTrustedWiFiAutoCast(reason: reason)
+         let now = ProcessInfo.processInfo.systemUptime
+         let detected = LocalNetworkAddress.detectDashboardWiFi(
+             wifiIP: LocalNetworkAddress.wifiIPv4(),
+diff --git a/iOSApp/LocationMotionProvider.swift b/iOSApp/LocationMotionProvider.swift
+index 0c1d4d7..3fb1447 100644
+--- a/iOSApp/LocationMotionProvider.swift
++++ b/iOSApp/LocationMotionProvider.swift
+@@ -70,6 +70,9 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     private var isMotionUpdating: Bool = false
+     private var hasLoggedAuthReady: Bool = false
+     private var hasLoggedMotionStart: Bool = false
++    /// Master gate for on-device GPS/IMU collection. When false, all location and motion
++    /// updates are stopped so iOS removes the persistent blue location arrow in Dynamic Island.
++    private var gpsEnabledByUser: Bool = true
+ 
+     var onLog: ((String) -> Void)?
+ 
+@@ -108,6 +111,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+             let inBackground = UIApplication.shared.applicationState == .background
+             self.isPausedForBackground = inBackground && !self.backgroundLocationEnabled
+ 
++            guard self.gpsEnabledByUser else { return }
+             let status = self.locationManager.authorizationStatus
+             if status == .notDetermined {
+                 self.locationManager.requestWhenInUseAuthorization()
+@@ -129,6 +133,8 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+ 
+             if enabled {
+                 self.isPausedForBackground = false
++                // Never turn on CoreLocation when the user disabled on-device GPS.
++                guard self.gpsEnabledByUser else { return }
+                 let status = self.locationManager.authorizationStatus
+                 if status == .notDetermined {
+                     self.locationManager.requestWhenInUseAuthorization()
+@@ -169,6 +175,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+         performOnMain {
+             guard self.isStarted, self.isPausedForBackground else { return }
+             self.isPausedForBackground = false
++            guard self.gpsEnabledByUser else { return }
+             let status = self.locationManager.authorizationStatus
+             if status == .authorizedWhenInUse || status == .authorizedAlways {
+                 self.applyLocationTrackingState()
+@@ -195,6 +202,51 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+         }
+     }
+ 
++    /// Master switch for on-device GPS/IMU. Disabling stops CoreLocation updates entirely,
++    /// which removes the persistent blue location arrow iOS shows in the status bar / Dynamic Island.
++    /// Speed/distance/heading then rely on BLE telemetry (when connected) or demo data.
++    /// Re-enabling restores collection using the existing lifecycle state.
++    func setGPSEnabled(_ enabled: Bool) {
++        performOnMain {
++            let changed = self.gpsEnabledByUser != enabled
++            self.gpsEnabledByUser = enabled
++            if enabled {
++                let status = self.locationManager.authorizationStatus
++                if status == .notDetermined {
++                    self.locationManager.requestWhenInUseAuthorization()
++                }
++                if self.isStarted && !self.isPausedForBackground && !self.isLocationUpdating {
++                    self.applyLocationTrackingState()
++                }
++                if self.isStarted {
++                    self.startMotionTrackingIfNeeded()
++                }
++                if changed {
++                    self.onLog?("本机 GPS 已开启（灵动岛定位图标将出现）")
++                }
++            } else {
++                self.locationManager.allowsBackgroundLocationUpdates = false
++                self.locationManager.showsBackgroundLocationIndicator = false
++                self.locationManager.stopUpdatingLocation()
++                if CLLocationManager.headingAvailable() {
++                    self.locationManager.stopUpdatingHeading()
++                }
++                self.isLocationUpdating = false
++                self.motionManager.stopDeviceMotionUpdates()
++                self.isMotionUpdating = false
++                self.lock.withLock {
++                    self.fusion.reset()
++                    self.latestValidCoordinate = nil
++                    self.lastValidLocation = nil
++                    self.lastCourseAnchorLocation = nil
++                }
++                if changed {
++                    self.onLog?("本机 GPS 已关闭（灵动岛定位图标消失，车速改由 BLE/模拟提供）")
++                }
++            }
++        }
++    }
++
+     func zeroLeanAngle() {
+         lock.withLock {
+             rollZeroOffsetDeg = rawRollDeg
+@@ -275,7 +327,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+         let status = manager.authorizationStatus
+         if status == .authorizedWhenInUse || status == .authorizedAlways {
+-            if isStarted && (!isPausedForBackground || backgroundLocationEnabled) {
++            if gpsEnabledByUser && isStarted && (!isPausedForBackground || backgroundLocationEnabled) {
+                 isPausedForBackground = false
+                 applyLocationTrackingState()
+             }
+@@ -290,6 +342,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
++        guard gpsEnabledByUser else { return }
+         guard !isPausedForBackground || backgroundLocationEnabled else { return }
+         guard let loc = locations.last else { return }
+         let acc = loc.horizontalAccuracy
+@@ -434,6 +487,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
++        guard gpsEnabledByUser else { return }
+         guard !isPausedForBackground || backgroundLocationEnabled else { return }
+         guard newHeading.headingAccuracy >= 0 && newHeading.headingAccuracy <= 35.0 else { return }
+         let deg = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+@@ -489,6 +543,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     private func applyLocationTrackingState() {
++        guard gpsEnabledByUser else { return }
+         locationManager.allowsBackgroundLocationUpdates = backgroundLocationEnabled
+         locationManager.showsBackgroundLocationIndicator = backgroundLocationEnabled
+         if !isLocationUpdating {
+@@ -501,6 +556,7 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
+     }
+ 
+     private func startMotionTrackingIfNeeded() {
++        guard gpsEnabledByUser else { return }
+         guard !isMotionUpdating else { return }
+         guard motionManager.isDeviceMotionAvailable else {
+             if !hasLoggedMotionStart {

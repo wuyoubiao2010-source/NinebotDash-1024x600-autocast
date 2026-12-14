@@ -1,0 +1,257 @@
+diff --git a/App/ReceiverViewController.swift b/App/ReceiverViewController.swift
+index 7eed057..342c21f 100644
+--- a/App/ReceiverViewController.swift
++++ b/App/ReceiverViewController.swift
+@@ -232,6 +232,19 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+     private var instrumentAutoStartSuppressed: String?
+     private var instrumentAutoStartGeneration = UUID()
+ 
++    // MARK: 信任 Wi-Fi 后台无感投屏（独立于仪表探测自动启动）
++    /// Opt-in switch: when the iPhone joins a trusted Wi-Fi (subnet prefix or SSID),
++    /// start the current output automatically, including while the app is backgrounded
++    /// (as long as the process stays alive via BackgroundKeepAlive).
++    private let trustedWiFiAutoCastSwitch = UISwitch()
++    private let trustedWiFiSubnetsField = UITextField()
++    private let trustedWiFiSSIDsField = UITextField()
++    private var trustedWiFiPollTimer: Timer?
++    private var trustedWiFiAutoTriggeredKey: String?
++    private var trustedWiFiManualStopKey: String?
++    private var trustedWiFiSSID: String?
++    private var trustedWiFiProbing = false
++
+     /// 春风 5 寸 / 6.2 寸共用地址与端口，只有画面规格不同。
+     private var cfmotoProfile: CfmotoProfile? {
+         switch outputMode {
+@@ -653,7 +666,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+             if !running, !waitingForNetwork { endProjectionActivity() }
+         case .stop:
+             pendingRestartReason = nil
+-            stop()
++            stop(byUser: true)
+         }
+     }
+ 
+@@ -1339,12 +1352,19 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+         }
+         #endif
+         wifiPathMonitor.pathUpdateHandler = { [weak self] _ in
+-            DispatchQueue.main.async { self?.refreshNetworkAddresses() }
++            DispatchQueue.main.async {
++                self?.refreshNetworkAddresses()
++                self?.refreshTrustedWiFiSSID()
++                self?.evaluateTrustedWiFiAutoCast(reason: CWL("Wi-Fi 网络变化"))
++            }
+         }
+         wifiPathMonitor.start(queue: DispatchQueue(label: "CarWithin.wifiPath"))
++        syncTrustedWiFiPollTimer()
+         loadIdentity()
+         loadWiFiPassword()
+         modeChanged()
++        refreshTrustedWiFiSSID()
++        evaluateTrustedWiFiAutoCast(reason: CWL("应用启动"))
+         #if targetEnvironment(macCatalyst)
+         log(CWL("正在 Mac Catalyst 上运行原生 UIKit 接收端"))
+         #elseif targetEnvironment(simulator)
+@@ -2215,7 +2235,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+     }
+ 
+     @objc private func toggleReceiver() {
+-        if running || waitingForNetwork { stop(); return }
++        if running || waitingForNetwork { stop(byUser: true); return }
+         stopVogeTestPattern()
+         let startupAt = ProcessInfo.processInfo.systemUptime
+         if modeControl.selectedSegmentIndex == 1 {
+@@ -2547,12 +2567,18 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+     }
+ 
+     private func stop(keepVehicleNavigation: Bool = false, preservingBackgroundAudio: Bool = false,
+-                      preservingProjectionActivity: Bool = false, allowInstrumentAutoRestart: Bool = false) {
++                      preservingProjectionActivity: Bool = false, allowInstrumentAutoRestart: Bool = false,
++                      byUser: Bool = false) {
+         if !preservingProjectionActivity { endProjectionActivity() }
+         handlebarBluetooth.stop()
+         if !keepVehicleNavigation { stopVehicleProjection() }
+         instrumentAutoStartGeneration = UUID()
+         instrumentAutoStartSuppressed = allowInstrumentAutoRestart ? nil : instrumentAutoStartEndpoint()?.key
++        // 用户手动停止后，同一信任网络不再自动投屏，避免与用户意图冲突。
++        if byUser, trustedWiFiAutoCastSwitch.isOn {
++            trustedWiFiManualStopKey = trustedWiFiMatch()?.2
++            if trustedWiFiManualStopKey == nil { trustedWiFiAutoTriggeredKey = nil }
++        }
+         if !keepVehicleNavigation {
+             antBMS.setReceiving(false)
+         }
+@@ -2722,6 +2748,129 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+             }
+         }
+     }
++    // MARK: - 信任 Wi-Fi 后台无感投屏
++
++    private static let trustedWiFiAutoCastKey = "trustedWiFiAutoCast"
++    private static let trustedWiFiSubnetsKey = "trustedWiFiSubnets"
++    private static let trustedWiFiSSIDsKey = "trustedWiFiSSIDs"
++
++    /// 开关变化：持久化、启动/停止轮询、重置抑制状态。开启时强制打开后台保活，
++    /// 否则进程进入后台约 10 秒后被系统挂起，无法触发后台投屏。
++    @objc private func trustedWiFiAutoCastChanged(_ sender: UISwitch) {
++        let enabled = sender.isOn
++        UserDefaults.standard.set(enabled, forKey: Self.trustedWiFiAutoCastKey)
++        trustedWiFiAutoTriggeredKey = nil
++        trustedWiFiManualStopKey = nil
++        if enabled {
++            keepAliveSwitch.setOn(true, animated: false)
++            UserDefaults.standard.set(true, forKey: "backgroundKeepAlive")
++            if !keepAlive.isRunning { keepAlive.start() }
++        }
++        syncTrustedWiFiPollTimer()
++        log(CWL("信任 Wi-Fi 后台无感投屏：{1}", [enabled ? CWL("已开启") : CWL("已关闭")]))
++        if enabled {
++            refreshTrustedWiFiSSID()
++            evaluateTrustedWiFiAutoCast(reason: CWL("开启开关"))
++        }
++    }
++
++    @objc private func trustedWiFiFieldsChanged(_ sender: UITextField) {
++        let key = sender === trustedWiFiSubnetsField ? Self.trustedWiFiSubnetsKey : Self.trustedWiFiSSIDsKey
++        UserDefaults.standard.set(sender.text ?? "", forKey: key)
++        trustedWiFiAutoTriggeredKey = nil
++        trustedWiFiManualStopKey = nil
++        evaluateTrustedWiFiAutoCast(reason: CWL("信任网络配置变化"))
++    }
++
++    /// 后台读取当前 SSID 并缓存（网段匹配不依赖 SSID，SSID 优先匹配用）。
++    private func refreshTrustedWiFiSSID() {
++        guard canDetectWiFiName, !trustedWiFiProbing else { return }
++        let authorization = locationManager.authorizationStatus
++        guard authorization == .authorizedWhenInUse || authorization == .authorizedAlways else { return }
++        trustedWiFiProbing = true
++        NEHotspotNetwork.fetchCurrent { [weak self] network in
++            DispatchQueue.main.async {
++                guard let self else { return }
++                self.trustedWiFiProbing = false
++                if let ssid = network?.ssid, !ssid.isEmpty { self.trustedWiFiSSID = ssid }
++            }
++        }
++    }
++
++    /// 开启开关后维持一个 2 秒轮询，使后台也能评估（只要进程还活着）。
++    private func syncTrustedWiFiPollTimer() {
++        guard trustedWiFiAutoCastSwitch.isOn else {
++            trustedWiFiPollTimer?.invalidate(); trustedWiFiPollTimer = nil
++            return
++        }
++        guard trustedWiFiPollTimer == nil else { return }
++        trustedWiFiPollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
++            guard let self else { return }
++            // RunLoop common mode lets the timer fire while scrolling settings and in background.
++            self.evaluateTrustedWiFiAutoCast(reason: CWL("Wi-Fi 状态巡检"))
++        }
++        RunLoop.main.add(trustedWiFiPollTimer!, forMode: .common)
++    }
++
++    /// 返回 (localIP, gateway, sessionKey) when the current Wi-Fi matches any configured
++    /// trusted subnet prefix (e.g. "192.168.43.,10.0.0.") or trusted SSID.
++    private func trustedWiFiMatch() -> (String, String, String)? {
++        guard trustedWiFiAutoCastSwitch.isOn else { return nil }
++        let subnets = (UserDefaults.standard.string(forKey: Self.trustedWiFiSubnetsKey) ?? "")
++            .split(separator: ",")
++            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
++            .filter { !$0.isEmpty }
++        let ssids = (UserDefaults.standard.string(forKey: Self.trustedWiFiSSIDsKey) ?? "")
++            .split(separator: ",")
++            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
++            .filter { !$0.isEmpty }
++        guard !subnets.isEmpty || !ssids.isEmpty else { return nil }
++        guard let ip = ReceiverConfiguration.wifiIPv4Address() else { return nil }
++
++        var matchedBy = ""
++        if subnets.contains(where: { ip.hasPrefix($0) }) {
++            matchedBy = "subnet"
++        } else if let ssid = trustedWiFiSSID, ssids.contains(where: { $0.caseInsensitiveCompare(ssid) == .orderedSame }) {
++            matchedBy = "ssid"
++        }
++        guard !matchedBy.isEmpty else { return nil }
++        let parts = ip.split(separator: ".")
++        let gateway = parts.count == 4 ? "\(parts[0]).\(parts[1]).\(parts[2]).1" : ip
++        let ssidPart = trustedWiFiSSID.map { ":\($0)" } ?? ""
++        return (ip, gateway, "trusted:\(matchedBy):\(ip)\(ssidPart)->\(gateway)")
++    }
++
++    /// Runs on every Wi-Fi monitor/poll event, including while backgrounded (process must stay alive).
++    /// No credential / BLE / instrument probe needed: a trusted network alone starts casting,
++    /// reusing the currently selected output profile and its saved address.
++    private func evaluateTrustedWiFiAutoCast(reason: String) {
++        guard trustedWiFiAutoCastSwitch.isOn else { return }
++        guard let match = trustedWiFiMatch() else {
++            if trustedWiFiAutoTriggeredKey != nil || trustedWiFiManualStopKey != nil {
++                log("[\(reason)] 已离开信任 Wi-Fi，重置自动投屏状态")
++                trustedWiFiAutoTriggeredKey = nil
++                trustedWiFiManualStopKey = nil
++            }
++            return
++        }
++        let (localIP, gateway, key) = match
++        if trustedWiFiManualStopKey == key { return }
++        guard !running, !waitingForNetwork else { return }
++        guard identity != nil, modeControl.selectedSegmentIndex == 1 else { return }
++        guard trustedWiFiAutoTriggeredKey != key else { return }
++        trustedWiFiAutoTriggeredKey = key
++        if !keepAlive.isRunning { keepAlive.start() }
++        log("[\(reason)] 已连接信任 Wi-Fi（en0=\(localIP)，网关=\(gateway)），后台自动启动本机 CarPlay")
++        // `handleProjectionCommand(.start)` is gated to foregroundActive, so start directly
++        // through the same path the instrument auto-start uses. Works in background too.
++        if presentedViewController != nil { dismiss(animated: false) }
++        instrumentAutoStartSuppressed = nil
++        modeControl.selectedSegmentIndex = 1
++        modeChanged()
++        toggleReceiver()
++        if !running, !waitingForNetwork { endProjectionActivity() }
++    }
++
+     @objc private func modeChanged() {
+         stopVogeTestPattern()
+         ensureInstrumentAutoStartTimer()
+@@ -2990,6 +3139,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+     @objc private func foregrounded() {
+         ensureInstrumentAutoStartTimer()
+         refreshNetworkAddresses()
++        refreshTrustedWiFiSSID()
++        evaluateTrustedWiFiAutoCast(reason: CWL("回到前台"))
+         guard running else {
+             if !waitingForNetwork { modeChanged() }
+             return
+@@ -3105,6 +3256,16 @@ extension ReceiverViewController {
+         pictureInPictureTiming.addTarget(self, action: #selector(pictureInPictureTimingChanged), for: .valueChanged)
+         keepAliveSwitch.isOn = defaults.object(forKey: "backgroundKeepAlive") as? Bool ?? true
+         keepAliveSwitch.addTarget(self, action: #selector(keepAliveChanged), for: .valueChanged)
++        // 信任 Wi-Fi 后台无感投屏（独立于仪表探测自动启动）
++        trustedWiFiAutoCastSwitch.isOn = defaults.bool(forKey: Self.trustedWiFiAutoCastKey)
++        trustedWiFiAutoCastSwitch.addTarget(self, action: #selector(trustedWiFiAutoCastChanged(_:)), for: .valueChanged)
++        trustedWiFiSubnetsField.text = defaults.string(forKey: Self.trustedWiFiSubnetsKey) ?? ""
++        trustedWiFiSSIDsField.text = defaults.string(forKey: Self.trustedWiFiSSIDsKey) ?? ""
++        trustedWiFiSubnetsField.placeholder = CWL("如 192.168.43.,10.0.0.")
++        trustedWiFiSSIDsField.placeholder = CWL("如 MyBike,Car-Hotspot")
++        for field in [trustedWiFiSubnetsField, trustedWiFiSSIDsField] {
++            field.addTarget(self, action: #selector(trustedWiFiFieldsChanged(_:)), for: .editingDidEnd)
++        }
+         let savedOutput = defaults.object(forKey: "headUnitOutputV2") as? Int
+         let previousOutput = defaults.object(forKey: "headUnitOutput") as? Int
+         let legacyOutput: HeadUnitOutput = defaults.bool(forKey: "carLifeEnabled") ? .carLife : .browser
+@@ -4840,8 +5001,16 @@ extension ReceiverViewController {
+         ])
+     }
+ 
++    private func trustedWiFiAutoCastSection() -> SettingsSection {
++        SettingsSection(CWL("信任 Wi-Fi 后台无感投屏"), footer: CWL("默认关闭。开启后会自动打开「锁屏与后台继续运行」以在后台保活。iPhone 连上任一信任网络（网段前缀或 Wi-Fi 名称匹配）即自动按当前输出档位启动本机 CarPlay，无需手动打开。iOS 无法在被杀掉后由网络事件重新拉起 App，需保证进程存活。手动停止后同一网络不再自动启动，离开该网络后恢复。"), [
++            .control(CWL("连上信任 Wi-Fi 自动投屏"), icon: ("wifi", .systemGreen), trustedWiFiAutoCastSwitch),
++            .field(CWL("信任网段前缀"), trustedWiFiSubnetsField),
++            .field(CWL("信任 Wi-Fi 名称"), trustedWiFiSSIDsField)
++        ])
++    }
++
+     private func experimentSections() -> [SettingsSection] {
+-        var sections = [instrumentAutoStartSection(control: instrumentAutoStartSwitch), SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
++        var sections = [instrumentAutoStartSection(control: instrumentAutoStartSwitch), trustedWiFiAutoCastSection(), SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
+             .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.statusLabel.text }) { [unowned self] in
+                 self.testSameDeviceTransport()
+             }

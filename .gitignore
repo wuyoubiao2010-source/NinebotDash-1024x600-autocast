@@ -26,3 +26,8 @@ AndroidApp/.idea/
 # Local AI / Agent guidelines
 AGENTS.md
 Tools/__pycache__/
+
+# V1.8.7 full backup: include all built installers in releases/ despite global *.ipa/*.apk ignore
+!releases/*.ipa
+!releases/*.ipa.sha256
+!releases/*.apk
