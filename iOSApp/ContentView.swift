@@ -137,6 +137,13 @@ struct ContentView: View {
     @State private var exportedShareItem: ShareableURL?
     @State private var homeViewportHeight: CGFloat = 0
 
+    /// V1.8.7: 任一设置类 sheet 显示时暂停底层渲染，把主线程让给 Form 滑动手势。
+    /// 布尔聚合使 sheet 叠加/切换（设置页内再 push 电量/蓝牙页）时不会来回抖动计数。
+    private var settingsOverlayPresented: Bool {
+        showSettings || vehicleBluetoothPage != nil || showControllerSettings
+            || showBatterySettings || showNavigationSheet
+    }
+
     private func switchPrimaryTab(_ tab: HomePrimaryTab) {
         let changed = primaryTab != tab
         if tab == .themes {
@@ -235,6 +242,16 @@ struct ContentView: View {
         .background(PanelWindowAppearance(style: panelAppearance.interfaceStyle).frame(width: 0, height: 0))
         .animation(.easeInOut(duration: 0.2), value: controller.showWelcomeNotice)
         .animation(.easeInOut(duration: 0.2), value: controller.showWhatsNew)
+        .onChange(of: settingsOverlayPresented) { presented in
+            if presented {
+                controller.beginSettingsOverlay()
+            } else {
+                controller.endSettingsOverlay()
+            }
+        }
+        .onAppear {
+            if settingsOverlayPresented { controller.beginSettingsOverlay() }
+        }
         .onOpenURL { url in
             let ext = url.pathExtension.lowercased()
             guard ext == "zip" || ext == "ndtheme" else { return }

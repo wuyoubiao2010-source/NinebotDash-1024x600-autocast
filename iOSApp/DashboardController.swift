@@ -2787,6 +2787,12 @@ final class DashboardController: ObservableObject {
     private var disableDemoOnceBLEConnects: Bool = false
     private var disableDemoOnceControllerConnects: Bool = false
     private var isInBackgroundState: Bool = false
+
+    /// V1.8.7: 设置类 sheet 覆盖计数器。设置页弹出时底层仪表仍需渲染（投屏/预览），
+    /// 但用户此刻在看设置界面，底层 25FPS 离屏矢量渲染只会抢占主线程导致 Form 滑动掉帧。
+    /// 用计数器支持 sheet 叠加（设置页内 push 子页 / 多个 sheet 同时打开）。
+    private var settingsOverlayDepth: Int = 0
+    private var isSettingsOverlayActive: Bool = false
     private var hasTriggeredInitialUpdateCheck: Bool = false
     private let pairingEpochLock = NSLock()
     private var _pairingSessionEpoch: UInt64 = 0
@@ -4128,16 +4134,39 @@ final class DashboardController: ObservableObject {
         lifecycleObservers.append(contentsOf: [fg, active, bg])
     }
 
+    /// V1.8.7: 设置类 sheet 出现/消失时调用。覆盖期间若没有对外投屏也没有 HTTP 预览客户端，
+    /// 暂停底层渲染管线，释放主线程给 Form 滑动手势，消除掉帧不跟手。
+    /// 正在投屏到车机或有局域网预览客户端时保持渲染，避免车机画面中断。
+    func beginSettingsOverlay() {
+        settingsOverlayDepth += 1
+        guard settingsOverlayDepth == 1 else { return }
+        isSettingsOverlayActive = true
+        syncBackgroundPowerState()
+    }
+
+    func endSettingsOverlay() {
+        guard settingsOverlayDepth > 0 else { return }
+        settingsOverlayDepth -= 1
+        guard settingsOverlayDepth == 0 else { return }
+        isSettingsOverlayActive = false
+        flushDeferredLogs()
+        syncBackgroundPowerState()
+    }
+
     private func syncBackgroundPowerState() {
         let appForeground = !isInBackgroundState
         let hasHTTPClients = previewServer.hasActiveStreamClients
         let streamerReady = isStreamingToNinebot && streamer.acceptsVideoFrames
-        let needRender = BackgroundPowerPolicy.shouldRunRenderLoop(
+        var needRender = BackgroundPowerPolicy.shouldRunRenderLoop(
             appForeground: appForeground,
             isStreaming: isStreamingToNinebot,
             streamerAcceptsVideoFrames: streamerReady,
             hasHTTPStreamClients: hasHTTPClients
         )
+        // V1.8.7: 设置 sheet 覆盖且无任何对外输出消费者时，停掉底层渲染，把主线程让给滑动手势。
+        if isSettingsOverlayActive && !isStreamingToNinebot && !hasHTTPClients {
+            needRender = false
+        }
         pipeline.setPaused(!needRender)
 
         let bleStandby = BackgroundPowerPolicy.shouldUseBLEBackgroundStandby(
@@ -5064,10 +5093,27 @@ final class DashboardController: ObservableObject {
         }
     }
 
+    /// V1.8.7: 设置 sheet 覆盖期间暂存日志行，避免高频 @Published logs 变化触发大 Form 重算。
+    private var deferredLogLines: [String] = []
+
     func appendLog(_ message: String, category: String = "APP") {
         let line = logStore.append(message, category: category)
         let displayLine = redactDiagnosticLogs ? DiagnosticLogSanitizer.redact(line) : line
+        if isSettingsOverlayActive {
+            // 设置页滑动时暂缓推送到 @Published logs，关闭设置页后一次性合并，日志不丢。
+            deferredLogLines.append(displayLine)
+            return
+        }
         logs.append(displayLine)
+        if logs.count > 1500 {
+            logs.removeFirst(logs.count - 1500)
+        }
+    }
+
+    private func flushDeferredLogs() {
+        guard !deferredLogLines.isEmpty else { return }
+        logs.append(contentsOf: deferredLogLines)
+        deferredLogLines.removeAll(keepingCapacity: true)
         if logs.count > 1500 {
             logs.removeFirst(logs.count - 1500)
         }
