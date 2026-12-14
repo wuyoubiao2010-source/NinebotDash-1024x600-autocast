@@ -82,7 +82,7 @@ final class BYDBMSTests: XCTestCase {
     // MARK: - ASCII response framing
 
     func testParseResponseFrameValid() {
-        let registers = makeRegisters()
+        let registers = Self.makeRegisters()
         let payload = Array(registers[0..<60])
         let canonical = Self.makeCanonicalResponse(payload: payload)
         XCTAssertEqual(BYDBMSDriver.parseResponseFrame(canonical), payload)
@@ -104,16 +104,16 @@ final class BYDBMSTests: XCTestCase {
             registers, into: &telemetry, now: Date(), uptime: 10)
         XCTAssertTrue(ok)
         XCTAssertEqual(telemetry.socPercent, 100)
-        XCTAssertEqual(telemetry.packVoltageVolts, 51.1, accuracy: 0.01)
-        XCTAssertEqual(telemetry.currentAmps, -15.0, accuracy: 0.01)
-        XCTAssertEqual(telemetry.designCapacityAh, 24.0, accuracy: 0.01)
-        XCTAssertEqual(telemetry.remainingCapacityAh, 20.0, accuracy: 0.01)
+        XCTAssertEqual(telemetry.packVoltageVolts ?? -1, 51.1, accuracy: 0.01)
+        XCTAssertEqual(telemetry.currentAmps ?? -1, -15.0, accuracy: 0.01)
+        XCTAssertEqual(telemetry.designCapacityAh ?? -1, 24.0, accuracy: 0.01)
+        XCTAssertEqual(telemetry.remainingCapacityAh ?? -1, 20.0, accuracy: 0.01)
         XCTAssertEqual(telemetry.cycleCount, 7)
         XCTAssertEqual(telemetry.cellCount, 15)
         XCTAssertEqual(telemetry.cellVoltagesVolts.count, 15)
-        XCTAssertEqual(telemetry.cellVoltagesVolts.first, 3.405, accuracy: 0.001)
-        XCTAssertEqual(telemetry.mosfetTempC, 26.0, accuracy: 0.01)
-        XCTAssertEqual(telemetry.temperaturesC.first, 24.1, accuracy: 0.01)
+        XCTAssertEqual(telemetry.cellVoltagesVolts.first ?? -1, 3.405, accuracy: 0.001)
+        XCTAssertEqual(telemetry.mosfetTempC ?? -1, 26.0, accuracy: 0.01)
+        XCTAssertEqual(telemetry.temperaturesC.first ?? -1, 24.1, accuracy: 0.01)
         XCTAssertEqual(telemetry.detectedKind, .byd)
         XCTAssertEqual(telemetry.detectedProtocolLabel, BYDBMSDriver.protocolLabel)
         XCTAssertNotNil(telemetry.lastUpdatedAt)
@@ -161,7 +161,7 @@ final class BYDBMSTests: XCTestCase {
             }
         }
         XCTAssertEqual(telemetry.socPercent, 100)
-        XCTAssertEqual(telemetry.packVoltageVolts, 51.1, accuracy: 0.01)
+        XCTAssertEqual(telemetry.packVoltageVolts ?? -1, 51.1, accuracy: 0.01)
         XCTAssertEqual(telemetry.cellVoltagesVolts.count, 15)
     }
 
