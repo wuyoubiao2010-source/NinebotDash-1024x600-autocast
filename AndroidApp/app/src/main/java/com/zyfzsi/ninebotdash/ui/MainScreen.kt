@@ -577,6 +577,7 @@ fun MainScreen(
             onTargetFpsChange = { runtime.setTargetFps(it) },
             onKeepAliveChange = { runtime.setKeepAliveEnabled(it) },
             onPowerSavingChange = { runtime.setPowerSavingEnabled(it) },
+            onCastPowerSavingChange = { runtime.setCastPowerSavingEnabled(it) },
             onAntiPreemptChange = { runtime.setAntiPreemptKeepalive(it) },
             onAutoCastOnP2pChange = { runtime.setAutoConnectAndCastOnP2p(it) },
             onImuFusionChange = { runtime.setImuFusionEnabled(it) },

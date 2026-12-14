@@ -24,7 +24,8 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
         let q = OperationQueue()
         q.name = "NinebotDash.motion"
         q.maxConcurrentOperationCount = 1
-        q.qualityOfService = .userInteractive
+        // 50/25Hz 传感器回调无需 userInteractive 最高优先级；default 显著降低后台 CPU 唤醒功耗。
+        q.qualityOfService = .default
         return q
     }()
 
@@ -73,6 +74,8 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
     /// Master gate for on-device GPS/IMU collection. When false, all location and motion
     /// updates are stopped so iOS removes the persistent blue location arrow in Dynamic Island.
     private var gpsEnabledByUser: Bool = true
+    /// Cast power-saving: downgrade GPS accuracy / distance filter / auto-pause and IMU rate.
+    private var sensorPowerSaving: Bool = false
 
     var onLog: ((String) -> Void)?
 
@@ -158,6 +161,34 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
                 } else if changed {
                     self.onLog?("已关闭后台定位（仅前台活跃，退后台自动暂停）")
                 }
+            }
+        }
+    }
+
+    /// Cast power-saving switch. When enabled while projecting, GNSS drops from
+    /// `BestForNavigation`/no-filter to `Best` + 5 m distance filter + automatic pause at standstill,
+    /// and the 6-axis IMU halves from 50 Hz to 25 Hz. This cuts the two largest sensor power draws
+    /// while keeping Smith-Predictor speed fusion (tau 0.4-2.4 s) intact. Reverting restores full fidelity.
+    func setSensorPowerSaving(_ enabled: Bool) {
+        performOnMain {
+            guard self.sensorPowerSaving != enabled else { return }
+            self.sensorPowerSaving = enabled
+            if enabled {
+                self.locationManager.desiredAccuracy = kCLLocationAccuracyBest
+                self.locationManager.distanceFilter = 5.0
+                self.locationManager.pausesLocationUpdatesAutomatically = true
+                self.onLog?("投屏省电：GPS 降为 Best/5m/静止暂停，惯导 50→25Hz")
+            } else {
+                self.locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+                self.locationManager.distanceFilter = kCLDistanceFilterNone
+                self.locationManager.pausesLocationUpdatesAutomatically = false
+                self.onLog?("投屏省电已关闭：恢复 BestForNavigation/全频采样/50Hz 惯导")
+            }
+            // Restart the motion stream so the new updateInterval takes effect.
+            if self.isMotionUpdating {
+                self.motionManager.stopDeviceMotionUpdates()
+                self.isMotionUpdating = false
+                self.startMotionTrackingIfNeeded()
             }
         }
     }
@@ -570,11 +601,12 @@ final class LocationMotionProvider: NSObject, CLLocationManagerDelegate {
         // - Zero compass calibration stalls near electric scooter motors & batteries
         // - Instant rock-solid 50 Hz callbacks in any phone mount/pocket orientation
         let frame: CMAttitudeReferenceFrame = .xArbitraryZVertical
-        motionManager.deviceMotionUpdateInterval = 1.0 / 50.0
+        let imuHz: Double = sensorPowerSaving ? 25.0 : 50.0
+        motionManager.deviceMotionUpdateInterval = 1.0 / imuHz
         isMotionUpdating = true
         if !hasLoggedMotionStart {
             hasLoggedMotionStart = true
-            onLog?("50Hz 六轴惯导已启动（.xArbitraryZVertical，免电机磁干扰）")
+            onLog?("\(Int(imuHz))Hz 六轴惯导已启动（.xArbitraryZVertical，免电机磁干扰）")
         }
 
         motionManager.startDeviceMotionUpdates(using: frame, to: motionQueue) { [weak self] motion, _ in

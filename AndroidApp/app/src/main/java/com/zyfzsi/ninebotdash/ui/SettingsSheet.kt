@@ -114,6 +114,7 @@ fun SettingsSheet(
     onTargetFpsChange: (Int) -> Unit,
     onKeepAliveChange: (Boolean) -> Unit,
     onPowerSavingChange: (Boolean) -> Unit,
+    onCastPowerSavingChange: (Boolean) -> Unit,
     onAntiPreemptChange: (Boolean) -> Unit,
     onAutoCastOnP2pChange: (Boolean) -> Unit,
     onImuFusionChange: (Boolean) -> Unit,
@@ -312,6 +313,16 @@ fun SettingsSheet(
                     accent = DashColors.Green,
                     checked = state.powerSavingEnabled,
                     onCheckedChange = onPowerSavingChange
+                )
+                RowDivider()
+                SwitchRow(
+                    title = "投屏省电（V1.8.6）",
+                    subtitle = "降低 GPS/惯导采样频率以减少后台耗电（推荐开启）",
+                    icon = Icons.Default.BatterySaver,
+                    iconTint = DashColors.Green,
+                    accent = DashColors.Green,
+                    checked = state.castPowerSavingEnabled,
+                    onCheckedChange = onCastPowerSavingChange
                 )
                 if (isZeeho || state.hasEverConnectedBle) {
                     RowDivider()

@@ -105,6 +105,9 @@ class AndroidLocationMotionProvider(private val appContext: Context) : SensorEve
     private var imuListening = false
     @Volatile
     private var locationListening = false
+    /** V1.8.6 cast power-saving: GPS 1s/5m + 25Hz IMU when true, full rate when false. */
+    @Volatile
+    private var sensorPowerSaving = false
 
     private val rotMatrix = FloatArray(9)
     private val orientation = FloatArray(3)
@@ -218,6 +221,39 @@ class AndroidLocationMotionProvider(private val appContext: Context) : SensorEve
             }
             onLog?.invoke("GPS 定位权限已就绪（原生 GNSS 多普勒 + 50Hz Smith Predictor 延迟补偿；$bgHint）")
         }
+    }
+
+    /**
+     * V1.8.6 cast power-saving: drop GNSS to 1 s / 5 m updates and halve the 6-axis IMU
+     * from 50 Hz to 25 Hz. Restarts live listeners so the new rates take effect immediately.
+     */
+    fun setSensorPowerSaving(enabled: Boolean) {
+        val changed = sensorPowerSaving != enabled
+        if (!changed) return
+        sensorPowerSaving = enabled
+        var restartedGps = false
+        var restartedImu = false
+        synchronized(lifecycleLock) {
+            if (locationListening) {
+                runCatching { locationManager?.removeUpdates(this) }
+                locationListening = false
+                restartedGps = true
+            }
+            if (imuListening) {
+                runCatching { sensorManager?.unregisterListener(this) }
+                imuListening = false
+                restartedImu = true
+            }
+            if (restartedGps && hasLocationPermission()) startGpsUpdates()
+            if (restartedImu) {
+                val thread = sensorThread
+                if (thread != null && thread.isAlive) startImuSensors(thread)
+            }
+        }
+        onLog?.invoke(
+            if (enabled) "投屏省电：GPS 降为 1s/5m，惯导 50→25Hz"
+            else "投屏省电已关闭：恢复 GPS 200ms 全频采样与 50Hz 惯导"
+        )
     }
 
     /**
@@ -381,7 +417,9 @@ class AndroidLocationMotionProvider(private val appContext: Context) : SensorEve
         val looper = sensorThread?.looper ?: appContext.mainLooper
         try {
             if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 200L, 0f, this, looper)
+                val minTimeMs = if (sensorPowerSaving) 1000L else 200L
+                val minDistanceM = if (sensorPowerSaving) 5f else 0f
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, minTimeMs, minDistanceM, this, looper)
                 locationListening = true
             } else {
                 onLog?.invoke("系统 GPS 开关未开启，请在下拉菜单开启位置信息")
@@ -403,14 +441,15 @@ class AndroidLocationMotionProvider(private val appContext: Context) : SensorEve
             onLog?.invoke("设备缺少 6 轴惯导传感器，将退化为纯 GPS 测速")
             return
         }
-        val periodUs = 20_000 // 50 Hz
+        val imuHz = if (sensorPowerSaving) 25 else 50
+        val periodUs = 1_000_000 / imuHz
         sm.registerListener(this, rotSensor, periodUs, handler)
         sm.registerListener(this, linAcc, periodUs, handler)
         if (gyro != null) {
             sm.registerListener(this, gyro, periodUs, handler)
         }
         imuListening = true
-        onLog?.invoke("50Hz 六轴惯导已启动（GAME_ROTATION_VECTOR，免电机磁干扰）")
+        onLog?.invoke("$imuHz" + "Hz 六轴惯导已启动（GAME_ROTATION_VECTOR，免电机磁干扰）")
     }
 
     override fun onSensorChanged(event: SensorEvent) {

@@ -2046,6 +2046,14 @@ private struct SettingsSheet: View {
                             tint: DS.green
                         )
                     }
+                    Toggle(isOn: $controller.castPowerSavingEnabled) {
+                        SettingsLabel(
+                            title: "投屏省电（V1.8.6）",
+                            subtitle: "投到车机时允许锁屏熄屏、GPS/惯导降频、渲染与 Wi-Fi 巡检降频，大幅降低后台耗电；手机全屏仪表仍保持亮屏（推荐开启）",
+                            icon: "battery.bolt.fill",
+                            tint: DS.green
+                        )
+                    }
                     if controller.dashboardModel.brand != .zeeho && controller.hasEverConnectedBLE {
                         Toggle(isOn: $controller.autoConnectAndCastOnDashboardWiFi) {
                             SettingsLabel(

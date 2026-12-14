@@ -148,6 +148,8 @@ private final class RenderPipeline {
 
     private var timer: DispatchSourceTimer?
     private var configuredFps: Int = 15
+    /// V1.8.6: when true, widen timer leeway so the kernel can coalesce wakeups (lower CPU power).
+    private var renderPowerSaving: Bool = true
     private var isTimerPaused: Bool = false
     private var lastTickUptime: Double = ProcessInfo.processInfo.systemUptime
     private var lastHTTPPreviewEncodeUptime: Double = 0
@@ -359,6 +361,16 @@ private final class RenderPipeline {
         }
     }
 
+    /// V1.8.6 cast power-saving: widened leeway lets the kernel batch timer wakeups, cutting CPU power
+    /// during long background casts without changing the requested cadence.
+    func setRenderPowerSaving(_ enabled: Bool) {
+        queue.async { [weak self] in
+            guard let self, self.renderPowerSaving != enabled else { return }
+            self.renderPowerSaving = enabled
+            self.rebuildTimerOnQueue()
+        }
+    }
+
     private func rebuildTimerOnQueue() {
         timer?.cancel()
         timer = nil
@@ -368,7 +380,10 @@ private final class RenderPipeline {
         // Exact nanosecond cadence avoids integer-ms truncation drift (e.g. 33 ms -> 30.3+ FPS)
         // that can gradually build up a decode queue on the Ninebot 5-inch TFT receiver.
         let intervalNs = Int((1_000_000_000.0 / Double(configuredFps)).rounded())
-        let timerLeeway: DispatchTimeInterval = configuredFps >= 60 ? .microseconds(500) : .milliseconds(2)
+        // Cast power-saving: allow a larger coalescing window so the scheduler batches wakeups.
+        let timerLeeway: DispatchTimeInterval = renderPowerSaving
+            ? (configuredFps >= 60 ? .milliseconds(2) : .milliseconds(5))
+            : (configuredFps >= 60 ? .microseconds(500) : .milliseconds(2))
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .nanoseconds(intervalNs), leeway: timerLeeway)
         t.setEventHandler(handler: { [weak self] in
@@ -2011,7 +2026,11 @@ final class DashboardController: ObservableObject {
     }
 
     private func syncIdleTimerDisabled() {
-        UIApplication.shared.isIdleTimerDisabled = isStreamingToNinebot || isPhoneDashboardActive
+        // 手机全屏仪表（用户在看手机屏幕）始终保亮；投外部车机时若开启投屏省电，允许自动熄屏，
+        // 由后台静音保活音频维持投屏不断连，屏幕这块整机最大耗电项即可关闭。
+        let phoneDashboardAwake = isPhoneDashboardActive
+        let castAwake = isStreamingToNinebot && !castPowerSavingEnabled
+        UIApplication.shared.isIdleTimerDisabled = phoneDashboardAwake || castAwake
     }
 
     func setPhoneDashboardActive(_ active: Bool, profile: DashScreenProfile? = nil) {
@@ -2396,6 +2415,29 @@ final class DashboardController: ObservableObject {
         }
     }
 
+    /// V1.8.6 投屏省电总控（默认开）：一键联动熄屏 / 传感器降频 / 渲染定时降频 / WiFi 巡检降频。
+    /// 保留后台保活音频不动，避免无感投屏被系统挂起。关闭即恢复原有全速行为。
+    @Published var castPowerSavingEnabled: Bool = true {
+        didSet {
+            guard oldValue != castPowerSavingEnabled else { return }
+            UserDefaults.standard.set(castPowerSavingEnabled, forKey: "nd_cast_power_saving")
+            applyCastPowerSaving()
+            appendLog(
+                castPowerSavingEnabled
+                    ? "投屏省电已开启（车机投屏允许熄屏 · GPS/惯导降频 · 渲染与 WiFi 巡检降频）"
+                    : "投屏省电已关闭（恢复屏幕常亮与传感器全速采样）",
+                category: "SYS"
+            )
+        }
+    }
+
+    private func applyCastPowerSaving() {
+        sensorProvider.setSensorPowerSaving(castPowerSavingEnabled)
+        pipeline.setRenderPowerSaving(castPowerSavingEnabled)
+        syncIdleTimerDisabled()
+        syncBackgroundPowerState()
+    }
+
     @Published var antiPreemptKeepalive: Bool = false {
         didSet {
             UserDefaults.standard.set(antiPreemptKeepalive, forKey: "nd_anti_preempt")
@@ -2706,6 +2748,7 @@ final class DashboardController: ObservableObject {
     private let wifiMonitor = NWPathMonitor()
     private let wifiMonitorQueue = DispatchQueue(label: "NinebotDash.wifi.monitor", qos: .utility)
     private var wifiPollTimer: Timer?
+    private var wifiPollTimerInterval: TimeInterval = 0
     private var lastPeriodicWiFiCheckUptime: TimeInterval = 0
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var userManuallyStoppedForWiFiKey: String?
@@ -2843,6 +2886,9 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_power_saving") != nil {
             powerSavingEnabled = d.bool(forKey: "nd_power_saving")
+        }
+        if d.object(forKey: "nd_cast_power_saving") != nil {
+            castPowerSavingEnabled = d.bool(forKey: "nd_cast_power_saving")
         }
         if d.object(forKey: "nd_http_preview_enabled") != nil {
             httpPreviewEnabled = d.bool(forKey: "nd_http_preview_enabled")
@@ -2994,6 +3040,9 @@ final class DashboardController: ObservableObject {
         }
         sensorProvider.imuFusionEnabled = imuFusionEnabled
         sensorProvider.gpsInternalLagSeconds = gpsLagCompensationSec
+        // V1.8.6: apply restored cast power-saving policy (sensors + render cadence idle timer).
+        sensorProvider.setSensorPowerSaving(castPowerSavingEnabled)
+        pipeline.setRenderPowerSaving(castPowerSavingEnabled)
 
         loadStoredBLEConfig()
         loadStoredBatterySettings()
@@ -4118,8 +4167,15 @@ final class DashboardController: ObservableObject {
         let bleAutoCast = hasEverConnectedBLE && autoConnectAndCastOnDashboardWiFi
         let shouldPoll = backgroundPollAllowed && (bleAutoCast || autoCastOnTrustedWiFi)
         if shouldPoll {
-            guard wifiPollTimer == nil else { return }
-            wifiPollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            // V1.8.6: cast power-saving relaxes background Wi-Fi巡检 from 2s to 4s.
+            let pollInterval: TimeInterval = (castPowerSavingEnabled && isInBackgroundState) ? 4.0 : 2.0
+            if wifiPollTimer != nil {
+                if abs(wifiPollTimerInterval - pollInterval) < 0.01 { return }
+                wifiPollTimer?.invalidate()
+                wifiPollTimer = nil
+            }
+            wifiPollTimerInterval = pollInterval
+            wifiPollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     let bgAllowed = !self.isInBackgroundState || !self.powerSavingEnabled || self.autoCastOnTrustedWiFi
@@ -4135,6 +4191,7 @@ final class DashboardController: ObservableObject {
         } else {
             wifiPollTimer?.invalidate()
             wifiPollTimer = nil
+            wifiPollTimerInterval = 0
         }
     }
 

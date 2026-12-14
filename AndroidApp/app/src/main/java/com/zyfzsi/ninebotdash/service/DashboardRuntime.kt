@@ -225,6 +225,8 @@ data class DashboardUiState(
     val maxScaleKmh: Double = 80.0,
     val keepAliveEnabled: Boolean = true,
     val powerSavingEnabled: Boolean = true,
+    /** V1.8.6 cast power-saving master switch (default on). */
+    val castPowerSavingEnabled: Boolean = true,
     val antiPreemptKeepalive: Boolean = false,
     val hasEverConnectedBle: Boolean = false,
     val autoConnectAndCastOnP2p: Boolean = false,
@@ -690,6 +692,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         syncActiveThemeWallpaperToRenderer()
         applyXiaohaScannerConfig()
         streamer.setPowerSavingEnabled(_uiState.value.powerSavingEnabled)
+        // V1.8.6: apply restored cast power-saving sensor rates before sensors start.
+        sensorProvider.setSensorPowerSaving(_uiState.value.castPowerSavingEnabled)
         linkManager.p2pManager.start()
         observeP2pState()
         logEnvironmentSnapshot("应用启动")
@@ -754,6 +758,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val maxScale = prefs.getFloat("nd_max_scale", 80f).toDouble().coerceIn(25.0, 160.0)
         val keepAlive = prefs.getBoolean("nd_keep_alive", true)
         val powerSaving = prefs.getBoolean("nd_power_saving", true)
+        val castPowerSaving = prefs.getBoolean("nd_cast_power_saving", true)
         val httpPreviewEnabled = prefs.getBoolean("nd_http_preview_enabled", false)
         val antiPreempt = prefs.getBoolean("nd_anti_preempt", false)
         val hasEverBle = prefs.getBoolean("nd_has_ever_connected_ble", false)
@@ -831,6 +836,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             maxScaleKmh = maxScale,
             keepAliveEnabled = keepAlive,
             powerSavingEnabled = powerSaving,
+            castPowerSavingEnabled = castPowerSaving,
             httpPreviewEnabled = httpPreviewEnabled,
             antiPreemptKeepalive = antiPreempt,
             hasEverConnectedBle = hasEverBle,
@@ -2138,6 +2144,19 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             } else {
                 "省电模式已关闭（兼容模式：5 寸无心跳仍继续推流，退后台保持原速蓝牙）"
             },
+            "SYS"
+        )
+    }
+
+    /** V1.8.6 cast power-saving master switch: lowers GPS/IMU sensor rates. */
+    fun setCastPowerSavingEnabled(enabled: Boolean) {
+        if (_uiState.value.castPowerSavingEnabled == enabled) return
+        prefs.edit().putBoolean("nd_cast_power_saving", enabled).apply()
+        _uiState.update { it.copy(castPowerSavingEnabled = enabled) }
+        sensorProvider.setSensorPowerSaving(enabled)
+        appendLog(
+            if (enabled) "投屏省电已开启（GPS/惯导降频，降低后台耗电）"
+            else "投屏省电已关闭（恢复传感器全速采样）",
             "SYS"
         )
     }
