@@ -8,6 +8,7 @@ import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardBrand
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardScreenSize
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardTheme
+import com.zyfzsi.ninebotdash.core.telemetry.NitroBoostConfig
 import com.zyfzsi.ninebotdash.core.telemetry.NitroReading
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySource
@@ -494,6 +495,43 @@ class DashCanvasMathTest {
         }
         assertEquals(1.0, fxLong.takeoverMix, 1e-6)
         assertEquals(0.0, fxLong.strobeMix, 1e-6)
+
+        // Infinite strobe delay (Issue #138): stay in Stage 1 dual-edge strobe indefinitely without takeover
+        val fxInfinite = NitroOverlayFXState()
+        val infBase = 1_700_004_000_000L
+        stepNitroOverlayFX(
+            fxInfinite,
+            TelemetrySnapshot(
+                speedKmh = 52.0,
+                timestampMs = infBase,
+                nitro = NitroReading(strobeDelaySec = NitroBoostConfig.INFINITE_STROBE_DELAY_SEC)
+            ),
+            "cyber"
+        )
+        val activeInf = activeShort.copy(strobeDelaySec = NitroBoostConfig.INFINITE_STROBE_DELAY_SEC)
+        for (i in 1..240) {
+            stepNitroOverlayFX(
+                fxInfinite,
+                TelemetrySnapshot(speedKmh = 52.0, timestampMs = infBase + i * 50L, nitro = activeInf),
+                "cyber"
+            )
+        }
+        assertEquals(1.0, fxInfinite.strobeMix, 1e-6)
+        assertEquals(0.0, fxInfinite.takeoverMix, 1e-6)
+        assertEquals(0.0, fxInfinite.shuttleMix, 1e-6)
+        assertEquals(0.0, fxInfinite.edgeSteadyMix, 1e-6)
+        assertFalse(defaultNitroEffectIsFullyOpaque(fxInfinite))
+
+        // Static single-frame snapshot under infinite delay stays in Stage 1 strobe
+        val fxInfSnap = NitroOverlayFXState()
+        stepNitroOverlayFX(
+            fxInfSnap,
+            TelemetrySnapshot(speedKmh = 52.0, timestampMs = infBase, nitro = activeInf),
+            "cyber"
+        )
+        assertEquals(1.0, fxInfSnap.strobeMix, 1e-6)
+        assertEquals(0.0, fxInfSnap.takeoverMix, 1e-6)
+        assertFalse(defaultNitroEffectIsFullyOpaque(fxInfSnap))
     }
 
     @Test

@@ -60,6 +60,15 @@ enum class ExternalControllerKind(
         usesPolePairsForSpeed = false,
         isAPTVariant = false
     ),
+    BST(
+        rawValue = "bst",
+        displayName = "蓝石控制器",
+        shortBadge = "蓝石蓝牙",
+        subtitle = "支持蓝石控制器实时车速、转速、电压、母线电流、相线电流与 MOS 温度读取",
+        supportsAutoReadParams = false,
+        usesPolePairsForSpeed = false,
+        isAPTVariant = false
+    ),
     AUSI(
         rawValue = "ausi",
         displayName = "AUSI 控制器",
@@ -114,6 +123,9 @@ enum class ExternalControllerKind(
         usesPolePairsForSpeed = false,
         isAPTVariant = false
     );
+
+    /** BlueStone reports wheel speed directly; wheel geometry is already configured in its controller. */
+    val usesWheelGeometryForSpeed: Boolean get() = this != BST
 
     companion object {
         fun fromRaw(raw: String?): ExternalControllerKind =
@@ -403,6 +415,7 @@ data class ControllerBLEProfile(
     val skipMtuRequest: Boolean = true,
     val usesRandomAddressPerBoot: Boolean = true,
     val allowAnyNotifyCharacteristicFallback: Boolean = true,
+    val allowAnyWriteCharacteristicFallback: Boolean = true,
     val auxiliaryWriteServiceUUIDs: List<String> = emptyList(),
     val preSubscribeAuxiliaryPayload: ByteArray? = null,
     val preSubscribeDelayMs: Int = 120
@@ -421,6 +434,7 @@ data class ControllerBLEProfile(
             skipMtuRequest == other.skipMtuRequest &&
             usesRandomAddressPerBoot == other.usesRandomAddressPerBoot &&
             allowAnyNotifyCharacteristicFallback == other.allowAnyNotifyCharacteristicFallback &&
+            allowAnyWriteCharacteristicFallback == other.allowAnyWriteCharacteristicFallback &&
             auxiliaryWriteServiceUUIDs == other.auxiliaryWriteServiceUUIDs &&
             (preSubscribeAuxiliaryPayload?.contentEquals(other.preSubscribeAuxiliaryPayload)
                 ?: (other.preSubscribeAuxiliaryPayload == null)) &&
@@ -436,6 +450,7 @@ data class ControllerBLEProfile(
         result = 31 * result + skipMtuRequest.hashCode()
         result = 31 * result + usesRandomAddressPerBoot.hashCode()
         result = 31 * result + allowAnyNotifyCharacteristicFallback.hashCode()
+        result = 31 * result + allowAnyWriteCharacteristicFallback.hashCode()
         result = 31 * result + auxiliaryWriteServiceUUIDs.hashCode()
         result = 31 * result + (preSubscribeAuxiliaryPayload?.contentHashCode() ?: 0)
         result = 31 * result + preSubscribeDelayMs

@@ -66,6 +66,7 @@ import com.zyfzsi.ninebotdash.core.controller.ExternalControllerWheelPreset
 import com.zyfzsi.ninebotdash.core.controller.YanxinBLEConstants
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySource
+import com.zyfzsi.ninebotdash.core.telemetry.dashboardDisplaySpeedKmh
 import com.zyfzsi.ninebotdash.service.DashboardUiState
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -166,7 +167,7 @@ fun ExternalControllerSettingsSheet(
                 if (!cfg.enabled) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "适用于加装或改装第三方控制器（如远驱、凌博、速牛、SPD、AUSI、APT、雁鑫 等）的车辆；关闭后不会扫描或占用蓝牙资源。",
+                        "适用于加装或改装第三方控制器（如远驱、凌博、速牛、SPD、蓝石、AUSI、APT、雁鑫等）的车辆；关闭后不会扫描或占用蓝牙资源。",
                         color = DashColors.TextSecondary,
                         fontSize = 11.5.sp
                     )
@@ -391,7 +392,9 @@ fun ExternalControllerSettingsSheet(
                         val t = state.controllerTelemetry
                         val nowUptimeSec = SystemClock.elapsedRealtimeNanos() / 1_000_000_000.0
                         val freshSpeed = t.freshSpeedKmh(uptimeSec = nowUptimeSec, nowWallMs = freshnessTickMs)
-                        val spd = freshSpeed?.let { String.format(Locale.US, "%.1f km/h", it) } ?: "等待车速"
+                        val spd = freshSpeed?.let {
+                            String.format(Locale.US, "%.1f km/h", dashboardDisplaySpeedKmh(it, state.maxScaleKmh))
+                        } ?: "等待车速"
                         val pwr = TelemetrySnapshot.formatPower(t.powerWatts)
                         val volt = t.packVoltageVolts?.let { String.format(Locale.US, "%.1fV", it) } ?: "--"
                         Spacer(Modifier.height(6.dp))
@@ -401,6 +404,18 @@ fun ExternalControllerSettingsSheet(
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace
                         )
+                        if (cfg.kind == ExternalControllerKind.BST) {
+                            val rpm = t.motorRpm?.let { String.format(Locale.US, "%.0f RPM", it) } ?: "--"
+                            val bus = t.lineCurrentAmps?.let { String.format(Locale.US, "%.1f A", it) } ?: "--"
+                            val phase = t.phaseACurrentAmps?.let { String.format(Locale.US, "%.1f A", it) } ?: "--"
+                            val mos = t.controllerTempC?.let { "$it°C" } ?: "--"
+                            Text(
+                                "转速 $rpm | MOS $mos；母线电流 $bus | 相线电流 $phase",
+                                color = DashColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                         if (cfg.kind == ExternalControllerKind.APT_AUTO && freshSpeed != null && t.detectedProtocolLabel != null) {
                             Text(
                                 "实时协议 ${t.detectedProtocolLabel}",
@@ -594,6 +609,7 @@ fun ExternalControllerSettingsSheet(
                         Spacer(Modifier.height(10.dp))
                     }
 
+                    if (cfg.kind.usesWheelGeometryForSpeed) {
                     Text("常用轮径快捷选择", color = DashColors.TextSecondary, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -672,6 +688,13 @@ fun ExternalControllerSettingsSheet(
                         color = DashColors.TextSecondary,
                         fontSize = 11.sp
                     )
+                    } else {
+                        Text(
+                            "车速由蓝石控制器提供，保持 100% 可与蓝石小程序一致。轮径与传动比使用控制器中的设置。",
+                            color = DashColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
 
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

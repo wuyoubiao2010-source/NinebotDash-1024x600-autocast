@@ -4,8 +4,13 @@
 
 package com.zyfzsi.ninebotdash.ui
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,11 +34,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Place
@@ -71,6 +79,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -80,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Slider
+import com.zyfzsi.ninebotdash.core.navigation.ExternalRouteImporter
 import com.zyfzsi.ninebotdash.core.navigation.NavigationGeoPoint
 import com.zyfzsi.ninebotdash.core.navigation.NavigationPOI
 import com.zyfzsi.ninebotdash.core.navigation.NavigationRoute
@@ -89,6 +99,7 @@ import com.zyfzsi.ninebotdash.core.navigation.VoiceAnnounceDensity
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardTheme
 import com.zyfzsi.ninebotdash.service.DashboardUiState
 import kotlinx.coroutines.delay
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -116,6 +127,10 @@ fun NavigationSheet(
     onPreviewRoutes: (NavigationPOI) -> Unit = {},
     onSelectCandidateRoute: (Int) -> Unit = {},
     onClearCandidateRoutes: () -> Unit = {},
+    onRemoveCandidateWaypoint: (Int) -> Unit = {},
+    onIncludeImportedOriginAsWaypoint: () -> Unit = {},
+    onImportRouteText: (String) -> Unit = {},
+    onImportRouteFile: (ByteArray, String) -> Unit = { _, _ -> },
     onConfirmCandidateRoute: () -> Boolean = { false },
     onStartNavigation: (NavigationPOI, Boolean) -> Unit,
     onStopNavigation: () -> Unit,
@@ -128,12 +143,71 @@ fun NavigationSheet(
     onSwitchToNavTheme: () -> Unit,
     onOpenAmapConsole: () -> Unit
 ) {
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
+    var importLinkInput by remember { mutableStateOf("") }
+    var localImportError by remember { mutableStateOf<String?>(null) }
     var keyDraft by remember { mutableStateOf("") }
     var showKeyPlain by remember { mutableStateOf(false) }
     var expandKeySection by remember { mutableStateOf(!state.amapKeyConfigured) }
 
     var lastSubmittedQuery by remember { mutableStateOf("") }
+
+    val routeFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        localImportError = null
+        val fileName = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "route.gpx"
+
+        val maxBytes = ExternalRouteImporter.MAX_IMPORT_FILE_BYTES
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > maxBytes) {
+                        return@runCatching ByteArray(maxBytes + 1)
+                    }
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }.getOrNull()
+        if (bytes == null) {
+            localImportError = "无法读取所选路线文件，请重试"
+        } else {
+            onImportRouteFile(bytes, fileName)
+        }
+    }
+
+    fun triggerImportFromFieldOrClipboard() {
+        localImportError = null
+        val typed = importLinkInput.trim()
+        if (typed.isNotEmpty()) {
+            onImportRouteText(typed)
+            return
+        }
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val pasted = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+        if (pasted.isEmpty()) {
+            localImportError = "剪贴板为空，请先在微信或高德地图中复制路线链接"
+            return
+        }
+        importLinkInput = pasted
+        onImportRouteText(pasted)
+    }
 
     LaunchedEffect(searchQuery, state.amapKeyConfigured) {
         val cleaned = searchQuery.trim()
@@ -207,6 +281,18 @@ fun NavigationSheet(
                         fontSize = 12.5.sp,
                         fontFamily = FontFamily.Monospace
                     )
+                    if (state.navActiveRemainingWaypoints.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        val remWps = state.navActiveRemainingWaypoints
+                        val wpPreview = remWps.take(3).mapIndexed { i, wp -> wp.displayName(i) }.joinToString(" → ")
+                        Text(
+                            "剩余途经点（${remWps.size}）：$wpPreview${if (remWps.size > 3) " …" else ""}",
+                            color = DashColors.Amber,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         if (!state.activeThemeDescriptor.capabilities.supportsNavigation) {
@@ -234,6 +320,16 @@ fun NavigationSheet(
             }
 
             // Multi-route comparison & selection card (up to 3 options)
+            if (state.isImportingExternalRoute) {
+                DashCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = DashColors.Cyan)
+                        Spacer(Modifier.width(10.dp))
+                        Text("正在解析外部路线链接并提取途经点…", color = DashColors.TextSecondary, fontSize = 12.5.sp)
+                    }
+                }
+            }
+
             state.navCandidateDestination?.let { dest ->
                 DashCard {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -264,6 +360,107 @@ fun NavigationSheet(
                         Pill(state.navTravelMode.shortLabel, DashColors.Cyan)
                     }
 
+                    state.navCandidateSourceLabel?.let { src ->
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Link, contentDescription = null, tint = DashColors.Cyan, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (state.navCandidateWaypoints.isEmpty()) "来源：$src"
+                                else "来源：$src · 含 ${state.navCandidateWaypoints.size} 个途经点",
+                                color = DashColors.Cyan,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            val suggested = state.navCandidateSuggestedMode
+                            if (suggested != null && suggested != state.navTravelMode) {
+                                TextButton(onClick = { onTravelModeChange(suggested) }) {
+                                    Text("切至${suggested.shortLabel}", color = DashColors.Cyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.navCandidateUsedImportedOriginAsFallback && state.navCandidateImportedOrigin != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "暂未获取实时定位，当前按分享起点「${state.navCandidateImportedOrigin.name}」预览路线；出发获取定位后将自动纠偏。",
+                            color = DashColors.Amber,
+                            fontSize = 11.5.sp
+                        )
+                    }
+
+                    if (state.canOfferIncludeImportedOriginAsWaypoint && state.navCandidateImportedOrigin != null) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = onIncludeImportedOriginAsWaypoint,
+                            enabled = !state.isLoadingCandidateRoutes,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "将分享起点「${state.navCandidateImportedOrigin.name}」设为第 1 个途经点",
+                                color = DashColors.Cyan,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (state.navCandidateWaypoints.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            state.navCandidateWaypoints.forEachIndexed { wpIdx, wp ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(DashColors.Amber.copy(alpha = 0.24f))
+                                    ) {
+                                        Text(
+                                            "${wpIdx + 1}",
+                                            color = DashColors.Amber,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "途经：${wp.displayName(wpIdx)}",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { onRemoveCandidateWaypoint(wpIdx) },
+                                        enabled = !state.isLoadingCandidateRoutes,
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "移除途经点",
+                                            tint = DashColors.TextSecondary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(10.dp))
 
                     if (state.isLoadingCandidateRoutes) {
@@ -271,7 +468,11 @@ fun NavigationSheet(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = DashColors.Cyan)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                "正在规划${state.navTravelMode.displayName}路线（最多 3 条方案）…",
+                                if (state.navCandidateWaypoints.isEmpty()) {
+                                    "正在规划${state.navTravelMode.displayName}路线（最多 3 条方案）…"
+                                } else {
+                                    "正在规划含 ${state.navCandidateWaypoints.size} 个途经点的${state.navTravelMode.displayName}路线…"
+                                },
                                 color = DashColors.TextSecondary,
                                 fontSize = 12.5.sp
                             )
@@ -413,6 +614,86 @@ fun NavigationSheet(
                 }
             }
 
+            // External Route Import Card (Amap Share Links + GPX/KML)
+            DashCard {
+                Text("导入外部路线（支持多途经点）", color = DashColors.Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = importLinkInput,
+                    onValueChange = {
+                        importLinkInput = it
+                        localImportError = null
+                    },
+                    label = { Text("粘贴高德分享链接（如 surl.amap.com/…）") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = DashColors.Cyan) },
+                    trailingIcon = {
+                        if (importLinkInput.isNotEmpty()) {
+                            IconButton(onClick = {
+                                importLinkInput = ""
+                                localImportError = null
+                            }) {
+                                Icon(Icons.Default.Close, contentDescription = "清除", tint = DashColors.TextSecondary)
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { triggerImportFromFieldOrClipboard() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { triggerImportFromFieldOrClipboard() },
+                        enabled = !state.isImportingExternalRoute && !state.isLoadingCandidateRoutes,
+                        colors = ButtonDefaults.buttonColors(containerColor = DashColors.Cyan, contentColor = Color.Black),
+                        modifier = Modifier.weight(1.25f)
+                    ) {
+                        if (state.isImportingExternalRoute) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.Black)
+                        } else {
+                            Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(15.dp))
+                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (importLinkInput.trim().isEmpty()) "粘贴剪贴板导入" else "解析链接导入",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            routeFileLauncher.launch(
+                                arrayOf(
+                                    "application/gpx+xml",
+                                    "application/vnd.google-earth.kml+xml",
+                                    "application/xml",
+                                    "text/xml",
+                                    "application/octet-stream",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        enabled = !state.isImportingExternalRoute && !state.isLoadingCandidateRoutes,
+                        modifier = Modifier.weight(0.95f)
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = null, tint = DashColors.Cyan, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("GPX / KML", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "高德地图规划好路线后点「分享 → 复制链接」，发到微信后复制整段文本或直接「分享/用其他应用打开」到本应用即可导入多途经点路线。",
+                    color = DashColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                localImportError?.let { err ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(err, color = DashColors.Red, fontSize = 12.sp)
+                }
+            }
+
             // Search Destination Card
             DashCard {
                 Text("搜索目的地", color = DashColors.Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -442,10 +723,15 @@ fun NavigationSheet(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         val q = searchQuery.trim()
-                        if (q.isNotEmpty() && state.amapKeyConfigured) {
-                            lastSubmittedQuery = q
-                            onClearCandidateRoutes()
-                            onSearchPlaces(q)
+                        if (q.isNotEmpty()) {
+                            if (ExternalRouteImporter.looksLikeExternalRouteLink(q)) {
+                                importLinkInput = q
+                                onImportRouteText(q)
+                            } else if (state.amapKeyConfigured) {
+                                lastSubmittedQuery = q
+                                onClearCandidateRoutes()
+                                onSearchPlaces(q)
+                            }
                         }
                     }),
                     modifier = Modifier.fillMaxWidth()
@@ -455,12 +741,17 @@ fun NavigationSheet(
                     onClick = {
                         val q = searchQuery.trim()
                         if (q.isNotEmpty()) {
-                            lastSubmittedQuery = q
-                            onClearCandidateRoutes()
-                            onSearchPlaces(q)
+                            if (ExternalRouteImporter.looksLikeExternalRouteLink(q)) {
+                                importLinkInput = q
+                                onImportRouteText(q)
+                            } else {
+                                lastSubmittedQuery = q
+                                onClearCandidateRoutes()
+                                onSearchPlaces(q)
+                            }
                         }
                     },
-                    enabled = state.amapKeyConfigured && searchQuery.trim().isNotEmpty() && !state.isSearchingNavPoi && !state.isPlanningNavRoute && !state.isLoadingCandidateRoutes,
+                    enabled = (state.amapKeyConfigured || ExternalRouteImporter.looksLikeExternalRouteLink(searchQuery)) && searchQuery.trim().isNotEmpty() && !state.isSearchingNavPoi && !state.isPlanningNavRoute && !state.isLoadingCandidateRoutes && !state.isImportingExternalRoute,
                     colors = ButtonDefaults.buttonColors(containerColor = DashColors.Cyan, contentColor = Color.Black),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -885,7 +1176,9 @@ private fun RouteOptionsOverviewMap(
             drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
         }
 
-        val allPoints = sampled.flatten()
+        val safeSel = selectedIndex.coerceIn(0, max(0, sampled.lastIndex))
+        val selWaypoints = routes.getOrNull(safeSel)?.waypoints ?: emptyList()
+        val allPoints = sampled.flatten() + selWaypoints.map { it.coordinate }
         val firstPt = allPoints.firstOrNull() ?: return@Canvas
         var minLat = firstPt.latitude
         var maxLat = firstPt.latitude
@@ -918,7 +1211,6 @@ private fun RouteOptionsOverviewMap(
         }
 
         val projected = sampled.map { list -> list.map(::project) }
-        val safeSel = selectedIndex.coerceIn(0, max(0, projected.lastIndex))
 
         fun buildPath(pts: List<Offset>): Path {
             val path = Path()
@@ -984,6 +1276,21 @@ private fun RouteOptionsOverviewMap(
                 val fm = labelPaint.fontMetrics
                 val baseline = anchor.y - (fm.ascent + fm.descent) * 0.5f
                 drawContext.canvas.nativeCanvas.drawText("${idx + 1}", anchor.x, baseline, labelPaint)
+            }
+        }
+
+        // Draw ordered waypoint markers (amber numbered pins) for multi-waypoint routes
+        if (selWaypoints.isNotEmpty()) {
+            val wpRadius = 8.dp.toPx()
+            selWaypoints.forEachIndexed { wpIdx, wp ->
+                val pt = project(wp.coordinate)
+                drawCircle(color = Color(0xFFF5AD24), radius = wpRadius, center = pt)
+                drawCircle(color = Color.White, radius = wpRadius, center = pt, style = Stroke(width = 1.4.dp.toPx()))
+                labelPaint.color = Color.Black.toArgb()
+                labelPaint.textSize = 8.5f.sp.toPx()
+                val fm = labelPaint.fontMetrics
+                val baseline = pt.y - (fm.ascent + fm.descent) * 0.5f
+                drawContext.canvas.nativeCanvas.drawText("${wpIdx + 1}", pt.x, baseline, labelPaint)
             }
         }
 

@@ -676,7 +676,22 @@ private func runExternalControllerSelfTest(_ check: (Bool, String) -> Void) {
     }
     let yxRes = yanxinDriver.ingestNotification(yxHbWire, into: &yxTel, config: yanxinCfg, now: Date(), uptime: 17.2)
     check(yxRes.speedUpdated && abs((yxTel.speedKmh ?? 0) - 54.0) < 0.05 && abs((yxTel.powerWatts ?? 0) - 1450.0) < 0.5 && yxTel.gear == 3 && yxTel.brakeActive == true && yxTel.controllerTempC == 38 && yxTel.motorTempC == 52, "Yanxin multi-fragment heartbeat decode")
-    print("[PASS] 26/26 External controller FarDriver + LingBo + Suniu + SPD + AUSI + APT + Yanxin drivers, auto-params writeback & dual-BLE arbiter")
+
+    let bstDriver = BSTControllerDriver()
+    let bstCfg = ExternalControllerConfig(enabled: true, kind: .bst, deviceNameHint: "BST-01B1")
+    let bstInit = bstDriver.initialReadOnlyFrames(config: bstCfg)
+    check(bstInit.count == 2 && bstInit[0].data == BSTBLEConstants.handshakePacket && bstInit[1].data == BSTBLEConstants.readRealtimePacket, "BST read-only handshake + realtime poll framing")
+    var bstTel = ExternalControllerTelemetry()
+    let bstGolden = Data([
+        0x55, 0xE0, 0x02, 0x00, 0x00, 0x00, 0x30,
+        0xB2, 0x8D, 0x93, 0x01, 0x3C, 0x79, 0x1E, 0x44, 0x1F, 0xF3, 0x9C, 0x42,
+        0x82, 0xD6, 0xE7, 0x40, 0x44, 0xFC, 0xB3, 0x40, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x80, 0x41, 0x00, 0x00, 0x00, 0x00, 0x0A, 0x37, 0xA6, 0x3F,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0xC2, 0x22, 0x3C, 0x42, 0x3D
+    ])
+    let bstRes = bstDriver.ingestNotification(bstGolden, into: &bstTel, config: bstCfg, now: Date(), uptime: 18.0)
+    check(bstRes.speedUpdated && abs((bstTel.speedKmh ?? 0) - 47.033943) < 0.01 && abs((bstTel.packVoltageVolts ?? 0) - 78.474846) < 0.01 && bstTel.controllerTempC == 16, "BST SUM8+CRC32 realtime telemetry decode")
+    print("[PASS] 27/27 External controller FarDriver + LingBo + Suniu + SPD + BST + AUSI + APT + Yanxin drivers, auto-params writeback & dual-BLE arbiter")
 }
 
 if CommandLine.arguments.contains("--self-test") {

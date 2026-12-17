@@ -16,9 +16,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
+import com.zyfzsi.ninebotdash.core.navigation.ExternalRouteImporter
+import java.io.ByteArrayOutputStream
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -114,6 +117,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         runtime = DashboardRuntime.get(this)
+        handleIncomingIntent(intent)
 
         setContent {
             NinebotDashTheme {
@@ -188,6 +192,95 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                if (!sharedText.isNullOrBlank()) {
+                    runtime.importExternalRouteText(sharedText, openSheet = true)
+                    intent.removeExtra(Intent.EXTRA_TEXT)
+                    return
+                }
+                @Suppress("DEPRECATION")
+                val streamUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (streamUri != null) {
+                    importRouteFromContentUri(streamUri)
+                    intent.removeExtra(Intent.EXTRA_STREAM)
+                }
+            }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                if (scheme == "http" || scheme == "https" || scheme == "ninebotdash" ||
+                    scheme == "amapuri" || scheme == "iosamap" || scheme == "androidamap"
+                ) {
+                    val raw = uri.toString()
+                    if (ExternalRouteImporter.looksLikeExternalRouteLink(raw)) {
+                        runtime.importExternalRouteText(raw, openSheet = true)
+                        intent.data = null
+                    }
+                } else if (scheme == "content" || scheme == "file") {
+                    importRouteFromContentUri(uri)
+                    intent.data = null
+                }
+            }
+        }
+    }
+
+    private fun importRouteFromContentUri(uri: Uri) {
+        val fileName = resolveDisplayName(uri)
+        val maxBytes = ExternalRouteImporter.MAX_IMPORT_FILE_BYTES
+        val bytes = runCatching {
+            contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > maxBytes) {
+                        return@runCatching ByteArray(maxBytes + 1)
+                    }
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }.getOrNull()
+        if (bytes == null) {
+            runtime.appendLog("读取外部路线文件失败（content_read_error）", "NAV")
+            Toast.makeText(this, "无法读取该路线文件", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runtime.importExternalRouteFile(bytes, fileName, openSheet = true)
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val name = cursor.getString(idx)
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "route.gpx"
     }
 
     override fun onStart() {

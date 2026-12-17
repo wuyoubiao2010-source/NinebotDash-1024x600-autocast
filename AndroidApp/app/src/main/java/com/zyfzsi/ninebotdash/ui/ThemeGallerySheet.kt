@@ -344,7 +344,8 @@ private enum class GalleryPreviewScreen(
 private data class GalleryThumbnailKey(
     val themeId: String,
     val screen: GalleryPreviewScreen,
-    val scenario: GalleryPreviewScenario
+    val scenario: GalleryPreviewScenario,
+    val maxScaleKmh: Double
 )
 
 /** Thread-safe bounded cache (~200 KB per RGB_565 entry) shared across tab switches and rotations. */
@@ -374,6 +375,7 @@ fun ThemeGalleryPage(
     availableHotThemeUpdates: Map<String, ThemeRegistryEntry>,
     hotThemeChangeCounter: Int,
     currentDashboardModel: NinebotDashboardModel,
+    maxScaleKmh: Double,
     wallpaperStore: AndroidCustomWallpaperStore,
     wallpaperThemeIdsWithImage: Set<String>,
     wallpaperConfigsById: Map<String, CustomWallpaperConfig>,
@@ -445,7 +447,8 @@ fun ThemeGalleryPage(
     var previewScreen by remember { mutableStateOf(GalleryPreviewScreen.fromModel(currentDashboardModel)) }
     var isSimulatingRide by remember { mutableStateOf(false) }
     var showKeepoutGuides by remember { mutableStateOf(false) }
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val galleryMaxScaleKmh = if (maxScaleKmh == 25.0) 25.0 else 80.0
+    var previewBitmap by remember(galleryMaxScaleKmh) { mutableStateOf<Bitmap?>(null) }
     var showDetailSheet by remember { mutableStateOf(false) }
     var showMarketSheet by remember { mutableStateOf(false) }
     var isZoomed by remember { mutableStateOf(false) }
@@ -513,7 +516,7 @@ fun ThemeGalleryPage(
 
     // Live / static pinned preview renderer (strictly paused whenever tab is hidden or app paused).
     val shouldAnimate = isActiveTab && isSimulatingRide && isResumed
-    LaunchedEffect(inspectedDescriptor, previewScenario, previewScreen, showKeepoutGuides, shouldAnimate, isActiveTab, wallpaperChangeCounter, hotThemeChangeCounter) {
+    LaunchedEffect(inspectedDescriptor, previewScenario, previewScreen, showKeepoutGuides, shouldAnimate, isActiveTab, wallpaperChangeCounter, hotThemeChangeCounter, galleryMaxScaleKmh) {
         if (!isActiveTab) return@LaunchedEffect
         if (shouldAnimate) {
             var lastNs = System.nanoTime()
@@ -524,7 +527,7 @@ fun ThemeGalleryPage(
                 val rendered = withContext(Dispatchers.Default) {
                     liveMutex.withLock {
                         bindWallpaperLocked(liveRenderer, inspectedDescriptor, trackLiveCache = true)
-                        val snap = previewScenario.makeSimulatedSnapshot(simulator, dt)
+                        val snap = previewScenario.makeSimulatedSnapshot(simulator, dt).copy(maxScaleKmh = galleryMaxScaleKmh)
                         liveRenderer.renderStandaloneBitmap(
                             snapshot = snap,
                             selection = inspectedDescriptor.selection,
@@ -537,7 +540,7 @@ fun ThemeGalleryPage(
                 delay(50L)
             }
         } else {
-            val snap = previewScenario.makeStaticSnapshot()
+            val snap = previewScenario.makeStaticSnapshot().copy(maxScaleKmh = galleryMaxScaleKmh)
             val rendered = withContext(Dispatchers.Default) {
                 liveMutex.withLock {
                     bindWallpaperLocked(liveRenderer, inspectedDescriptor, trackLiveCache = true)
@@ -554,22 +557,22 @@ fun ThemeGalleryPage(
     }
 
     // Half-resolution RGB_565 static thumbnail warmer (~200 KB/theme, never re-runs during ride simulation).
-    LaunchedEffect(previewScreen, previewScenario, isActiveTab, wallpaperChangeCounter, hotThemeChangeCounter, allDescriptors) {
+    LaunchedEffect(previewScreen, previewScenario, isActiveTab, wallpaperChangeCounter, hotThemeChangeCounter, allDescriptors, galleryMaxScaleKmh) {
         if (!isActiveTab) return@LaunchedEffect
         val screen = previewScreen
         val scenario = previewScenario
         val missing = allDescriptors.filter {
-            thumbCache.get(GalleryThumbnailKey(it.id, screen, scenario)) == null
+            thumbCache.get(GalleryThumbnailKey(it.id, screen, scenario, galleryMaxScaleKmh)) == null
         }
         if (missing.isEmpty()) return@LaunchedEffect
         val profile = screen.profile
         val thumbW = max(180, (profile.width * 0.5).roundToInt())
         val thumbH = max(100, (profile.height * 0.5).roundToInt())
-        val refSnap = scenario.makeStaticSnapshot(nowMs = referenceNoonMillis())
+        val refSnap = scenario.makeStaticSnapshot(nowMs = referenceNoonMillis()).copy(maxScaleKmh = galleryMaxScaleKmh)
 
         for (desc in missing) {
             if (!isActive) break
-            val key = GalleryThumbnailKey(desc.id, screen, scenario)
+            val key = GalleryThumbnailKey(desc.id, screen, scenario, galleryMaxScaleKmh)
             if (thumbCache.get(key) != null) continue
             val bmp = withContext(Dispatchers.Default) {
                 thumbMutex.withLock {
@@ -774,7 +777,7 @@ fun ThemeGalleryPage(
                     } else {
                         items(filteredThemes, key = { it.id }) { desc ->
                             val thumb = if (_tick >= 0) {
-                                thumbCache.get(GalleryThumbnailKey(desc.id, previewScreen, previewScenario))
+                                thumbCache.get(GalleryThumbnailKey(desc.id, previewScreen, previewScenario, galleryMaxScaleKmh))
                             } else null
                             GalleryThemeGridCard(
                                 descriptor = desc,

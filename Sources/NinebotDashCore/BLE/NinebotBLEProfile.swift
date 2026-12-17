@@ -378,7 +378,7 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
     }
 
     /// Returns a copy where any field whose monotonic timestamp has exceeded its real-vehicle freshness
-    /// window (`power` 3s, `speed`/`nos` 6s, `battery`/`range`/`Gen2 trip` 15s, `tirePressure` 75s) is cleared to `nil`.
+    /// window (`power` 3s, `speed`/`nos` 6s, `gear` 15s, `battery`/`voltage`/`range`/`Gen2 trip` 45s, `tirePressure` 75s) is cleared to `nil`.
     public func freshReadings(at nowUptime: TimeInterval) -> VehicleBLETelemetry {
         var out = self
         func expired(_ ts: TimeInterval?, _ maxAge: TimeInterval) -> Bool {
@@ -387,14 +387,14 @@ public struct VehicleBLETelemetry: Sendable, Equatable {
         }
         if expired(lastSpeedUpdatedUptime, 6.0) { out.speedKmh = nil }
         if expired(lastPowerUpdatedUptime, 3.0) { out.powerWatts = nil }
-        if expired(lastBatteryUpdatedUptime, 15.0) { out.batteryPercent = nil }
-        if expired(lastVoltageUpdatedUptime, 15.0) { out.packVoltageVolts = nil }
-        if expired(lastRangeUpdatedUptime, 15.0) {
+        if expired(lastBatteryUpdatedUptime, 45.0) { out.batteryPercent = nil }
+        if expired(lastVoltageUpdatedUptime, 45.0) { out.packVoltageVolts = nil }
+        if expired(lastRangeUpdatedUptime, 45.0) {
             out.remainingRangeKm = nil
             out.estimatedRangeKm = nil
         }
-        if expired(lastTripDistanceUpdatedUptime, 15.0) { out.tripDistanceKm = nil }
-        if expired(lastTripDurationUpdatedUptime, 15.0) { out.tripDurationSec = nil }
+        if expired(lastTripDistanceUpdatedUptime, 45.0) { out.tripDistanceKm = nil }
+        if expired(lastTripDurationUpdatedUptime, 45.0) { out.tripDurationSec = nil }
         if expired(lastTireUpdatedUptime, 75.0) { out.tirePressure = TirePressureReading() }
         if expired(lastNosUpdatedUptime, 6.0) {
             out.nosPercent = nil

@@ -4,6 +4,8 @@
 
 #if os(iOS)
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
 
 #if canImport(NinebotDashCore)
 import NinebotDashCore
@@ -17,10 +19,23 @@ struct NavigationSheetView: View {
     var onDone: (() -> Void)? = nil
 
     @State private var searchQuery: String = ""
+    @State private var importLinkInput: String = ""
+    @State private var showRouteFileImporter: Bool = false
     @State private var keyInput: String = ""
     @State private var showKeyPlain: Bool = false
     @State private var showKeySection: Bool = false
     @State private var searchDebounceTask: Task<Void, Never>?
+
+    private static let supportedRouteFileTypes: [UTType] = {
+        var types: [UTType] = [.xml]
+        if let gpx = UTType(filenameExtension: "gpx") {
+            types.insert(gpx, at: 0)
+        }
+        if let kml = UTType(filenameExtension: "kml") {
+            types.insert(kml, at: 0)
+        }
+        return types
+    }()
 
     var body: some View {
         if embedsInNavigationStack {
@@ -44,9 +59,11 @@ struct NavigationSheetView: View {
                 activeNavigationSection
             }
 
-            if controller.navCandidateDestination != nil {
+            if controller.navCandidateDestination != nil || controller.isImportingExternalRoute {
                 routeOptionsSection
             }
+
+            externalRouteImportSection
 
             destinationSearchSection
 
@@ -71,9 +88,20 @@ struct NavigationSheetView: View {
                 Button("完成") { closeView() }
             }
         }
+        .fileImporter(
+            isPresented: $showRouteFileImporter,
+            allowedContentTypes: Self.supportedRouteFileTypes,
+            allowsMultipleSelection: false
+        ) { result in
+            handleImportedFileResult(result)
+        }
         .onAppear {
             showKeySection = !controller.amapKeyConfigured
-            controller.clearNavigationMessages()
+            if !controller.isImportingExternalRoute
+                && controller.navCandidateDestination == nil
+                && controller.navErrorMessage == nil {
+                controller.clearNavigationMessages()
+            }
         }
         .onDisappear {
             searchDebounceTask?.cancel()
@@ -108,6 +136,17 @@ struct NavigationSheetView: View {
                         Text(controller.navigationSummaryLine)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
+                        let remWps = controller.activeRemainingWaypoints
+                        if !remWps.isEmpty {
+                            let wpPreview = remWps.enumerated()
+                                .prefix(3)
+                                .map { $0.element.displayName(index: $0.offset) }
+                                .joined(separator: " → ")
+                            Text("剩余途经点（\(remWps.count)）：\(wpPreview)\(remWps.count > 3 ? " …" : "")")
+                                .font(.caption2)
+                                .foregroundStyle(DS.amber)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer()
                 }
@@ -145,7 +184,15 @@ struct NavigationSheetView: View {
 
     private var routeOptionsSection: some View {
         Section {
-            if let dest = controller.navCandidateDestination {
+            if controller.isImportingExternalRoute {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("正在解析外部路线链接并提取途经点…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 8)
+            } else if let dest = controller.navCandidateDestination {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "flag.fill")
                         .font(.subheadline)
@@ -168,12 +215,88 @@ struct NavigationSheetView: View {
                         .foregroundStyle(DS.accentText)
                 }
 
+                if let src = controller.navCandidateSourceLabel {
+                    HStack(spacing: 6) {
+                        Image(systemName: "link.badge.plus")
+                            .font(.caption)
+                            .foregroundStyle(DS.accentText)
+                        Text(
+                            controller.navCandidateWaypoints.isEmpty
+                                ? "来源：\(src)"
+                                : "来源：\(src) · 含 \(controller.navCandidateWaypoints.count) 个途经点"
+                        )
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(DS.accentText)
+                        Spacer()
+                        if let suggested = controller.navCandidateSuggestedMode,
+                           suggested != controller.navTravelMode {
+                            Button("切至\(suggested.shortLabel)") {
+                                controller.navTravelMode = suggested
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+
+                if controller.navCandidateUsedImportedOriginAsFallback,
+                   let sharedOrigin = controller.navCandidateImportedOrigin {
+                    Text("暂未获取实时定位，当前按分享起点「\(sharedOrigin.name)」预览路线；出发获取定位后将自动纠偏。")
+                        .font(.caption2)
+                        .foregroundStyle(DS.amber)
+                }
+
+                if controller.canOfferIncludeImportedOriginAsWaypoint,
+                   let sharedOrigin = controller.navCandidateImportedOrigin {
+                    Button {
+                        controller.includeImportedOriginAsFirstWaypoint()
+                    } label: {
+                        Label("将分享起点「\(sharedOrigin.name)」设为第 1 个途经点", systemImage: "plus.circle")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .disabled(controller.isLoadingCandidateRoutes)
+                }
+
+                if !controller.navCandidateWaypoints.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(controller.navCandidateWaypoints.enumerated()), id: \.offset) { idx, wp in
+                            HStack(spacing: 8) {
+                                Text("\(idx + 1)")
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .frame(width: 18, height: 18)
+                                    .background(DS.amber.opacity(0.22), in: Circle())
+                                    .foregroundStyle(DS.amber)
+                                Text("途经：\(wp.displayName(index: idx))")
+                                    .font(.caption)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Button {
+                                    controller.removeCandidateWaypoint(at: idx)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(controller.isLoadingCandidateRoutes)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
                 if controller.isLoadingCandidateRoutes {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("正在规划\(controller.navTravelMode.displayName)路线（最多 3 条方案）…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            controller.navCandidateWaypoints.isEmpty
+                                ? "正在规划\(controller.navTravelMode.displayName)路线（最多 3 条方案）…"
+                                : "正在规划含 \(controller.navCandidateWaypoints.count) 个途经点的\(controller.navTravelMode.displayName)路线…"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 8)
                 } else if !controller.navCandidateRoutes.isEmpty {
@@ -276,6 +399,95 @@ struct NavigationSheetView: View {
                 }
                 .font(.caption)
             }
+        }
+    }
+
+    // MARK: - External Route Import (Amap Share Links + GPX/KML)
+
+    private var externalRouteImportSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                Image(systemName: "link")
+                    .foregroundStyle(.secondary)
+                TextField("粘贴高德分享链接（如 surl.amap.com/…）", text: $importLinkInput)
+                    .submitLabel(.go)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit {
+                        triggerImportFromFieldOrClipboard()
+                    }
+                if !importLinkInput.isEmpty {
+                    Button {
+                        importLinkInput = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    triggerImportFromFieldOrClipboard()
+                } label: {
+                    HStack(spacing: 6) {
+                        if controller.isImportingExternalRoute {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                        } else {
+                            Image(systemName: importLinkInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "doc.on.clipboard" : "arrow.down.circle.fill")
+                        }
+                        Text(importLinkInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "粘贴剪贴板导入" : "解析链接导入")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DS.accent)
+                .foregroundStyle(DS.onAccent)
+                .disabled(controller.isImportingExternalRoute || controller.isLoadingCandidateRoutes)
+
+                Button {
+                    showRouteFileImporter = true
+                } label: {
+                    Label("GPX / KML", systemImage: "doc.badge.plus")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(controller.isImportingExternalRoute || controller.isLoadingCandidateRoutes)
+            }
+        } header: {
+            Text("导入外部路线（支持多途经点）")
+        } footer: {
+            Text("高德地图规划好路线后点「分享 → 复制链接」，发到微信后复制整段文本再点「粘贴剪贴板导入」；也可在微信中直接用本应用打开 .gpx / .kml 路线文件。")
+                .font(.caption2)
+        }
+    }
+
+    private func triggerImportFromFieldOrClipboard() {
+        let typed = importLinkInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty {
+            controller.importExternalRouteText(typed)
+            return
+        }
+        let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if pasted.isEmpty {
+            controller.navErrorMessage = "剪贴板为空，请先在微信或高德地图中复制路线链接"
+            return
+        }
+        importLinkInput = pasted
+        controller.importExternalRouteText(pasted)
+    }
+
+    private func handleImportedFileResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            controller.handleIncomingExternalURL(url)
+        case .failure:
+            controller.navErrorMessage = "未能读取所选路线文件，请重试"
         }
     }
 
@@ -678,6 +890,11 @@ struct NavigationSheetView: View {
         searchDebounceTask?.cancel()
         let cleaned = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return }
+        if ExternalRouteImporter.looksLikeExternalRouteLink(cleaned) {
+            importLinkInput = cleaned
+            controller.importExternalRouteText(cleaned)
+            return
+        }
         controller.clearNavigationCandidates()
         controller.searchNavigationPlaces(cleaned)
     }
@@ -744,7 +961,9 @@ private struct RouteOptionsOverviewMap: View {
             ctx.stroke(gridPath, with: .color(.white.opacity(0.06)), lineWidth: 0.8)
 
             let sampled = routes.map { $0.sampledOverviewPoints(maxPoints: 140) }
-            let allPoints = sampled.flatMap { $0 }
+            let safeSel = max(0, min(sampled.count - 1, selectedIndex))
+            let selWaypoints = routes.indices.contains(safeSel) ? routes[safeSel].waypoints : []
+            let allPoints = sampled.flatMap { $0 } + selWaypoints.map(\.coordinate)
             guard let firstPt = allPoints.first else { return }
 
             var minLat = firstPt.latitude
@@ -777,7 +996,6 @@ private struct RouteOptionsOverviewMap: View {
             }
 
             let projected = sampled.map { $0.map(project) }
-            let safeSel = max(0, min(projected.count - 1, selectedIndex))
 
             // Draw unselected routes first
             for (idx, pts) in projected.enumerated() where idx != safeSel && pts.count >= 2 {
@@ -822,6 +1040,21 @@ private struct RouteOptionsOverviewMap: View {
                         .font(.system(size: isSel ? 10 : 9, weight: .bold, design: .rounded))
                         .foregroundColor(isSel ? .black : .white.opacity(0.85))
                     ctx.draw(label, at: anchor)
+                }
+            }
+
+            // Draw ordered waypoint markers (amber numbered pins) for multi-waypoint routes
+            if !selWaypoints.isEmpty {
+                for (wpIdx, wp) in selWaypoints.enumerated() {
+                    let pt = project(wp.coordinate)
+                    let r: CGFloat = 8.0
+                    let c = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
+                    ctx.fill(c, with: .color(Color(red: 0.96, green: 0.68, blue: 0.14)))
+                    ctx.stroke(c, with: .color(.white), lineWidth: 1.4)
+                    ctx.draw(
+                        Text("\(wpIdx + 1)").font(.system(size: 8.5, weight: .heavy, design: .rounded)).foregroundColor(.black),
+                        at: pt
+                    )
                 }
             }
 

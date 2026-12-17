@@ -129,6 +129,45 @@ public struct NavigationGeoPoint: Equatable, Hashable, Codable, Sendable {
     }
 }
 
+/// Ordered intermediate stop along a multi-waypoint route (GCJ-02 inside Amap routing & engine).
+public struct NavigationWaypoint: Equatable, Hashable, Codable, Sendable {
+    public let name: String
+    public let coordinate: NavigationGeoPoint
+
+    public init(name: String, coordinate: NavigationGeoPoint) {
+        self.name = name
+        self.coordinate = coordinate
+    }
+
+    public func displayName(index: Int) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "途经点 \(index + 1)" : trimmed
+    }
+}
+
+/// Structured route imported from an external source (Amap share URL, GPX, or KML file).
+public struct ImportedRoutePlan: Equatable, Sendable {
+    public let sourceLabel: String
+    public let origin: NavigationWaypoint?
+    public let waypoints: [NavigationWaypoint]
+    public let destination: NavigationWaypoint
+    public let suggestedTravelMode: NavigationTravelMode?
+
+    public init(
+        sourceLabel: String,
+        origin: NavigationWaypoint? = nil,
+        waypoints: [NavigationWaypoint] = [],
+        destination: NavigationWaypoint,
+        suggestedTravelMode: NavigationTravelMode? = nil
+    ) {
+        self.sourceLabel = sourceLabel
+        self.origin = origin
+        self.waypoints = waypoints
+        self.destination = destination
+        self.suggestedTravelMode = suggestedTravelMode
+    }
+}
+
 /// Searchable destination candidate returned by Amap `inputtips` or `place/text`.
 public struct NavigationPOI: Equatable, Codable, Sendable, Identifiable {
     public let id: String
@@ -212,6 +251,8 @@ public struct NavigationRoute: Equatable, Codable, Sendable {
     public let tollsYuan: Double?
     /// Top major named roads traversed along this route in traversal order (for multi-route comparison cards).
     public let viaRoads: [String]
+    /// Ordered intermediate waypoints included in this planned route (empty for direct origin -> destination routes).
+    public let waypoints: [NavigationWaypoint]
 
     public init(
         travelMode: NavigationTravelMode,
@@ -225,7 +266,8 @@ public struct NavigationRoute: Equatable, Codable, Sendable {
         strategyLabel: String = "",
         trafficLightsCount: Int? = nil,
         tollsYuan: Double? = nil,
-        viaRoads: [String] = []
+        viaRoads: [String] = [],
+        waypoints: [NavigationWaypoint] = []
     ) {
         self.travelMode = travelMode
         self.origin = origin
@@ -239,6 +281,25 @@ public struct NavigationRoute: Equatable, Codable, Sendable {
         self.trafficLightsCount = trafficLightsCount
         self.tollsYuan = tollsYuan
         self.viaRoads = viaRoads.isEmpty ? Self.extractMajorViaRoads(from: steps) : viaRoads
+        self.waypoints = waypoints
+    }
+
+    public func withWaypoints(_ newWaypoints: [NavigationWaypoint]) -> NavigationRoute {
+        NavigationRoute(
+            travelMode: travelMode,
+            origin: origin,
+            destination: destination,
+            destinationName: destinationName,
+            totalDistanceMeters: totalDistanceMeters,
+            totalDurationSeconds: totalDurationSeconds,
+            steps: steps,
+            usedLongDistanceFallback: usedLongDistanceFallback,
+            strategyLabel: strategyLabel,
+            trafficLightsCount: trafficLightsCount,
+            tollsYuan: tollsYuan,
+            viaRoads: viaRoads,
+            waypoints: newWaypoints
+        )
     }
 
     public var viaRoadsSummary: String {
@@ -356,6 +417,7 @@ public struct NavigationRoute: Equatable, Codable, Sendable {
         case trafficLightsCount
         case tollsYuan
         case viaRoads
+        case waypoints
     }
 
     public init(from decoder: Decoder) throws {
@@ -374,6 +436,7 @@ public struct NavigationRoute: Equatable, Codable, Sendable {
         self.tollsYuan = try c.decodeIfPresent(Double.self, forKey: .tollsYuan)
         let decodedVia = try c.decodeIfPresent([String].self, forKey: .viaRoads) ?? []
         self.viaRoads = decodedVia.isEmpty ? Self.extractMajorViaRoads(from: decodedSteps) : decodedVia
+        self.waypoints = try c.decodeIfPresent([NavigationWaypoint].self, forKey: .waypoints) ?? []
     }
 }
 

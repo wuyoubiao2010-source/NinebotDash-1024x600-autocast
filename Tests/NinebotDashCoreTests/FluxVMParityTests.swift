@@ -101,15 +101,49 @@ final class RecordingDashCanvas: DashCanvas {
 }
 
 final class SpeedScaleRenderingTests: XCTestCase {
-    func testDashboardSpeedLimitOnlyCapsCurrentSpeedIn25Mode() {
-        let snapshot = TelemetrySnapshot(speedKmh: 47, maxSpeedKmh: 52, maxScaleKmh: 25)
+    func testDashboardSpeedLimitCapsAllSpeedReadingsIn25Mode() {
+        let snapshot = TelemetrySnapshot(
+            speedKmh: 47, maxSpeedKmh: 52, avgSpeedKmh: 36,
+            speedHistory: [12, 25, 47], maxScaleKmh: 25
+        )
         let display = snapshot.withDashboardSpeedLimit()
         XCTAssertEqual(display.speedKmh, 25)
-        XCTAssertEqual(display.maxSpeedKmh, 52)
+        XCTAssertEqual(display.maxSpeedKmh, 25)
+        XCTAssertEqual(display.avgSpeedKmh, 25)
+        XCTAssertEqual(display.speedHistory, [12, 25, 25])
+        XCTAssertEqual(snapshot.avgSpeedKmh, 36)
+        XCTAssertEqual(snapshot.speedHistory, [12, 25, 47])
+        var normalScale = snapshot
+        normalScale.maxScaleKmh = 60
+        XCTAssertEqual(normalScale.withDashboardSpeedLimit().avgSpeedKmh, 36)
+        XCTAssertEqual(normalScale.withDashboardSpeedLimit().speedHistory, [12, 25, 47])
+        XCTAssertEqual(dashboardDisplaySpeedKmh(47, maxScaleKmh: 25), 25)
+        XCTAssertEqual(dashboardDisplaySpeedKmh(47, maxScaleKmh: 60), 47)
+        XCTAssertEqual(snapshot.maxSpeedKmh, 52)
+        let peakOnly = TelemetrySnapshot(speedKmh: 12, maxSpeedKmh: 52, maxScaleKmh: 25).withDashboardSpeedLimit()
+        XCTAssertEqual(peakOnly.speedKmh, 12)
+        XCTAssertEqual(peakOnly.maxSpeedKmh, 25)
+        XCTAssertEqual(TelemetrySnapshot(maxSpeedKmh: 24.5, maxScaleKmh: 25).withDashboardSpeedLimit().maxSpeedKmh, 24.5)
+        XCTAssertEqual(TelemetrySnapshot(maxSpeedKmh: 65, maxScaleKmh: 60).withDashboardSpeedLimit().maxSpeedKmh, 65)
         XCTAssertEqual(snapshot.speedKmh, 47)
         XCTAssertEqual(TelemetrySnapshot(speedKmh: 24.5, maxScaleKmh: 25).withDashboardSpeedLimit().speedKmh, 24.5)
         XCTAssertEqual(TelemetrySnapshot(speedKmh: 25, maxScaleKmh: 25).withDashboardSpeedLimit().speedKmh, 25)
         XCTAssertEqual(TelemetrySnapshot(speedKmh: 65, maxScaleKmh: 60).withDashboardSpeedLimit().speedKmh, 65)
+    }
+
+    func testDaylightThemeRendersCappedPeakAndAverageReadings() {
+        let canvas = RecordingDashCanvas(screen: .fiveInch)
+        let snapshot = TelemetrySnapshot(speedKmh: 12, maxSpeedKmh: 52, avgSpeedKmh: 36, maxScaleKmh: 25)
+        dispatchRegisteredTheme(
+            theme: .daylightClean,
+            canvas: canvas,
+            powerFX: PowerFXState(),
+            reactiveFX: ReactiveThemeState(),
+            snapshot: snapshot.withDashboardSpeedLimit()
+        )
+        XCTAssertTrue(canvas.ops.contains { $0.hasPrefix("drawText:极速 25.0 km/h:") })
+        XCTAssertTrue(canvas.ops.contains { $0.hasPrefix("drawText:均速 25.0 km/h:") })
+        XCTAssertFalse(canvas.ops.contains { $0.hasPrefix("drawText:极速 52.0 km/h:") || $0.hasPrefix("drawText:均速 36.0 km/h:") })
     }
 
     func testLowRangeDialsRenderTheirFullScaleTick() {

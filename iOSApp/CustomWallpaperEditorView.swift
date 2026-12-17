@@ -135,6 +135,7 @@ struct CustomWallpaperEditorView: View {
         .task(id: targetDescriptor.id) {
             await loadStateForDescriptor(targetDescriptor)
         }
+        .onChange(of: controller.maxScaleKmh) { _ in scheduleRender() }
         .onChange(of: pickedItem) { newItem in
             guard let newItem else { return }
             Task { await handlePickedPhoto(newItem) }
@@ -303,7 +304,7 @@ struct CustomWallpaperEditorView: View {
                         scheduleRender()
                     } label: {
                         editorOverlayChip(
-                            text: previewRiding ? "骑行 48 km/h" : "驻车 0 km/h",
+                            text: previewRiding ? "骑行 \(Int(dashboardDisplaySpeedKmh(48, maxScaleKmh: controller.maxScaleKmh))) km/h" : "驻车 0 km/h",
                             dotColor: previewRiding ? DS.accent : DS.green
                         )
                     }

@@ -390,6 +390,8 @@ public final class NinebotBLETelemetryClient {
     private var voltageProbeIndex: Int = 0
     private var lockedVoltageCandidateIndex: Int?
     private var lastSpeedSuccessUptime: TimeInterval = 0
+    private var firstSpeedSuccessUptime: TimeInterval = 0
+    private var lastPowerPollUptime: TimeInterval = 0
     private var speedWindowStart: TimeInterval = 0
     private var speedWindowCount: Int = 0
 
@@ -620,6 +622,8 @@ public final class NinebotBLETelemetryClient {
             self.hasEverReceivedTireSamples = false
             self.consecutiveEmptyTireReads = 0
             self.lastSpeedSuccessUptime = 0
+            self.firstSpeedSuccessUptime = 0
+            self.lastPowerPollUptime = 0
             self.speedWindowStart = 0
             self.speedWindowCount = 0
             self.lastNosPollUptime = 0
@@ -715,6 +719,8 @@ public final class NinebotBLETelemetryClient {
             self.tftBootGuard.resetAll()
             self.resetTFTProjectionSessionOnQueue()
             self.lastSpeedSuccessUptime = 0
+            self.firstSpeedSuccessUptime = 0
+            self.lastPowerPollUptime = 0
             self.speedWindowStart = 0
             self.speedWindowCount = 0
             self.everSucceededFields.removeAll()
@@ -998,6 +1004,8 @@ public final class NinebotBLETelemetryClient {
         consecutiveTimeouts = 0
         consecutiveMACErrors = 0
         lastSpeedSuccessUptime = 0
+        firstSpeedSuccessUptime = 0
+        lastPowerPollUptime = 0
         speedWindowStart = 0
         speedWindowCount = 0
         lastGearPollUptime = 0
@@ -1048,6 +1056,8 @@ public final class NinebotBLETelemetryClient {
         handshakePhase = .idle
         resetTFTProjectionSessionOnQueue()
         lastSpeedSuccessUptime = 0
+        firstSpeedSuccessUptime = 0
+        lastPowerPollUptime = 0
         speedWindowStart = 0
         speedWindowCount = 0
         yieldLastPolledOverlay = false
@@ -1474,6 +1484,9 @@ public final class NinebotBLETelemetryClient {
                         emitLog("已锁定电池电压寄存器：\(current.voltageLabel ?? "") -> \(vStr)")
                     }
                 } else if current.field == .speed {
+                    if firstSpeedSuccessUptime == 0 {
+                        firstSpeedSuccessUptime = nowUptime
+                    }
                     lastSpeedSuccessUptime = nowUptime
                     lastKnownSpeedKmh = updatedTelemetry?.speedKmh ?? 0
                     if speedWindowStart == 0 {
@@ -2275,15 +2288,21 @@ public final class NinebotBLETelemetryClient {
         // Anti-stall speed priority: if speed hasn't refreshed in >= 300 ms (e.g. right after
         // connecting or after any non-speed register timeout), ALWAYS read speed next so
         // unsupported/slow registers can never starve real-time speed back-to-back.
+        // Do NOT reset `highFreqStep = 1` on subsequent recoveries or slow BLE links (~5-7 Hz)
+        // can permanently starve `.power` (`highFreqStep % 3 == 2`).
         if isReady(.speed) && (lastSpeedSuccessUptime == 0 || now - lastSpeedSuccessUptime >= 0.30) {
-            highFreqStep = 1
+            if lastSpeedSuccessUptime == 0 {
+                highFreqStep = 1
+            } else {
+                highFreqStep &+= 1
+            }
             pollsSinceLastLowFreq += 1
             return .speed
         }
 
-        // Reserve one low-frequency turn after eight high-frequency reads.
-        // Speed recovery stays first, but due NOS or gear reads must not delay this turn.
-        if pollsSinceLastLowFreq >= 8 {
+        // Reserve one low-frequency turn after six high-frequency reads (~14% share) so all slow
+        // registers (battery, voltage, range, trip, lock state) stay fresh even on 5-7 Hz BLE links.
+        if pollsSinceLastLowFreq >= 6 {
             // Fast-track remaining voltage fallback probe candidates without starving speed/power
             if lockedVoltageCandidateIndex == nil && voltageProbeIndex > 0 && isReady(.voltage) {
                 pollsSinceLastLowFreq = 0
@@ -2298,6 +2317,18 @@ public final class NinebotBLETelemetryClient {
                     return candidate
                 }
             }
+        }
+
+        // Anti-starvation guard for live motor power (`0x01:0xBD`):
+        // On slower/congested BLE links (e.g. 5-7 Hz under lock-screen + Wi-Fi Direct) with both
+        // factory NOS (`0x5E`) and gear (`0x09`) polling active, NOS+GEAR+SPEED recovery would
+        // otherwise consume 100% of slots and starve power to `--` indefinitely. Firing only after
+        // >= 0.65s keeps normal fast-BLE 2:1 speed:power cadence untouched while guaranteeing ~1.3 Hz power on slow links.
+        let powerRefUptime = lastPowerPollUptime > 0 ? lastPowerPollUptime : firstSpeedSuccessUptime
+        if isReady(.power), powerRefUptime > 0, (now - powerRefUptime) >= 0.65 {
+            lastPowerPollUptime = now
+            pollsSinceLastLowFreq += 1
+            return .power
         }
 
         // Smart factory NOS (`DIS 0x01:0x5E`) polling when global Nitro is enabled:
@@ -2339,6 +2370,9 @@ public final class NinebotBLETelemetryClient {
         highFreqStep &+= 1
         pollsSinceLastLowFreq += 1
         for candidate in highOrder where isReady(candidate) {
+            if candidate == .power {
+                lastPowerPollUptime = now
+            }
             return candidate
         }
 
@@ -2583,6 +2617,8 @@ public final class NinebotBLETelemetryClient {
         resetTFTProjectionSessionOnQueue()
         isReconnectingDisconnect = true
         lastSpeedSuccessUptime = 0
+        firstSpeedSuccessUptime = 0
+        lastPowerPollUptime = 0
         speedWindowStart = 0
         speedWindowCount = 0
         yieldLastPolledOverlay = false

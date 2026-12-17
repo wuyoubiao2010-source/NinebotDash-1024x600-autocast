@@ -52,6 +52,8 @@ class CyclingNavigationEngine {
     private val flattened = ArrayList<FlattenedVertex>()
     private val stepEndCumulativeMeters = ArrayList<Double>()
     private val stepEndVertexIndex = ArrayList<Int>()
+    private val waypointCumulativeMeters = ArrayList<Double>()
+    private var passedWaypointCount: Int = 0
 
     private var status: NavigationStatus = NavigationStatus.IDLE
     private var travelMode: NavigationTravelMode = NavigationTravelMode.ELECTROBIKE
@@ -82,6 +84,19 @@ class CyclingNavigationEngine {
 
     val currentRoute: NavigationRoute? get() = synchronized(lock) { activeRoute }
     val currentStatus: NavigationStatus get() = synchronized(lock) { status }
+    val remainingWaypoints: List<NavigationWaypoint>
+        get() = synchronized(lock) {
+            val route = activeRoute ?: return emptyList()
+            if (route.waypoints.isEmpty()) return emptyList()
+            val dropped = passedWaypointCount.coerceIn(0, route.waypoints.size)
+            route.waypoints.drop(dropped)
+        }
+    val totalWaypointCount: Int get() = synchronized(lock) { activeRoute?.waypoints?.size ?: 0 }
+    val passedWaypointsCount: Int
+        get() = synchronized(lock) {
+            val total = activeRoute?.waypoints?.size ?: 0
+            passedWaypointCount.coerceIn(0, total)
+        }
 
     fun setTravelMode(mode: NavigationTravelMode) = synchronized(lock) {
         travelMode = mode
@@ -106,6 +121,7 @@ class CyclingNavigationEngine {
         status = NavigationStatus.NAVIGATING
         matchedVertexIndex = 0
         matchedCumulativeMeters = 0.0
+        passedWaypointCount = 0
         offRouteSinceUptime = null
         smoothedSnapWeight = 0.0
         hasSnapInit = false
@@ -148,6 +164,8 @@ class CyclingNavigationEngine {
         flattened.clear()
         stepEndCumulativeMeters.clear()
         stepEndVertexIndex.clear()
+        waypointCumulativeMeters.clear()
+        passedWaypointCount = 0
         status = NavigationStatus.IDLE
         matchedVertexIndex = 0
         matchedCumulativeMeters = 0.0
@@ -402,9 +420,31 @@ class CyclingNavigationEngine {
         val distToRoadEnd = GeoCoordMath.haversineMeters(riderGcj, roadEndPoint)
         val progress = min(1.0, max(0.0, matchedCumulativeMeters / totalRouteLen))
 
+        // Waypoint pass-through tracking (monotonically advances so off-route reroutes never backtrack)
+        while (passedWaypointCount < route.waypoints.size) {
+            val wp = route.waypoints[passedWaypointCount]
+            val wpCum = if (passedWaypointCount < waypointCumulativeMeters.size) {
+                waypointCumulativeMeters[passedWaypointCount]
+            } else {
+                totalRouteLen
+            }
+            val passedAlongRoute = matchedCumulativeMeters >= wpCum + 35.0
+            val reachedNearWaypoint = hasValidCurrentFix &&
+                GeoCoordMath.haversineMeters(riderGcj, wp.coordinate) <= 45.0 &&
+                (matchedCumulativeMeters + 120.0 >= wpCum)
+            if (passedAlongRoute || reachedNearWaypoint) {
+                passedWaypointCount++
+            } else {
+                break
+            }
+        }
+
         if (hasValidCurrentFix) {
-            val reachedPin = directToDest <= arrivalRadiusMeters && (progress >= 0.78 || (totalRouteLen <= 80.0 && progress >= 0.55))
-            val reachedRoadEndpoint = remainingMeters <= 15.0 && distToRoadEnd <= arrivalRadiusMeters && progress >= 0.80
+            val waypointsClear = route.waypoints.isEmpty() ||
+                passedWaypointCount >= route.waypoints.size ||
+                progress >= 0.90
+            val reachedPin = waypointsClear && directToDest <= arrivalRadiusMeters && (progress >= 0.78 || (totalRouteLen <= 80.0 && progress >= 0.55))
+            val reachedRoadEndpoint = waypointsClear && remainingMeters <= 15.0 && distToRoadEnd <= arrivalRadiusMeters && progress >= 0.80
             if (reachedPin || reachedRoadEndpoint) {
                 status = NavigationStatus.ARRIVED
                 offRouteSinceUptime = null
@@ -627,6 +667,25 @@ class CyclingNavigationEngine {
                 flattened[i].segBearingDeg = GeoCoordMath.initialBearingDeg(flattened[i].point, flattened[i + 1].point)
             }
             flattened[flattened.size - 1].segBearingDeg = flattened[flattened.size - 2].segBearingDeg
+        }
+
+        // Map each ordered waypoint monotonically onto its nearest cumulative distance along the flattened polyline.
+        waypointCumulativeMeters.clear()
+        if (route.waypoints.isNotEmpty() && flattened.isNotEmpty()) {
+            var searchFloor = 0
+            for (wp in route.waypoints) {
+                var bestIdx = searchFloor
+                var bestDist = Double.POSITIVE_INFINITY
+                for (i in searchFloor until flattened.size) {
+                    val d = GeoCoordMath.haversineMeters(flattened[i].point, wp.coordinate)
+                    if (d < bestDist) {
+                        bestDist = d
+                        bestIdx = i
+                    }
+                }
+                waypointCumulativeMeters.add(flattened[bestIdx].cumulativeMeters)
+                searchFloor = bestIdx
+            }
         }
     }
 

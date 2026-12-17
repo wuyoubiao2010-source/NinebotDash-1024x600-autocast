@@ -168,6 +168,8 @@ public enum ExternalControllerRegistry {
             return SuniuControllerDriver()
         case .spd:
             return SPDControllerDriver()
+        case .bst:
+            return BSTControllerDriver()
         case .ausi:
             return AUSIControllerDriver()
         case .aptAuto, .aptLegacy, .aptA8, .aptAusi:
@@ -186,9 +188,8 @@ public enum ExternalControllerRegistry {
     }
 
     public static func matchedKind(for device: BLEDiscoveredDevice) -> ExternalControllerKind? {
-        // Check Yanxin (specific VIT manufacturer tag / names) before FarDriver FFE0 fallback,
-        // and specific APT sub-hints (AUSI / A8) before standalone AUSI and generic APT legacy fallback.
-        let probeOrder: [ExternalControllerKind] = [.yanxin, .fardriver, .lingbo, .suniu, .spd, .aptAusi, .ausi, .aptA8, .aptLegacy]
+        // Check specific controller signatures before broad fallback matches.
+        let probeOrder: [ExternalControllerKind] = [.bst, .yanxin, .fardriver, .lingbo, .suniu, .spd, .aptAusi, .ausi, .aptA8, .aptLegacy]
         for kind in probeOrder {
             let driver = makeDriver(for: kind)
             if driver.matchesDiscoveredDevice(device) {

@@ -75,9 +75,24 @@ data class NitroBoostConfig(
 ) {
     companion object {
         const val MIN_STROBE_DELAY_SEC = 0.0
-        const val MAX_STROBE_DELAY_SEC = 3.0
+        const val MAX_FINITE_STROBE_DELAY_SEC = 3.0
+        /** Sentinel slider stop right past 3.0s representing "无限（仅双侧爆闪，不进入整屏氮气画面）". */
+        const val INFINITE_STROBE_DELAY_SEC = 3.1
+        const val MAX_STROBE_DELAY_SEC = INFINITE_STROBE_DELAY_SEC
         const val DEFAULT_STROBE_DELAY_SEC = 2.0
         val DEFAULT = NitroBoostConfig()
+
+        fun isInfiniteStrobeDelay(sec: Double): Boolean {
+            if (sec.isNaN()) return false
+            if (!sec.isFinite()) return sec > 0.0
+            return sec > MAX_FINITE_STROBE_DELAY_SEC + 0.05
+        }
+
+        fun clampStrobeDelay(sec: Double): Double {
+            if (sec.isNaN()) return DEFAULT_STROBE_DELAY_SEC
+            if (isInfiniteStrobeDelay(sec)) return INFINITE_STROBE_DELAY_SEC
+            return sec.coerceIn(MIN_STROBE_DELAY_SEC, MAX_FINITE_STROBE_DELAY_SEC)
+        }
     }
 }
 
@@ -187,10 +202,7 @@ class NitroBoostEngine {
         }
 
         val colorKey = config.colorPreset.rawValue
-        val strobeDelay = config.strobeDelaySec.coerceIn(
-            NitroBoostConfig.MIN_STROBE_DELAY_SEC,
-            NitroBoostConfig.MAX_STROBE_DELAY_SEC
-        )
+        val strobeDelay = NitroBoostConfig.clampStrobeDelay(config.strobeDelaySec)
         if (!config.enabled) {
             factoryAccelerating = false
             algoActive = false

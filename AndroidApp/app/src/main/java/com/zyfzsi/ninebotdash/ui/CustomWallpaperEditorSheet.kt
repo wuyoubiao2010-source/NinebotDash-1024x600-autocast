@@ -91,6 +91,7 @@ import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySource
 import com.zyfzsi.ninebotdash.core.telemetry.TirePressureReading
 import com.zyfzsi.ninebotdash.core.telemetry.VehicleGearReading
+import com.zyfzsi.ninebotdash.core.telemetry.dashboardDisplaySpeedKmh
 import com.zyfzsi.ninebotdash.renderer.AndroidDashboardRenderer
 import com.zyfzsi.ninebotdash.renderer.DashRect
 import com.zyfzsi.ninebotdash.renderer.DashScreenProfile
@@ -212,7 +213,7 @@ fun CustomWallpaperEditorSheet(
     }
 
     // Re-render WYSIWYG preview on background thread whenever state changes
-    LaunchedEffect(targetDescriptor.id, loadedBitmap, draftConfig, showKeepoutGuides, previewRiding, renderTrigger) {
+    LaunchedEffect(targetDescriptor.id, loadedBitmap, draftConfig, showKeepoutGuides, previewRiding, renderTrigger, state.maxScaleKmh) {
         val descNow = targetDescriptor
         val bmpNow = loadedBitmap
         val cfgNow = draftConfig.clamped()
@@ -508,7 +509,7 @@ fun CustomWallpaperEditorSheet(
 
                             // Top-left parked/riding preview toggle
                             EditorOverlayChip(
-                                text = if (previewRiding) "骑行 48 km/h" else "驻车 0 km/h",
+                                text = if (previewRiding) "骑行 ${dashboardDisplaySpeedKmh(48.0, state.maxScaleKmh).toInt()} km/h" else "驻车 0 km/h",
                                 dotColor = if (previewRiding) DashColors.Cyan else DashColors.Green,
                                 onClick = { previewRiding = !previewRiding },
                                 modifier = Modifier

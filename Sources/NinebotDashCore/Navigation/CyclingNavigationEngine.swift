@@ -57,6 +57,8 @@ public final class CyclingNavigationEngine {
     private var flattened: [FlattenedVertex] = []
     private var stepEndCumulativeMeters: [Double] = []
     private var stepEndVertexIndex: [Int] = []
+    private var waypointCumulativeMeters: [Double] = []
+    private var passedWaypointCount: Int = 0
 
     // Dynamic matching & smoothing state
     private var status: NavigationStatus = .idle
@@ -96,6 +98,25 @@ public final class CyclingNavigationEngine {
         lock.withLock { status }
     }
 
+    public var remainingWaypoints: [NavigationWaypoint] {
+        lock.withLock {
+            guard let route = activeRoute, !route.waypoints.isEmpty else { return [] }
+            let dropped = min(max(0, passedWaypointCount), route.waypoints.count)
+            return Array(route.waypoints.dropFirst(dropped))
+        }
+    }
+
+    public var totalWaypointCount: Int {
+        lock.withLock { activeRoute?.waypoints.count ?? 0 }
+    }
+
+    public var passedWaypointsCount: Int {
+        lock.withLock {
+            let total = activeRoute?.waypoints.count ?? 0
+            return min(max(0, passedWaypointCount), total)
+        }
+    }
+
     public func setTravelMode(_ mode: NavigationTravelMode) {
         lock.withLock { travelMode = mode }
     }
@@ -122,6 +143,7 @@ public final class CyclingNavigationEngine {
             status = .navigating
             matchedVertexIndex = 0
             matchedCumulativeMeters = 0.0
+            passedWaypointCount = 0
             offRouteSinceUptime = nil
             smoothedSnapWeight = 0.0
             hasSnapInit = false
@@ -171,6 +193,8 @@ public final class CyclingNavigationEngine {
         flattened.removeAll()
         stepEndCumulativeMeters.removeAll()
         stepEndVertexIndex.removeAll()
+        waypointCumulativeMeters.removeAll()
+        passedWaypointCount = 0
         status = .idle
         matchedVertexIndex = 0
         matchedCumulativeMeters = 0.0
@@ -440,10 +464,30 @@ public final class CyclingNavigationEngine {
             let distToRoadEnd = GeoCoordMath.haversineMeters(riderGcj, roadEndPoint)
             let progress = min(1.0, max(0.0, matchedCumulativeMeters / totalRouteLen))
 
+            // 1.5. Waypoint pass-through tracking (monotonically advances so off-route reroutes never backtrack)
+            while passedWaypointCount < route.waypoints.count {
+                let wp = route.waypoints[passedWaypointCount]
+                let wpCum = passedWaypointCount < waypointCumulativeMeters.count
+                    ? waypointCumulativeMeters[passedWaypointCount]
+                    : totalRouteLen
+                let passedAlongRoute = matchedCumulativeMeters >= wpCum + 35.0
+                let reachedNearWaypoint = hasValidCurrentFix
+                    && GeoCoordMath.haversineMeters(riderGcj, wp.coordinate) <= 45.0
+                    && (matchedCumulativeMeters + 120.0 >= wpCum)
+                if passedAlongRoute || reachedNearWaypoint {
+                    passedWaypointCount += 1
+                } else {
+                    break
+                }
+            }
+
             // 2. Arrival check — requires reliable current fix and genuine progress along route (never triggers at origin!)
             if hasValidCurrentFix {
-                let reachedPin = directToDest <= arrivalRadiusMeters && (progress >= 0.78 || (totalRouteLen <= 80.0 && progress >= 0.55))
-                let reachedRoadEndpoint = remainingMeters <= 15.0 && distToRoadEnd <= arrivalRadiusMeters && progress >= 0.80
+                let waypointsClear = route.waypoints.isEmpty
+                    || passedWaypointCount >= route.waypoints.count
+                    || progress >= 0.90
+                let reachedPin = waypointsClear && directToDest <= arrivalRadiusMeters && (progress >= 0.78 || (totalRouteLen <= 80.0 && progress >= 0.55))
+                let reachedRoadEndpoint = waypointsClear && remainingMeters <= 15.0 && distToRoadEnd <= arrivalRadiusMeters && progress >= 0.80
                 if reachedPin || reachedRoadEndpoint {
                     status = .arrived
                     offRouteSinceUptime = nil
@@ -788,6 +832,25 @@ public final class CyclingNavigationEngine {
                 flattened[i].segBearingDeg = GeoCoordMath.initialBearingDeg(from: flattened[i].point, to: flattened[i + 1].point)
             }
             flattened[flattened.count - 1].segBearingDeg = flattened[flattened.count - 2].segBearingDeg
+        }
+
+        // Map each ordered waypoint monotonically onto its nearest cumulative distance along the flattened polyline.
+        waypointCumulativeMeters.removeAll(keepingCapacity: true)
+        if !route.waypoints.isEmpty && !flattened.isEmpty {
+            var searchFloor = 0
+            for wp in route.waypoints {
+                var bestIdx = searchFloor
+                var bestDist = Double.infinity
+                for i in searchFloor..<flattened.count {
+                    let d = GeoCoordMath.haversineMeters(flattened[i].point, wp.coordinate)
+                    if d < bestDist {
+                        bestDist = d
+                        bestIdx = i
+                    }
+                }
+                waypointCumulativeMeters.append(flattened[bestIdx].cumulativeMeters)
+                searchFloor = bestIdx
+            }
         }
     }
 

@@ -583,6 +583,11 @@ public struct WallpaperPresentation: Equatable, Sendable {
     }
 }
 
+/// Applies the 25 km/h display setting to a single speed reading.
+public func dashboardDisplaySpeedKmh(_ speedKmh: Double, maxScaleKmh: Double) -> Double {
+    maxScaleKmh == 25 ? min(speedKmh, maxScaleKmh) : speedKmh
+}
+
 /// Immutable telemetry frame consumed by the offscreen renderer.
 public struct TelemetrySnapshot: Sendable {
     public var speedKmh: Double

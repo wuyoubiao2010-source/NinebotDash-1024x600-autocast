@@ -4343,7 +4343,12 @@ class NinebotDashCoreTest {
     fun testNitroStrobeDelayConfigAndRealtimeSensitivityParity() {
         assertEquals(2.0, NitroBoostConfig.DEFAULT.strobeDelaySec, 1e-6)
         assertEquals(0.0, NitroBoostConfig.MIN_STROBE_DELAY_SEC, 1e-6)
-        assertEquals(3.0, NitroBoostConfig.MAX_STROBE_DELAY_SEC, 1e-6)
+        assertEquals(3.0, NitroBoostConfig.MAX_FINITE_STROBE_DELAY_SEC, 1e-6)
+        assertEquals(3.1, NitroBoostConfig.INFINITE_STROBE_DELAY_SEC, 1e-6)
+        assertEquals(NitroBoostConfig.INFINITE_STROBE_DELAY_SEC, NitroBoostConfig.MAX_STROBE_DELAY_SEC, 1e-6)
+        assertFalse(NitroBoostConfig.isInfiniteStrobeDelay(3.0))
+        assertTrue(NitroBoostConfig.isInfiniteStrobeDelay(NitroBoostConfig.INFINITE_STROBE_DELAY_SEC))
+        assertTrue(NitroBoostConfig.isInfiniteStrobeDelay(Double.POSITIVE_INFINITY))
         assertEquals(4, NitroSensitivity.entries.size)
         assertEquals(NitroSensitivity.REALTIME, NitroSensitivity.fromRaw("realtime"))
         assertEquals(NitroSensitivity.REALTIME, NitroSensitivity.fromRaw("REALTIME"))
@@ -4356,13 +4361,22 @@ class NinebotDashCoreTest {
             factoryNosPercent = null, factoryNosOpen = null, factoryNosUpdatedUptime = null, isSimulated = false
         )
         assertEquals(0.0, lowOut.strobeDelaySec, 1e-6)
+        val finiteMaxOut = clampEngine.step(
+            config = NitroBoostConfig(enabled = true, strobeDelaySec = 3.0),
+            dt = 0.05, speedKmh = 0.0, vehiclePowerWatts = 0.0, longitudinalG = 0.0,
+            batteryNominalVoltage = 72, batteryVoltageVolts = 76.0, bleConnected = false,
+            factoryNosPercent = null, factoryNosOpen = null, factoryNosUpdatedUptime = null, isSimulated = false
+        )
+        assertEquals(3.0, finiteMaxOut.strobeDelaySec, 1e-6)
+        assertFalse(NitroBoostConfig.isInfiniteStrobeDelay(finiteMaxOut.strobeDelaySec))
         val highOut = clampEngine.step(
             config = NitroBoostConfig(enabled = true, strobeDelaySec = 8.0),
             dt = 0.05, speedKmh = 0.0, vehiclePowerWatts = 0.0, longitudinalG = 0.0,
             batteryNominalVoltage = 72, batteryVoltageVolts = 76.0, bleConnected = false,
             factoryNosPercent = null, factoryNosOpen = null, factoryNosUpdatedUptime = null, isSimulated = false
         )
-        assertEquals(3.0, highOut.strobeDelaySec, 1e-6)
+        assertEquals(NitroBoostConfig.INFINITE_STROBE_DELAY_SEC, highOut.strobeDelaySec, 1e-6)
+        assertTrue(NitroBoostConfig.isInfiniteStrobeDelay(highOut.strobeDelaySec))
 
         val rtBle = NitroBoostEngine()
         val rtCfg = NitroBoostConfig(
@@ -5900,5 +5914,164 @@ class NinebotDashCoreTest {
         assertTrue(gate.shouldSend(wpSnap, DashboardTheme.CYBER_SPORT, uptime = 12.1))
         assertTrue(gate.shouldSend(wpSnap, DashboardTheme.CYBER_SPORT, uptime = 15.0))
         assertFalse(gate.shouldSend(wpSnap, DashboardTheme.CYBER_SPORT, uptime = 15.1))
+    }
+
+    @Test
+    fun testSlowBleWithNosAndGearDoesNotStarvePowerOrLowFreqBattery() {
+        // Reproduces Issue #136: ~6 Hz lock-screen / HarmonyOS BLE link with BOTH factory NOS (0x5E)
+        // and real gear (0x09, e.g. OUT & PROUD theme) active must still poll live motor power (0xBD)
+        // and low-frequency battery/voltage (0xB5/0x33) without starving either to `--`.
+        val transport = MockBLETransport()
+        val vehicle = MockNinebotV2VehicleResponder(VEC_SN, VEC_BLE_KEY_HEX_16).apply {
+            setRegisterUInt16LE(0x01, 0x26, 320) // 32.0 km/h
+            setRegisterInt16LE(0x01, 0xBD, 1150) // 1150 W
+            setRegisterUInt16LE(0x01, 0xB5, 27)   // 27 %
+            setRegisterUInt16LE(0x01, 0x33, 7400) // 74.00 V
+            setRegisterUInt16LE(0x01, 0x5E, 100) // Factory NOS 100% ([100, 0])
+            setRegisterUInt16LE(0x01, 0x09, 2)    // Gear D
+            attach(transport)
+        }
+        val timing = NinebotBLETelemetryClient.TimingConfig(
+            authTimeoutSec = 1.0, requestTimeoutSec = 0.4, pollIntervalSec = 0.16,
+            registerCooldownSec = 10.0, maxConsecutiveTimeouts = 4, maxConsecutiveMACErrors = 2,
+            reconnectBaseDelaySec = 0.06, reconnectMaxDelaySec = 0.12
+        )
+        val client = NinebotBLETelemetryClient(transport, timing = timing)
+        try {
+            client.setNitroPollingEnabled(true)
+            client.setGearPollingMode(NinebotGearPollingMode.STANDARD)
+            client.connect(NinebotBLECredentials(VEC_SN, VEC_BLE_KEY_HEX_16), NinebotVehicleProfile.DEFAULT_TWO_WHEELER)
+
+            val deadline = System.currentTimeMillis() + 4500L
+            while (System.currentTimeMillis() < deadline) {
+                if (client.readStats.first >= 18 && client.telemetry.powerWatts != null && client.telemetry.batteryPercent != null) {
+                    break
+                }
+                Thread.sleep(30L)
+            }
+            val snap = client.telemetry
+            client.disconnect()
+            client.syncBarrier()
+
+            val reqs = vehicle.auditedRequests.filter { !it.isHandshake }
+            val speedPolls = reqs.count { it.board == 0x01 && it.register == 0x26 }
+            val powerPolls = reqs.count { it.board == 0x01 && it.register == 0xBD }
+            val batteryPolls = reqs.count { it.board == 0x01 && it.register == 0xB5 }
+            val nosPolls = reqs.count { it.board == 0x01 && it.register == 0x5E }
+            val gearPolls = reqs.count { it.board == 0x01 && it.register == 0x09 }
+
+            assertTrue("Expected >= 3 speed polls, got $speedPolls", speedPolls >= 3)
+            assertTrue("Slow BLE (~6 Hz) with NOS+GEAR must not starve 0x01:0xBD power (got $powerPolls)", powerPolls >= 2)
+            assertTrue("Slow BLE (~6 Hz) with NOS+GEAR must not starve low-freq battery (got $batteryPolls)", batteryPolls >= 1)
+            assertTrue("Expected >= 1 NOS poll, got $nosPolls", nosPolls >= 1)
+            assertTrue("Expected >= 1 gear poll, got $gearPolls", gearPolls >= 1)
+            assertEquals(1150.0, snap.powerWatts ?: 0.0, 0.5)
+            assertEquals(27, snap.batteryPercent)
+        } finally {
+            client.shutdown()
+        }
+
+        // Slow-changing low-frequency registers remain fresh across 30s slow-link laps and expire at 46s
+        var tel = VehicleBLETelemetry()
+        val (okB, t1) = tel.applyDecodedPayload(byteArrayOf(27, 0), NinebotTelemetryField.BATTERY, uptimeSec = 100.0)
+        assertTrue(okB)
+        val (okV, t2) = t1.applyDecodedPayload(byteArrayOf(0xE8.toByte(), 0x1C), NinebotTelemetryField.VOLTAGE, voltageScale = 0.01, uptimeSec = 100.0)
+        assertTrue(okV)
+        tel = t2
+        assertEquals(27, tel.freshReadings(130.0).batteryPercent)
+        assertNotNull(tel.freshReadings(130.0).packVoltageVolts)
+        assertNull(tel.freshReadings(146.0).batteryPercent)
+        assertNull(tel.freshReadings(146.0).packVoltageVolts)
+    }
+
+    @Test
+    fun keyframeDeferralPolicyBoundsFrameCountStandstillTimeAndLossRecovery() {
+        val steadyWindow = List(20) { 4_000 }
+        val busyBytes = 6_500
+        val exactThresholdBytes = 6_000
+
+        // Warm-up (< 12 samples): never defer
+        assertFalse(
+            com.zyfzsi.ninebotdash.core.stream.NinebotKeyframeDeferralPolicy.shouldDeferScheduledIdr(
+                elapsedSinceLastKeyframeSec = 1.6,
+                pendingLossRecoveryIdr = false,
+                consecutiveDeferrals = 0,
+                lastEncodedFrameBytes = busyBytes,
+                recentFrameByteSamples = List(11) { 4_000 }
+            )
+        )
+
+        // Loss-recovery IDR: NEVER deferred
+        assertFalse(
+            com.zyfzsi.ninebotdash.core.stream.NinebotKeyframeDeferralPolicy.shouldDeferScheduledIdr(
+                elapsedSinceLastKeyframeSec = 1.6,
+                pendingLossRecoveryIdr = true,
+                consecutiveDeferrals = 0,
+                lastEncodedFrameBytes = 20_000,
+                recentFrameByteSamples = steadyWindow
+            )
+        )
+
+        // Exact 1.5x threshold: not strictly greater -> do not defer
+        assertFalse(
+            com.zyfzsi.ninebotdash.core.stream.NinebotKeyframeDeferralPolicy.shouldDeferScheduledIdr(
+                elapsedSinceLastKeyframeSec = 1.6,
+                pendingLossRecoveryIdr = false,
+                consecutiveDeferrals = 0,
+                lastEncodedFrameBytes = exactThresholdBytes,
+                recentFrameByteSamples = steadyWindow
+            )
+        )
+
+        // Busy burst (> 1.5x median) within frame count and 2.2s elapsed caps -> defer
+        assertTrue(
+            com.zyfzsi.ninebotdash.core.stream.NinebotKeyframeDeferralPolicy.shouldDeferScheduledIdr(
+                elapsedSinceLastKeyframeSec = 1.6,
+                pendingLossRecoveryIdr = false,
+                consecutiveDeferrals = 0,
+                lastEncodedFrameBytes = busyBytes,
+                recentFrameByteSamples = steadyWindow
+            )
+        )
+        assertTrue(
+            com.zyfzsi.ninebotdash.core.stream.NinebotKeyframeDeferralPolicy.shouldDeferScheduledIdr(
+                elapsedSinceLastKeyframeSec = 2.0,
+                pendingLossRecoveryIdr = false,
+                consecutiveDeferrals = 7,
+                lastEncodedFrameBytes = busyBytes,
+                recentFrameByteSamples = steadyWindow
+            )
+        )
+
+        // 8-frame deferral limit reached -> force IDR
+        assertFalse(
+            com.zyfzsi.ninebotdash.core.stream.NinebotKeyframeDeferralPolicy.shouldDeferScheduledIdr(
+                elapsedSinceLastKeyframeSec = 2.0,
+                pendingLossRecoveryIdr = false,
+                consecutiveDeferrals = 8,
+                lastEncodedFrameBytes = busyBytes,
+                recentFrameByteSamples = steadyWindow
+            )
+        )
+
+        // 2 FPS standstill keepalive elapsed cap (>= 2.2s) -> force IDR even after 1 deferral
+        assertFalse(
+            com.zyfzsi.ninebotdash.core.stream.NinebotKeyframeDeferralPolicy.shouldDeferScheduledIdr(
+                elapsedSinceLastKeyframeSec = 2.2,
+                pendingLossRecoveryIdr = false,
+                consecutiveDeferrals = 1,
+                lastEncodedFrameBytes = busyBytes,
+                recentFrameByteSamples = steadyWindow
+            )
+        )
+
+        // Default stats fields initialize cleanly to zero
+        val stats = NinebotStreamStats()
+        assertEquals(0, stats.frameBytesP50)
+        assertEquals(0, stats.frameBytesP95)
+        assertEquals(0, stats.frameBytesMax)
+        assertEquals(0.0, stats.renderMsP50, 0.001)
+        assertEquals(0.0, stats.renderMsP95, 0.001)
+        assertEquals(0L, stats.keyframeDeferrals)
     }
 }

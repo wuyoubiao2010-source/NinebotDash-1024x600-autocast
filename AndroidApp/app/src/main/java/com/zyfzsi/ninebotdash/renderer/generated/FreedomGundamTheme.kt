@@ -1532,8 +1532,9 @@ fun drawFreedomNitroEffect(canvas: DashCanvas, ctx: NitroEffectContext) {
     // Non-looping continuous takeover timeline:
     // Live Nitro plays full 2.24s Right-to-Left lock-on + final green circle lock-down before opening fire;
     // static single-frame snapshots (`fx.didSnap == true`) jump directly to steady-state Full-Burst firing!
-    val strobeHold = dClamp(ctx.s.nitro.strobeDelaySec, 0.0, 3.0)
-    val rawT = if (fx.didSnap) 3.20 else dMax(0.0, fx.effectTime - strobeHold)
+    val strobeOnly = ctx.s.nitro.strobeDelaySec > 3.05
+    val strobeHold = if (strobeOnly) 1000000000.0 else dClamp(ctx.s.nitro.strobeDelaySec, 0.0, 3.0)
+    val rawT = if ((fx.didSnap && !strobeOnly)) 3.20 else dMax(0.0, fx.effectTime - strobeHold)
     val fireStartT = 2.24
     val isFiring = (rawT >= fireStartT)
     val fireIgnite = if (isFiring) fgEaseOutQuart(dClamp((rawT - fireStartT) / 0.16, 0.0, 1.0)) else 0.0

@@ -129,6 +129,7 @@ import com.zyfzsi.ninebotdash.core.hottheme.ThemeRegistryEntry
 import com.zyfzsi.ninebotdash.core.hottheme.ThemeSelection
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardTheme
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
+import com.zyfzsi.ninebotdash.core.telemetry.dashboardDisplaySpeedKmh
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySource
 import com.zyfzsi.ninebotdash.core.telemetry.ThemeFavorites
 import com.zyfzsi.ninebotdash.core.update.AppReleaseInfo
@@ -189,6 +190,17 @@ fun MainScreen(
         }
     }
 
+    LaunchedEffect(state.pendingOpenNavigationSheet) {
+        if (state.pendingOpenNavigationSheet) {
+            runtime.consumePendingOpenNavigationSheet()
+            showSettings = false
+            showBleSettings = false
+            showControllerSettings = false
+            showBatterySettings = false
+            showNavigationSheet = true
+        }
+    }
+
     val onToggleStream: () -> Unit = toggle@{
         if (!state.isStreamingToNinebot && !state.isAutoConnectingP2p) {
             onRequestLocationPermissions()
@@ -242,6 +254,7 @@ fun MainScreen(
                 availableHotThemeUpdates = state.availableHotThemeUpdates,
                 hotThemeChangeCounter = state.hotThemeChangeCounter,
                 currentDashboardModel = state.dashboardModel,
+                maxScaleKmh = state.maxScaleKmh,
                 wallpaperStore = runtime.wallpaperStore,
                 wallpaperThemeIdsWithImage = state.wallpaperThemeIdsWithImage,
                 wallpaperConfigsById = state.wallpaperConfigsById,
@@ -652,6 +665,16 @@ fun MainScreen(
             },
             onSelectCandidateRoute = { idx -> runtime.selectCandidateRoute(idx) },
             onClearCandidateRoutes = { runtime.clearNavigationCandidates() },
+            onRemoveCandidateWaypoint = { idx -> runtime.removeCandidateWaypoint(idx) },
+            onIncludeImportedOriginAsWaypoint = { runtime.includeImportedOriginAsFirstWaypoint() },
+            onImportRouteText = { text ->
+                onRequestLocationPermissions()
+                runtime.importExternalRouteText(text)
+            },
+            onImportRouteFile = { bytes, fileName ->
+                onRequestLocationPermissions()
+                runtime.importExternalRouteFile(bytes, fileName)
+            },
             onConfirmCandidateRoute = {
                 onRequestLocationPermissions()
                 runtime.confirmCandidateRouteSelection(autoSwitchTheme = true)
@@ -1364,14 +1387,14 @@ private fun LiveTelemetrySection(state: DashboardUiState) {
                 battery.voltageVolts != null -> String.format(Locale.US, "%.1f", battery.voltageVolts) to "V"
                 else -> "--" to "%"
             }
-            MetricTile("车速", d.speedKmh?.let { String.format(Locale.US, "%.1f", it) } ?: "--", Modifier.weight(1f), unit = "km/h", accent = DashColors.Cyan)
+            MetricTile("车速", d.speedKmh?.let { String.format(Locale.US, "%.1f", dashboardDisplaySpeedKmh(it, state.maxScaleKmh)) } ?: "--", Modifier.weight(1f), unit = "km/h", accent = DashColors.Cyan)
             MetricTile("功率", pv, Modifier.weight(1f), unit = pu)
             MetricTile(if (battery.isEstimated) "电量(估)" else "电量", bv, Modifier.weight(1f), unit = bu, accent = DashColors.Green)
             MetricTile("续航", rangeVal?.let { String.format(Locale.US, "%.1f", it) } ?: "--", Modifier.weight(1f), unit = "km")
         } else {
             val t = state.controllerTelemetry
             val (pv, pu) = splitPower(t.powerWatts)
-            MetricTile("车速", t.speedKmh?.let { String.format(Locale.US, "%.1f", it) } ?: "--", Modifier.weight(1f), unit = "km/h", accent = DashColors.Cyan)
+            MetricTile("车速", t.speedKmh?.let { String.format(Locale.US, "%.1f", dashboardDisplaySpeedKmh(it, state.maxScaleKmh)) } ?: "--", Modifier.weight(1f), unit = "km/h", accent = DashColors.Cyan)
             MetricTile("功率", pv, Modifier.weight(1f), unit = pu)
             MetricTile("电压", t.packVoltageVolts?.let { String.format(Locale.US, "%.1f", it) } ?: "--", Modifier.weight(1f), unit = "V", accent = DashColors.Green)
         }
@@ -1576,7 +1599,11 @@ private fun BatteryRow(state: DashboardUiState, onOpen: () -> Unit) {
         } else {
             "小哈锂电：等待电量广播…" to DashColors.Amber
         }
-        state.bleState.isConnected -> battery.summaryText to DashColors.Green
+        state.bleState.isConnected -> if (battery.sourceKind == BatterySourceKind.NONE) {
+            "已连车辆蓝牙，等待电量/电压回传…" to DashColors.Amber
+        } else {
+            battery.summaryText to DashColors.Green
+        }
         battery.sourceKind == BatterySourceKind.NONE ->
             (if (state.dashboardModel.brand == DashboardBrand.ZEEHO) {
                 "未接入（可连蓝牙 BMS/计量模块或小哈锂电）"

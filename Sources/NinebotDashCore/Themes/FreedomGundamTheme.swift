@@ -2392,8 +2392,9 @@ public func drawFreedomNitroEffect(
     // Non-looping continuous takeover timeline:
     // Live Nitro plays full 2.24s Right-to-Left lock-on + final green circle lock-down before opening fire;
     // static single-frame snapshots (`fx.didSnap == true`) jump directly to steady-state Full-Burst firing!
-    let strobeHold = dClamp(ctx.s.nitro.strobeDelaySec, 0.0, 3.0)
-    let rawT = fx.didSnap ? 3.20 : dMax(0.0, fx.effectTime - strobeHold)
+    let strobeOnly = ctx.s.nitro.strobeDelaySec > 3.05
+    let strobeHold = strobeOnly ? 1000000000.0 : dClamp(ctx.s.nitro.strobeDelaySec, 0.0, 3.0)
+    let rawT = (fx.didSnap && !strobeOnly) ? 3.20 : dMax(0.0, fx.effectTime - strobeHold)
     let fireStartT = 2.24
     let isFiring = (rawT >= fireStartT)
     let fireIgnite = isFiring ? fgEaseOutQuart(dClamp((rawT - fireStartT) / 0.16, 0.0, 1.0)) : 0.0

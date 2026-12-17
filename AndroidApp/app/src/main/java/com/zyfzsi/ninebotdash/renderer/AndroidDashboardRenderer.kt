@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import com.zyfzsi.ninebotdash.core.hottheme.AnyThemeDescriptor
+import com.zyfzsi.ninebotdash.core.hottheme.InstalledHotTheme
 import com.zyfzsi.ninebotdash.core.hottheme.ThemeSelection
 import com.zyfzsi.ninebotdash.core.stream.NinebotDashboardModel
 import com.zyfzsi.ninebotdash.core.telemetry.CustomWallpaperConfig
@@ -87,6 +88,11 @@ class AndroidDashboardRenderer(
     private var spriteAssetIndex: Map<String, String>? = null
     private val missingSprites = HashSet<String>()
     private var bitmap: Bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+
+    /** CPU time of the most recent frame (ms), measured around the theme draw (fed to stream stats). */
+    @Volatile
+    var lastRenderMs: Double = 0.0
+        private set
     private var rawCanvas: Canvas = Canvas(bitmap)
     private var mechaTypefaceLoaded: Boolean = false
     private var mechaTypeface: Typeface? = null
@@ -274,6 +280,20 @@ class AndroidDashboardRenderer(
         screenProfile: DashScreenProfile = DashScreenProfile.FIVE_INCH,
         drawKeepoutGuides: Boolean = false
     ): Bitmap {
+        val renderStartNanos = System.nanoTime()
+        try {
+            return renderFrameMeasured(snapshot, theme, screenProfile, drawKeepoutGuides)
+        } finally {
+            lastRenderMs = (System.nanoTime() - renderStartNanos) / 1_000_000.0
+        }
+    }
+
+    private fun renderFrameMeasured(
+        snapshot: TelemetrySnapshot,
+        theme: DashboardTheme,
+        screenProfile: DashScreenProfile,
+        drawKeepoutGuides: Boolean
+    ): Bitmap {
         val logicalW = max(64, screenProfile.width.roundToInt())
         val logicalH = max(64, screenProfile.height.roundToInt())
         val renderW = screenProfile.backingPixelWidth
@@ -416,6 +436,22 @@ class AndroidDashboardRenderer(
         val store = hotThemeStore
         val installed = store?.installedTheme(installId)
             ?: return renderFrame(snapshot, DashboardTheme.CYBER_SPORT, screenProfile, drawKeepoutGuides)
+        val renderStartNanos = System.nanoTime()
+        try {
+            return renderHotFrameMeasured(snapshot, installId, store, installed, screenProfile, drawKeepoutGuides)
+        } finally {
+            lastRenderMs = (System.nanoTime() - renderStartNanos) / 1_000_000.0
+        }
+    }
+
+    private fun renderHotFrameMeasured(
+        snapshot: TelemetrySnapshot,
+        installId: String,
+        store: AndroidHotThemeStore,
+        installed: InstalledHotTheme,
+        screenProfile: DashScreenProfile,
+        drawKeepoutGuides: Boolean
+    ): Bitmap {
         val desc = AnyThemeDescriptor.fromHot(installed)
         val logicalW = max(64, screenProfile.width.roundToInt())
         val logicalH = max(64, screenProfile.height.roundToInt())
@@ -558,5 +594,17 @@ class AndroidDashboardRenderer(
 }
 
 // Apply the cap to the render input only, including custom themes and the fallback HUD.
-internal fun TelemetrySnapshot.withDashboardSpeedLimit(): TelemetrySnapshot =
-    if (maxScaleKmh == 25.0 && speedKmh > maxScaleKmh) copy(speedKmh = maxScaleKmh) else this
+internal fun TelemetrySnapshot.withDashboardSpeedLimit(): TelemetrySnapshot {
+    if (maxScaleKmh != 25.0) return this
+    val displayedHistory = if (speedHistory.any { it > maxScaleKmh }) {
+        speedHistory.map { it.coerceAtMost(maxScaleKmh) }
+    } else {
+        speedHistory
+    }
+    return copy(
+        speedKmh = speedKmh.coerceAtMost(maxScaleKmh),
+        maxSpeedKmh = maxSpeedKmh.coerceAtMost(maxScaleKmh),
+        avgSpeedKmh = avgSpeedKmh.coerceAtMost(maxScaleKmh),
+        speedHistory = displayedHistory
+    )
+}

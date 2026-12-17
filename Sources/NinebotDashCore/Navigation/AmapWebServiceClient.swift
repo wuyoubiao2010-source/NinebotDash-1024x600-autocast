@@ -62,6 +62,8 @@ public final class AmapWebServiceClient {
     /// Amap v5 `/v5/direction/driving` strategies: `35` = no highway (default for motorcycles & long-distance fallback), `32` = Amap recommended.
     public static let drivingStrategyAvoidHighway = "35"
     public static let drivingStrategyAllowHighway = "32"
+    /// Amap v5 `/v5/direction/driving` ordered waypoint cap.
+    public static let maxWaypoints = 16
 
     private let session: URLSession
     private let routeSession: URLSession
@@ -235,7 +237,8 @@ public final class AmapWebServiceClient {
         destinationGcj02: NavigationGeoPoint,
         mode: NavigationTravelMode,
         avoidHighwayForMotorcycle: Bool = true,
-        alternativeRouteCount: Int = 1
+        alternativeRouteCount: Int = 1,
+        waypointsGcj02: [NavigationGeoPoint] = []
     ) -> (path: String, params: [(String, String)]) {
         let path: String
         var params: [(String, String)] = [
@@ -251,6 +254,13 @@ public final class AmapWebServiceClient {
         case .motorcycle:
             path = "/v5/direction/driving"
             params.append(("strategy", avoidHighwayForMotorcycle ? drivingStrategyAvoidHighway : drivingStrategyAllowHighway))
+            if !waypointsGcj02.isEmpty {
+                let encodedWaypoints = waypointsGcj02
+                    .prefix(maxWaypoints)
+                    .map(\.amapLngLatString)
+                    .joined(separator: ";")
+                params.append(("waypoints", encodedWaypoints))
+            }
         }
         let clampedAlt = max(1, min(3, alternativeRouteCount))
         if clampedAlt > 1 {
@@ -258,6 +268,101 @@ public final class AmapWebServiceClient {
         }
         params.append(("show_fields", "cost,navi,polyline"))
         return (path, params)
+    }
+
+    /// Deduplicates waypoints against origin, adjacent waypoints, and destination, capping at `maxWaypoints`.
+    public static func sanitizeWaypoints(
+        _ waypoints: [NavigationWaypoint],
+        originGcj02: NavigationGeoPoint,
+        destinationGcj02: NavigationGeoPoint
+    ) -> [NavigationWaypoint] {
+        guard !waypoints.isEmpty else { return [] }
+        var out: [NavigationWaypoint] = []
+        out.reserveCapacity(min(waypoints.count, maxWaypoints))
+        var prev = originGcj02
+        for wp in waypoints {
+            if out.count >= maxWaypoints { break }
+            if GeoCoordMath.haversineMeters(prev, wp.coordinate) < 15.0 { continue }
+            if GeoCoordMath.haversineMeters(wp.coordinate, destinationGcj02) < 15.0 { continue }
+            out.append(wp)
+            prev = wp.coordinate
+        }
+        return out
+    }
+
+    /// Stitches sequential leg routes (used by e-bike / bicycling multi-waypoint planning) into a single `NavigationRoute`.
+    public static func stitchLegRoutes(
+        _ legs: [NavigationRoute],
+        waypoints: [NavigationWaypoint],
+        mode: NavigationTravelMode,
+        originGcj02: NavigationGeoPoint,
+        destinationGcj02: NavigationGeoPoint,
+        destinationName: String
+    ) -> NavigationRoute? {
+        guard !legs.isEmpty else { return nil }
+        var combinedSteps: [NavigationRouteStep] = []
+        var totalDist = 0.0
+        var totalDur = 0.0
+        var totalLights = 0
+        var hasLights = false
+        var totalTolls = 0.0
+        var hasTolls = false
+        var anyFallback = false
+
+        for (legIdx, leg) in legs.enumerated() {
+            let isLastLeg = legIdx == legs.count - 1
+            totalDist += max(0.0, leg.totalDistanceMeters)
+            totalDur += max(0.0, leg.totalDurationSeconds)
+            if let lights = leg.trafficLightsCount {
+                totalLights += lights
+                hasLights = true
+            }
+            if let tolls = leg.tollsYuan {
+                totalTolls += tolls
+                hasTolls = true
+            }
+            if leg.usedLongDistanceFallback {
+                anyFallback = true
+            }
+            for (stepIdx, step) in leg.steps.enumerated() {
+                let isIntermediateLegEnd = !isLastLeg && stepIdx == leg.steps.count - 1
+                if isIntermediateLegEnd && (step.maneuver == .arrive || step.instruction.contains("到达")) {
+                    let wpLabel = legIdx < waypoints.count
+                        ? waypoints[legIdx].displayName(index: legIdx)
+                        : "途经点 \(legIdx + 1)"
+                    combinedSteps.append(NavigationRouteStep(
+                        instruction: "经过途经点 \(wpLabel)",
+                        roadName: step.roadName.isEmpty ? wpLabel : step.roadName,
+                        orientation: step.orientation,
+                        distanceMeters: step.distanceMeters,
+                        durationSeconds: step.durationSeconds,
+                        maneuver: .straight,
+                        rawAction: "直行",
+                        polyline: step.polyline
+                    ))
+                } else {
+                    combinedSteps.append(step)
+                }
+            }
+        }
+
+        guard !combinedSteps.isEmpty else { return nil }
+        let safeName = destinationName.isEmpty ? "目的地" : destinationName
+        return NavigationRoute(
+            travelMode: mode,
+            origin: legs.first?.origin ?? originGcj02,
+            destination: legs.last?.destination ?? destinationGcj02,
+            destinationName: safeName,
+            totalDistanceMeters: totalDist,
+            totalDurationSeconds: totalDur,
+            steps: combinedSteps,
+            usedLongDistanceFallback: anyFallback,
+            strategyLabel: "",
+            trafficLightsCount: hasLights ? totalLights : nil,
+            tollsYuan: hasTolls ? totalTolls : nil,
+            viaRoads: NavigationRoute.extractMajorViaRoads(from: combinedSteps),
+            waypoints: waypoints
+        )
     }
 
     /// Decides whether a two-wheeler (`electrobike`/`bicycling`) routing error should transparently fall back
@@ -285,7 +390,8 @@ public final class AmapWebServiceClient {
         }
     }
 
-    /// Plans up to `maxAlternatives` (1...3) candidate routes for user selection, with automatic long-distance fallback.
+    /// Plans up to `maxAlternatives` (1...3) candidate routes for user selection, with automatic long-distance fallback
+    /// and ordered multi-waypoint support (native `waypoints` for driving/motorcycle; seamless leg stitching for e-bike/bicycle).
     public func planRouteOptions(
         key rawKey: String,
         originGcj02: NavigationGeoPoint,
@@ -294,29 +400,38 @@ public final class AmapWebServiceClient {
         mode: NavigationTravelMode,
         avoidHighwayForMotorcycle: Bool = true,
         maxAlternatives: Int = 3,
-        allowLongDistanceFallback: Bool = true
+        allowLongDistanceFallback: Bool = true,
+        waypoints: [NavigationWaypoint] = []
     ) async throws -> [NavigationRoute] {
         let key = Self.normalizedKey(rawKey)
         guard !key.isEmpty else { throw AmapNavigationError.missingKey }
         let clampedMax = max(1, min(3, maxAlternatives))
+        let cleanWaypoints = Self.sanitizeWaypoints(
+            waypoints,
+            originGcj02: originGcj02,
+            destinationGcj02: destinationGcj02
+        )
 
         func fetchAndParse(
             requestMode: NavigationTravelMode,
             avoidHighway: Bool,
             outputMode: NavigationTravelMode,
-            isFallback: Bool
+            isFallback: Bool,
+            requestWaypoints: [NavigationWaypoint]
         ) async throws -> [NavigationRoute] {
+            let wpCoords = requestWaypoints.map(\.coordinate)
             let req = Self.buildDirectionRequest(
                 key: key,
                 originGcj02: originGcj02,
                 destinationGcj02: destinationGcj02,
                 mode: requestMode,
                 avoidHighwayForMotorcycle: avoidHighway,
-                alternativeRouteCount: clampedMax
+                alternativeRouteCount: clampedMax,
+                waypointsGcj02: wpCoords
             )
             do {
                 let data = try await getData(path: req.path, params: req.params, useRouteTimeout: true)
-                return try Self.parseDirectionV5Routes(
+                let routes = try Self.parseDirectionV5Routes(
                     data,
                     mode: outputMode,
                     fallbackOrigin: originGcj02,
@@ -325,6 +440,7 @@ public final class AmapWebServiceClient {
                     usedLongDistanceFallback: isFallback,
                     maxRoutes: clampedMax
                 )
+                return requestWaypoints.isEmpty ? routes : routes.map { $0.withWaypoints(requestWaypoints) }
             } catch let AmapNavigationError.serviceError(infocode, _) where infocode == "20000" && clampedMax > 1 {
                 // Defensive retry without `alternative_route` in case a specific Amap endpoint rejects it with INVALID_PARAMS.
                 let singleReq = Self.buildDirectionRequest(
@@ -333,10 +449,11 @@ public final class AmapWebServiceClient {
                     destinationGcj02: destinationGcj02,
                     mode: requestMode,
                     avoidHighwayForMotorcycle: avoidHighway,
-                    alternativeRouteCount: 1
+                    alternativeRouteCount: 1,
+                    waypointsGcj02: wpCoords
                 )
                 let data = try await getData(path: singleReq.path, params: singleReq.params, useRouteTimeout: true)
-                return try Self.parseDirectionV5Routes(
+                let routes = try Self.parseDirectionV5Routes(
                     data,
                     mode: outputMode,
                     fallbackOrigin: originGcj02,
@@ -344,6 +461,68 @@ public final class AmapWebServiceClient {
                     destinationName: destinationName,
                     usedLongDistanceFallback: isFallback,
                     maxRoutes: clampedMax
+                )
+                return requestWaypoints.isEmpty ? routes : routes.map { $0.withWaypoints(requestWaypoints) }
+            }
+        }
+
+        // E-bike & bicycle endpoints in Amap v5 do not accept `waypoints` natively: stitch sequential legs cleanly.
+        if !cleanWaypoints.isEmpty && (mode == .electrobike || mode == .bicycling) {
+            let chainPoints = [originGcj02] + cleanWaypoints.map(\.coordinate) + [destinationGcj02]
+            var totalStraightMeters = 0.0
+            for idx in 0..<(chainPoints.count - 1) {
+                totalStraightMeters += GeoCoordMath.haversineMeters(chainPoints[idx], chainPoints[idx + 1])
+            }
+            var legs: [NavigationRoute] = []
+            legs.reserveCapacity(chainPoints.count - 1)
+            do {
+                for legIdx in 0..<(chainPoints.count - 1) {
+                    try Task.checkCancellation()
+                    let legName = legIdx < cleanWaypoints.count
+                        ? cleanWaypoints[legIdx].displayName(index: legIdx)
+                        : destinationName
+                    let legRoutes = try await planRouteOptions(
+                        key: key,
+                        originGcj02: chainPoints[legIdx],
+                        destinationGcj02: chainPoints[legIdx + 1],
+                        destinationName: legName,
+                        mode: mode,
+                        avoidHighwayForMotorcycle: avoidHighwayForMotorcycle,
+                        maxAlternatives: 1,
+                        allowLongDistanceFallback: allowLongDistanceFallback,
+                        waypoints: []
+                    )
+                    guard let firstLeg = legRoutes.first else {
+                        throw AmapNavigationError.emptyRoute
+                    }
+                    legs.append(firstLeg)
+                }
+                guard let stitched = Self.stitchLegRoutes(
+                    legs,
+                    waypoints: cleanWaypoints,
+                    mode: mode,
+                    originGcj02: originGcj02,
+                    destinationGcj02: destinationGcj02,
+                    destinationName: destinationName
+                ) else {
+                    throw AmapNavigationError.emptyRoute
+                }
+                return [stitched]
+            } catch let amapErr as AmapNavigationError {
+                guard allowLongDistanceFallback,
+                      Self.shouldFallbackToLongDistanceDriving(
+                        for: amapErr,
+                        mode: mode,
+                        straightDistanceMeters: totalStraightMeters
+                      ) else {
+                    throw amapErr
+                }
+                return try await fetchAndParse(
+                    requestMode: .motorcycle,
+                    avoidHighway: true,
+                    outputMode: mode,
+                    isFallback: true,
+                    requestWaypoints: cleanWaypoints
                 )
             }
         }
@@ -353,7 +532,8 @@ public final class AmapWebServiceClient {
                 requestMode: mode,
                 avoidHighway: avoidHighwayForMotorcycle,
                 outputMode: mode,
-                isFallback: false
+                isFallback: false,
+                requestWaypoints: cleanWaypoints
             )
         } catch let amapErr as AmapNavigationError {
             let straightDist = GeoCoordMath.haversineMeters(originGcj02, destinationGcj02)
@@ -369,7 +549,8 @@ public final class AmapWebServiceClient {
                 requestMode: .motorcycle,
                 avoidHighway: true,
                 outputMode: mode,
-                isFallback: true
+                isFallback: true,
+                requestWaypoints: cleanWaypoints
             )
         }
     }
@@ -381,7 +562,8 @@ public final class AmapWebServiceClient {
         destinationName: String,
         mode: NavigationTravelMode,
         avoidHighwayForMotorcycle: Bool = true,
-        allowLongDistanceFallback: Bool = true
+        allowLongDistanceFallback: Bool = true,
+        waypoints: [NavigationWaypoint] = []
     ) async throws -> NavigationRoute {
         let routes = try await planRouteOptions(
             key: rawKey,
@@ -391,7 +573,8 @@ public final class AmapWebServiceClient {
             mode: mode,
             avoidHighwayForMotorcycle: avoidHighwayForMotorcycle,
             maxAlternatives: 1,
-            allowLongDistanceFallback: allowLongDistanceFallback
+            allowLongDistanceFallback: allowLongDistanceFallback,
+            waypoints: waypoints
         )
         guard let first = routes.first else {
             throw AmapNavigationError.emptyRoute

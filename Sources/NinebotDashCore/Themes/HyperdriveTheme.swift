@@ -688,7 +688,7 @@ private func drawHyperRightTelemetryPanel(
     if tm < 0.98 && lowerRect.height >= mHy(m, 28.0) {
         let sa = 1.0 - tm
         let samples: [Double] = s.speedHistory.isEmpty ? [0.0, s.speedKmh] : s.speedHistory
-        let peak = dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
+        let peak = maxScale == 25.0 ? maxScale : dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
         let n = iMax(2, samples.count)
         let line = DashPath()
         var lastX = lowerRect.minX

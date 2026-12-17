@@ -14,6 +14,7 @@ import com.zyfzsi.ninebotdash.core.navigation.NavigationTravelMode
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardTheme
 import com.zyfzsi.ninebotdash.core.telemetry.NitroReading
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
+import com.zyfzsi.ninebotdash.core.telemetry.dashboardDisplaySpeedKmh
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySource
 import com.zyfzsi.ninebotdash.core.telemetry.TirePressureReading
 import com.zyfzsi.ninebotdash.core.telemetry.VehicleGearReading
@@ -116,11 +117,27 @@ private class RecordingDashCanvas(
 
 class FluxVmParityTest {
     @Test
-    fun dashboardSpeedLimitOnlyCapsCurrentSpeedIn25Mode() {
-        val snapshot = TelemetrySnapshot(speedKmh = 47.0, maxSpeedKmh = 52.0, maxScaleKmh = 25.0)
+    fun dashboardSpeedLimitCapsAllSpeedReadingsIn25Mode() {
+        val snapshot = TelemetrySnapshot(
+            speedKmh = 47.0, maxSpeedKmh = 52.0, avgSpeedKmh = 36.0,
+            speedHistory = listOf(12.0, 25.0, 47.0), maxScaleKmh = 25.0
+        )
         val display = snapshot.withDashboardSpeedLimit()
         assertEquals(25.0, display.speedKmh, 0.0)
-        assertEquals(52.0, display.maxSpeedKmh, 0.0)
+        assertEquals(25.0, display.maxSpeedKmh, 0.0)
+        assertEquals(25.0, display.avgSpeedKmh, 0.0)
+        assertEquals(listOf(12.0, 25.0, 25.0), display.speedHistory)
+        assertEquals(36.0, snapshot.avgSpeedKmh, 0.0)
+        assertEquals(listOf(12.0, 25.0, 47.0), snapshot.speedHistory)
+        assertEquals(snapshot.copy(maxScaleKmh = 60.0), snapshot.copy(maxScaleKmh = 60.0).withDashboardSpeedLimit())
+        assertEquals(25.0, dashboardDisplaySpeedKmh(47.0, 25.0), 0.0)
+        assertEquals(47.0, dashboardDisplaySpeedKmh(47.0, 60.0), 0.0)
+        assertEquals(52.0, snapshot.maxSpeedKmh, 0.0)
+        val peakOnly = snapshot.copy(speedKmh = 12.0).withDashboardSpeedLimit()
+        assertEquals(12.0, peakOnly.speedKmh, 0.0)
+        assertEquals(25.0, peakOnly.maxSpeedKmh, 0.0)
+        assertEquals(24.5, TelemetrySnapshot(maxSpeedKmh = 24.5, maxScaleKmh = 25.0).withDashboardSpeedLimit().maxSpeedKmh, 0.0)
+        assertEquals(52.0, snapshot.copy(maxScaleKmh = 60.0).withDashboardSpeedLimit().maxSpeedKmh, 0.0)
         assertEquals(47.0, snapshot.speedKmh, 0.0)
         assertEquals(24.5, snapshot.copy(speedKmh = 24.5).withDashboardSpeedLimit().speedKmh, 0.0)
         assertEquals(25.0, snapshot.copy(speedKmh = 25.0).withDashboardSpeedLimit().speedKmh, 0.0)

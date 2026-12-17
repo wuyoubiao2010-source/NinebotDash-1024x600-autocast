@@ -243,7 +243,7 @@ struct ExternalControllerSettingsView: View {
             Text("基础开关")
         } footer: {
             if !cfg.enabled {
-                Text("适用于加装或改装第三方控制器（如远驱、凌博、速牛、SPD、AUSI、APT、雁鑫 等）的车辆；关闭后不会扫描或占用蓝牙资源。")
+                Text("适用于加装或改装第三方控制器（如远驱、凌博、速牛、SPD、蓝石、AUSI、APT、雁鑫等）的车辆；关闭后不会扫描或占用蓝牙资源。")
             }
         }
     }
@@ -274,9 +274,18 @@ struct ExternalControllerSettingsView: View {
                 let volt = t.packVoltageVolts.map { String(format: "%.1fV", $0) } ?? "--"
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let speed = t.freshSpeedKmh(at: ProcessInfo.processInfo.systemUptime, now: context.date)
-                    let spd = speed.map { String(format: "%.1f km/h", $0) } ?? "等待车速"
+                    let spd = speed.map {
+                        String(format: "%.1f km/h", dashboardDisplaySpeedKmh($0, maxScaleKmh: controller.maxScaleKmh))
+                    } ?? "等待车速"
                     VStack(alignment: .leading) {
                         Text("控制器 \(spd) | 功率 \(pwr) | 电压 \(volt)")
+                        if cfg.kind == .bst {
+                            let rpm = t.motorRpm.map { String(format: "%.0f RPM", $0) } ?? "--"
+                            let bus = t.lineCurrentAmps.map { String(format: "%.1f A", $0) } ?? "--"
+                            let phase = t.phaseACurrentAmps.map { String(format: "%.1f A", $0) } ?? "--"
+                            let mos = t.controllerTempC.map { "\($0)°C" } ?? "--"
+                            Text("转速 \(rpm) | MOS \(mos)；母线电流 \(bus) | 相线电流 \(phase)")
+                        }
                         if cfg.kind == .aptAuto, speed != nil, let label = t.detectedProtocolLabel {
                             Text("实时协议 \(label)")
                         }
@@ -449,6 +458,7 @@ struct ExternalControllerSettingsView: View {
                 }
             }
 
+            if cfg.kind.usesWheelGeometryForSpeed {
             VStack(alignment: .leading, spacing: 8) {
                 Text("常用轮径快捷选择")
                     .font(.caption)
@@ -511,6 +521,11 @@ struct ExternalControllerSettingsView: View {
                     .keyboardType(.decimalPad)
                     .frame(width: 72)
                     .font(.body.monospacedDigit())
+            }
+            } else {
+                Text("车速由蓝石控制器提供，保持 100% 可与蓝石小程序一致。轮径与传动比使用控制器中的设置。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 4) {

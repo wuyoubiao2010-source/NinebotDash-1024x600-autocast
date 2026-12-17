@@ -776,3 +776,40 @@ object BackgroundPowerPolicy {
         powerSavingEnabled: Boolean = true
     ): Boolean = powerSavingEnabled && !appForeground && !isStreaming && !hasHttpStreamClients
 }
+
+/**
+ * Pure P3 keyframe deferral policy (move, never add).
+ * Mirrors Swift `NinebotKeyframeDeferralPolicy` 1:1.
+ * Defers a scheduled 5-inch H.264/UDP IDR off a high-motion burst frame (> 1.5x rolling median)
+ * while strictly bounding both consecutive deferred frames (<= 8) and total GOP elapsed time
+ * (< 2.2 s so 2 FPS standstill keepalive never stretches GOP to 5+ seconds).
+ * Loss-recovery IDRs are never deferred.
+ */
+object NinebotKeyframeDeferralPolicy {
+    const val MIN_SAMPLES: Int = 12
+    const val MAX_DEFERRED_FRAMES: Int = 8
+    const val SCHEDULED_INTERVAL_SEC: Double = 1.5
+    const val MAX_ELAPSED_WITH_DEFERRAL_SEC: Double = 2.2
+
+    fun shouldDeferScheduledIdr(
+        elapsedSinceLastKeyframeSec: Double,
+        pendingLossRecoveryIdr: Boolean,
+        consecutiveDeferrals: Int,
+        lastEncodedFrameBytes: Int,
+        recentFrameByteSamples: List<Int>
+    ): Boolean {
+        if (pendingLossRecoveryIdr) return false
+        if (!elapsedSinceLastKeyframeSec.isFinite()) return false
+        if (elapsedSinceLastKeyframeSec < SCHEDULED_INTERVAL_SEC ||
+            elapsedSinceLastKeyframeSec >= MAX_ELAPSED_WITH_DEFERRAL_SEC
+        ) {
+            return false
+        }
+        if (consecutiveDeferrals < 0 || consecutiveDeferrals >= MAX_DEFERRED_FRAMES) return false
+        if (lastEncodedFrameBytes <= 0 || recentFrameByteSamples.size < MIN_SAMPLES) return false
+        val sorted = recentFrameByteSamples.sorted()
+        val median = sorted[sorted.size / 2]
+        if (median <= 0) return false
+        return lastEncodedFrameBytes.toLong() * 2L > median.toLong() * 3L
+    }
+}

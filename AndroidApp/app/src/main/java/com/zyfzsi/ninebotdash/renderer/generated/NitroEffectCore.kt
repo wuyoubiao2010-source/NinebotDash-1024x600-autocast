@@ -173,8 +173,9 @@ fun nitroStrobePulseWave(phase: Double): Double {
 /// Drives BOTH immediate channels (`activeMix`, `effectTime`, `ignitionFlash`) and the standard 3-stage
 /// choreography (`strobeMix` -> `edgeSteadyMix` / `shuttleMix` / `takeoverMix`).
 fun stepNitroOverlayFX(fx: NitroOverlayFXState, s: TelemetrySnapshot, themeKey: String) {
-    val strobePreHoldSec = dClamp(s.nitro.strobeDelaySec, 0.0, 3.0)
-    val immediateEntry = strobePreHoldSec <= 0.01
+    val strobeOnly = s.nitro.strobeDelaySec > 3.05
+    val strobePreHoldSec = if (strobeOnly) 1000000000.0 else dClamp(s.nitro.strobeDelaySec, 0.0, 3.0)
+    val immediateEntry = !strobeOnly && strobePreHoldSec <= 0.01
     val warpDissolveSec = 0.72
 
     val now = snapshotClockSec(s)
@@ -189,16 +190,30 @@ fun stepNitroOverlayFX(fx: NitroOverlayFXState, s: TelemetrySnapshot, themeKey: 
         fx.didSnap = true
         if (fx.lastStamp < 0.0 || isNowActive != fx.wasActive || dt > 2.0) {
             if (isNowActive) {
-                // Static single-frame snapshot (no live frame clock yet) shows steady-state active Nitro (Stage 3)
-                fx.entryElapsed = strobePreHoldSec + warpDissolveSec + 0.5
-                fx.effectTime = fx.entryElapsed
-                fx.activeMix = 1.0
-                fx.strobeMix = 0.0
-                fx.edgeSteadyMix = 1.0
-                fx.shuttleMix = 1.0
-                fx.takeoverMix = 1.0
-                fx.ignitionFlash = 0.0
-                fx.smoothedIntensity = dClamp(s.nitro.intensity, 0.75, 1.0)
+                if (strobeOnly) {
+                    // Infinite strobe delay: static single-frame snapshot stays in Stage 1 dual-edge strobe (never takeover)
+                    fx.entryElapsed = 0.5
+                    fx.effectTime = 0.5
+                    fx.strobePhase = 0.20
+                    fx.activeMix = 1.0
+                    fx.strobeMix = 1.0
+                    fx.edgeSteadyMix = 0.0
+                    fx.shuttleMix = 0.0
+                    fx.takeoverMix = 0.0
+                    fx.ignitionFlash = 0.0
+                    fx.smoothedIntensity = dClamp(s.nitro.intensity, 0.75, 1.0)
+                } else {
+                    // Static single-frame snapshot (no live frame clock yet) shows steady-state active Nitro (Stage 3)
+                    fx.entryElapsed = strobePreHoldSec + warpDissolveSec + 0.5
+                    fx.effectTime = fx.entryElapsed
+                    fx.activeMix = 1.0
+                    fx.strobeMix = 0.0
+                    fx.edgeSteadyMix = 1.0
+                    fx.shuttleMix = 1.0
+                    fx.takeoverMix = 1.0
+                    fx.ignitionFlash = 0.0
+                    fx.smoothedIntensity = dClamp(s.nitro.intensity, 0.75, 1.0)
+                }
             } else {
                 fx.entryElapsed = 0.0
                 fx.effectTime = 0.0
@@ -234,7 +249,7 @@ fun stepNitroOverlayFX(fx: NitroOverlayFXState, s: TelemetrySnapshot, themeKey: 
             fx.takeoverMix = 1.0
         } else {
             if (!fx.wasActive || themeChanged) {
-                if (!themeChanged && fx.takeoverMix > 0.08) {
+                if (!strobeOnly && !themeChanged && fx.takeoverMix > 0.08) {
                     // Brief re-activation while still dissolving out: resume smoothly without re-running pre-strobe
                     fx.entryElapsed = strobePreHoldSec + fx.takeoverMix * warpDissolveSec
                     fx.strobeMix = 0.0
@@ -262,8 +277,8 @@ fun stepNitroOverlayFX(fx: NitroOverlayFXState, s: TelemetrySnapshot, themeKey: 
                 fx.activeMix = 1.0
             }
 
-            if (fx.entryElapsed < strobePreHoldSec) {
-                // Stage 1 (0.00s .. strobePreHoldSec): Pre-strobe over live original theme
+            if (strobeOnly || fx.entryElapsed < strobePreHoldSec) {
+                // Stage 1 (0.00s .. strobePreHoldSec, or forever in infinite strobe-only mode): Pre-strobe over live original theme
                 fx.strobeMix = 1.0
                 fx.edgeSteadyMix = 0.0
                 fx.shuttleMix = 0.0
@@ -329,7 +344,7 @@ fun stepNitroOverlayFX(fx: NitroOverlayFXState, s: TelemetrySnapshot, themeKey: 
 
     if (fx.strobeMix > 0.004) {
         // 3.6 Hz -> 4.8 Hz charge-up cadence across the pre-strobe hold (zero 15/30 FPS aliasing, safe against 0s divide)
-        val preProgress = if (strobePreHoldSec > 0.05) dClamp(fx.entryElapsed / strobePreHoldSec, 0.0, 1.0) else 1.0
+        val preProgress = if (strobeOnly) dClamp(fx.entryElapsed / 2.0, 0.0, 1.0) else (if (strobePreHoldSec > 0.05) dClamp(fx.entryElapsed / strobePreHoldSec, 0.0, 1.0) else 1.0)
         val strobeHz = 3.6 + 1.2 * preProgress
         fx.strobePhase = dRem(fx.strobePhase + strobeHz * dt, 1.0)
     }

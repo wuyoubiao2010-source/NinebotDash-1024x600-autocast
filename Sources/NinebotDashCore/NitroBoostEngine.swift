@@ -143,8 +143,23 @@ public enum NitroColorPreset: String, CaseIterable, Codable, Sendable, Identifia
 public struct NitroBoostConfig: Equatable, Codable, Sendable {
     public static let `default` = NitroBoostConfig()
     public static let minStrobeDelaySec: Double = 0.0
-    public static let maxStrobeDelaySec: Double = 3.0
+    public static let maxFiniteStrobeDelaySec: Double = 3.0
+    /// Sentinel slider stop right past `3.0s` representing "无限（仅双侧爆闪，不进入整屏氮气画面）".
+    public static let infiniteStrobeDelaySec: Double = 3.1
+    public static let maxStrobeDelaySec: Double = infiniteStrobeDelaySec
     public static let defaultStrobeDelaySec: Double = 2.0
+
+    public static func isInfiniteStrobeDelay(_ sec: Double) -> Bool {
+        if sec.isNaN { return false }
+        if !sec.isFinite { return sec > 0 }
+        return sec > maxFiniteStrobeDelaySec + 0.05
+    }
+
+    public static func clampStrobeDelay(_ sec: Double) -> Double {
+        if sec.isNaN { return defaultStrobeDelaySec }
+        if isInfiniteStrobeDelay(sec) { return infiniteStrobeDelaySec }
+        return min(max(sec, minStrobeDelaySec), maxFiniteStrobeDelaySec)
+    }
 
     public var enabled: Bool
     public var mode: NitroTriggerMode
@@ -155,7 +170,8 @@ public struct NitroBoostConfig: Equatable, Codable, Sendable {
     /// When `false`, algorithmic Nitro runs in unlimited mode (with a `3.0s` inter-burst gap, or `0s` in `.realtime`).
     public var algorithmCooldownEnabled: Bool
     public var colorPreset: NitroColorPreset
-    /// Pre-entry left/right strobe hold duration (`0.0 ... 3.0` s). `0.0` enters Pure Nitro immediately on trigger.
+    /// Pre-entry left/right strobe hold duration (`0.0 ... 3.0` s, or `infiniteStrobeDelaySec` = `3.1` for strobe-only).
+    /// `0.0` enters Pure Nitro immediately; `infiniteStrobeDelaySec` stays in dual-edge strobe forever without full-screen takeover.
     public var strobeDelaySec: Double
 
     public init(
@@ -171,7 +187,7 @@ public struct NitroBoostConfig: Equatable, Codable, Sendable {
         self.sensitivity = sensitivity
         self.algorithmCooldownEnabled = algorithmCooldownEnabled
         self.colorPreset = colorPreset
-        self.strobeDelaySec = min(max(strobeDelaySec, Self.minStrobeDelaySec), Self.maxStrobeDelaySec)
+        self.strobeDelaySec = Self.clampStrobeDelay(strobeDelaySec)
     }
 }
 
@@ -275,7 +291,7 @@ public final class NitroBoostEngine {
         }
 
         let colorKey = config.colorPreset.rawValue
-        let strobeDelay = min(max(config.strobeDelaySec, NitroBoostConfig.minStrobeDelaySec), NitroBoostConfig.maxStrobeDelaySec)
+        let strobeDelay = NitroBoostConfig.clampStrobeDelay(config.strobeDelaySec)
         guard config.enabled else {
             factoryAccelerating = false
             algoActive = false

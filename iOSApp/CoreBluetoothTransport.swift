@@ -1999,13 +1999,15 @@ final class CoreBluetoothTransport: NSObject, BLETransport, CBCentralManagerDele
                     break
                 }
             }
-            if chosenWrite == nil,
+            if chosenWrite == nil, profile.allowAnyWriteCharacteristicFallback,
                notifyChar.properties.contains(.writeWithoutResponse) || notifyChar.properties.contains(.write) {
                 chosenWrite = notifyChar
             }
-            if chosenWrite == nil {
+            if chosenWrite == nil && profile.allowAnyWriteCharacteristicFallback {
                 chosenWrite = chars.first(where: { $0.properties.contains(.writeWithoutResponse) || $0.properties.contains(.write) })
             }
+
+            if chosenWrite == nil && !profile.allowAnyWriteCharacteristicFallback { continue }
 
             if selectedNotify == nil {
                 selectedNotify = notifyChar

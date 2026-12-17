@@ -206,6 +206,17 @@ struct ContentView: View {
             .sheet(isPresented: $showNavigationSheet) {
                 NavigationSheetView(controller: controller)
             }
+            .onChange(of: controller.pendingOpenNavigationSheet) { shouldOpen in
+                if shouldOpen {
+                    controller.pendingOpenNavigationSheet = false
+                    showSettings = false
+                    vehicleBluetoothPage = nil
+                    showControllerSettings = false
+                    showBatterySettings = false
+                    showPhoneFullScreenDashboard = false
+                    showNavigationSheet = true
+                }
+            }
             .fullScreenCover(isPresented: $showPhoneFullScreenDashboard) {
                 PhoneFullScreenDashboardView(controller: controller)
             }
@@ -254,13 +265,16 @@ struct ContentView: View {
         }
         .onOpenURL { url in
             let ext = url.pathExtension.lowercased()
-            guard ext == "zip" || ext == "ndtheme" else { return }
-            do {
-                let installed = try controller.importHotThemeFromLocalFileURL(url, activate: true)
-                controller.pendingImportedThemeNotice = "已成功导入并切换热加载主题「\(installed.manifest.name)」v\(installed.manifest.version)"
-            } catch {
-                controller.pendingImportedThemeNotice = "导入主题包失败：\(error.localizedDescription)"
+            if url.isFileURL && (ext == "zip" || ext == "ndtheme") {
+                do {
+                    let installed = try controller.importHotThemeFromLocalFileURL(url, activate: true)
+                    controller.pendingImportedThemeNotice = "已成功导入并切换热加载主题「\(installed.manifest.name)」v\(installed.manifest.version)"
+                } catch {
+                    controller.pendingImportedThemeNotice = "导入主题包失败：\(error.localizedDescription)"
+                }
+                return
             }
+            controller.handleIncomingExternalURL(url)
         }
         .alert(
             "热加载主题导入",
@@ -463,13 +477,16 @@ struct ContentView: View {
                 Color.clear
                     .onOpenURL { url in
             let ext = url.pathExtension.lowercased()
-            guard ext == "zip" || ext == "ndtheme" else { return }
-            do {
-                let installed = try controller.importHotThemeFromLocalFileURL(url, activate: true)
-                controller.pendingImportedThemeNotice = "已成功导入并切换热加载主题「\(installed.manifest.name)」v\(installed.manifest.version)"
-            } catch {
-                controller.pendingImportedThemeNotice = "导入主题包失败：\(error.localizedDescription)"
+            if url.isFileURL && (ext == "zip" || ext == "ndtheme") {
+                do {
+                    let installed = try controller.importHotThemeFromLocalFileURL(url, activate: true)
+                    controller.pendingImportedThemeNotice = "已成功导入并切换热加载主题「\(installed.manifest.name)」v\(installed.manifest.version)"
+                } catch {
+                    controller.pendingImportedThemeNotice = "导入主题包失败：\(error.localizedDescription)"
+                }
+                return
             }
+            controller.handleIncomingExternalURL(url)
         }
         .alert(
             "热加载主题导入",
@@ -793,7 +810,7 @@ struct ContentView: View {
                 let battery = batteryMetric
                 let rangeVal = d.preferredRangeKm(mode: controller.vehicleProfile.rangeMode)
                 HStack(spacing: 8) {
-                    MetricTile(label: "车速", value: d.speedKmh.map { String(format: "%.1f", $0) } ?? "--", unit: "km/h", accent: DS.accentText)
+                    MetricTile(label: "车速", value: d.speedKmh.map { String(format: "%.1f", dashboardDisplaySpeedKmh($0, maxScaleKmh: controller.maxScaleKmh)) } ?? "--", unit: "km/h", accent: DS.accentText)
                     MetricTile(label: "功率", value: power.value, unit: power.unit)
                     MetricTile(label: controller.resolvedBattery.isEstimated ? "电量(估)" : "电量", value: battery.value, unit: battery.unit, accent: DS.green)
                     MetricTile(label: "续航", value: rangeVal.map { String(format: "%.1f", $0) } ?? "--", unit: "km")
@@ -830,7 +847,7 @@ struct ContentView: View {
                 let t = controller.controllerTelemetry
                 let power = Self.splitPower(t.powerWatts)
                 HStack(spacing: 8) {
-                    MetricTile(label: "车速", value: t.speedKmh.map { String(format: "%.1f", $0) } ?? "--", unit: "km/h", accent: DS.accentText)
+                    MetricTile(label: "车速", value: t.speedKmh.map { String(format: "%.1f", dashboardDisplaySpeedKmh($0, maxScaleKmh: controller.maxScaleKmh)) } ?? "--", unit: "km/h", accent: DS.accentText)
                     MetricTile(label: "功率", value: power.value, unit: power.unit)
                     MetricTile(label: "电压", value: t.packVoltageVolts.map { String(format: "%.1f", $0) } ?? "--", unit: "V", accent: DS.green)
                 }
@@ -1004,7 +1021,10 @@ struct ContentView: View {
                 if b.sourceKind == .xiaohaBLE { return ("小哈锂电：\(b.summaryText)", DS.green) }
                 return ("小哈锂电：等待电量广播…", DS.amber)
             }
-            if controller.bleState.isConnected { return (b.summaryText, DS.green) }
+            if controller.bleState.isConnected {
+                if b.sourceKind == .none { return ("已连车辆蓝牙，等待电量/电压回传…", DS.amber) }
+                return (b.summaryText, DS.green)
+            }
             if b.sourceKind == .none {
                 let emptyHint = controller.dashboardModel.brand == .zeeho
                     ? "未接入（可连蓝牙 BMS/计量模块或小哈锂电）"
@@ -1108,13 +1128,16 @@ struct ContentView: View {
                     .clipShape(RoundedRectangle(cornerRadius: DS.smallRadius, style: .continuous))
                     .onOpenURL { url in
             let ext = url.pathExtension.lowercased()
-            guard ext == "zip" || ext == "ndtheme" else { return }
-            do {
-                let installed = try controller.importHotThemeFromLocalFileURL(url, activate: true)
-                controller.pendingImportedThemeNotice = "已成功导入并切换热加载主题「\(installed.manifest.name)」v\(installed.manifest.version)"
-            } catch {
-                controller.pendingImportedThemeNotice = "导入主题包失败：\(error.localizedDescription)"
+            if url.isFileURL && (ext == "zip" || ext == "ndtheme") {
+                do {
+                    let installed = try controller.importHotThemeFromLocalFileURL(url, activate: true)
+                    controller.pendingImportedThemeNotice = "已成功导入并切换热加载主题「\(installed.manifest.name)」v\(installed.manifest.version)"
+                } catch {
+                    controller.pendingImportedThemeNotice = "导入主题包失败：\(error.localizedDescription)"
+                }
+                return
             }
+            controller.handleIncomingExternalURL(url)
         }
         .alert(
             "热加载主题导入",
@@ -1942,7 +1965,9 @@ private struct SettingsSheet: View {
                     NavigationLink(value: Subpage.battery) {
                         SettingsLabel(
                             title: "电量与电压",
-                            subtitle: controller.resolvedBattery.summaryText,
+                            subtitle: (controller.bleState.isConnected && controller.resolvedBattery.sourceKind == .none)
+                                ? "已连车辆蓝牙，等待电量/电压回传…"
+                                : controller.resolvedBattery.summaryText,
                             icon: "battery.75percent",
                             tint: DS.green
                         )
@@ -2147,12 +2172,15 @@ private struct SettingsSheet: View {
                     }
                     let nitroRGB = controller.nitroColorPreset.swatchRGB
                     let nitroTint = Color(red: nitroRGB.r / 255.0, green: nitroRGB.g / 255.0, blue: nitroRGB.b / 255.0)
-                    let nitroImmediate = controller.nitroStrobeDelaySec <= 0.01
+                    let nitroInfinite = NitroBoostConfig.isInfiniteStrobeDelay(controller.nitroStrobeDelaySec)
+                    let nitroImmediate = !nitroInfinite && controller.nitroStrobeDelaySec <= 0.01
                     let nitroDelayBrief = activeDesc.capabilities.hasCustomNitroEffect
                         ? "当前主题内置专属氮气特效（其他主题使用默认氮气）"
-                        : (nitroImmediate
-                            ? "检测到触发立即进入纯氮气"
-                            : String(format: "双侧先爆闪 %.1f 秒再穿梭进入纯氮气", controller.nitroStrobeDelaySec))
+                        : (nitroInfinite
+                            ? "仅双侧爆闪，保持原主题不切入整屏氮气画面"
+                            : (nitroImmediate
+                                ? "检测到触发立即进入纯氮气"
+                                : String(format: "双侧先爆闪 %.1f 秒再穿梭进入纯氮气", controller.nitroStrobeDelaySec)))
                     Toggle(isOn: $controller.nitroEnabled) {
                         SettingsLabel(
                             title: "氮气加速特效",
@@ -2232,9 +2260,11 @@ private struct SettingsSheet: View {
                             HStack {
                                 Text("爆闪延迟")
                                 Spacer()
-                                Text(nitroImmediate
-                                    ? "0.0 秒 · 立即进入"
-                                    : String(format: "%.1f 秒", controller.nitroStrobeDelaySec))
+                                Text(nitroInfinite
+                                    ? "无限 · 仅爆闪"
+                                    : (nitroImmediate
+                                        ? "0.0 秒 · 立即进入"
+                                        : String(format: "%.1f 秒", controller.nitroStrobeDelaySec)))
                                     .font(.caption.monospacedDigit().weight(.semibold))
                                     .foregroundStyle(nitroTint)
                             }
@@ -2248,9 +2278,11 @@ private struct SettingsSheet: View {
                                 }
                             }
                             .tint(nitroTint)
-                            Text(nitroImmediate
-                                ? "0 秒：检测到触发立即切入纯氮气穿梭画面，跳过双侧爆闪"
-                                : String(format: "触发后先双侧爆闪 %.1f 秒再穿梭进入纯氮气（拉至 0 秒立即进入）", controller.nitroStrobeDelaySec))
+                            Text(nitroInfinite
+                                ? "无限：仅显示左右双侧爆闪，保持原主题不进入整屏氮气画面"
+                                : (nitroImmediate
+                                    ? "0 秒：检测到触发立即切入纯氮气穿梭画面，跳过双侧爆闪"
+                                    : String(format: "触发后先双侧爆闪 %.1f 秒再穿梭进入纯氮气（最左 0 秒立即进入，最右无限仅爆闪）", controller.nitroStrobeDelaySec)))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -2261,12 +2293,16 @@ private struct SettingsSheet: View {
                                 SettingsLabel(
                                     title: "算法氮气蓄力冷却",
                                     subtitle: controller.nitroAlgorithmCooldownEnabled
-                                        ? (nitroImmediate
-                                            ? "触发立即进纯氮气，静置 3 秒后回充"
-                                            : String(format: "先爆闪 %.1f 秒再进纯氮气，静置 3 秒后回充", controller.nitroStrobeDelaySec))
-                                        : (nitroImmediate
-                                            ? "已关闭冷却：加速触发后立即进入纯氮气"
-                                            : String(format: "已关闭冷却：持续加速爆闪 %.1f 秒后进入纯氮气", controller.nitroStrobeDelaySec)),
+                                        ? (nitroInfinite
+                                            ? "触发后仅双侧爆闪，静置 3 秒后回充"
+                                            : (nitroImmediate
+                                                ? "触发立即进纯氮气，静置 3 秒后回充"
+                                                : String(format: "先爆闪 %.1f 秒再进纯氮气，静置 3 秒后回充", controller.nitroStrobeDelaySec)))
+                                        : (nitroInfinite
+                                            ? "已关闭冷却：持续加速期间保持双侧爆闪"
+                                            : (nitroImmediate
+                                                ? "已关闭冷却：加速触发后立即进入纯氮气"
+                                                : String(format: "已关闭冷却：持续加速爆闪 %.1f 秒后进入纯氮气", controller.nitroStrobeDelaySec))),
                                     icon: "flame.fill",
                                     tint: nitroTint
                                 )
@@ -2526,7 +2562,7 @@ private struct SettingsSheet: View {
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         if controller.maxScaleKmh == 25.0 {
-                            Text("25 档量程为 0–25 km/h，超过 25 km/h 时仪表实时车速上限显示 25。")
+                            Text("25 档下，实时车速、极速和均速最高显示 25 km/h。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

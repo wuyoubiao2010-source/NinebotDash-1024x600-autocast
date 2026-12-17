@@ -13,6 +13,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
     case lingbo = "lingbo"
     case suniu = "suniu"
     case spd = "spd"
+    case bst = "bst"
     case ausi = "ausi"
     case aptAuto = "apt_auto"
     case aptLegacy = "apt_legacy"
@@ -28,6 +29,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
         case .lingbo: return "凌博控制器"
         case .suniu: return "速牛控制器"
         case .spd: return "SPD 控制器"
+        case .bst: return "蓝石控制器"
         case .ausi: return "AUSI 控制器"
         case .aptAuto: return "APT 自动识别"
         case .aptLegacy: return "APT 旧版控制器"
@@ -43,6 +45,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
         case .lingbo: return "凌博蓝牙"
         case .suniu: return "速牛蓝牙"
         case .spd: return "SPD蓝牙"
+        case .bst: return "蓝石蓝牙"
         case .ausi: return "AUSI蓝牙"
         case .aptAuto: return "APT自动"
         case .aptLegacy: return "APT旧版"
@@ -58,6 +61,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
         case .lingbo: return "支持凌博主流型号实时车速、功率、电压与温度读取（支持可选配对密码）"
         case .suniu: return "支持速牛主流型号实时车速、功率、电压、温度与档位读取"
         case .spd: return "支持 SPD（好盈方案）实时车速、功率、电压、温度、档位与型号读取"
+        case .bst: return "支持蓝石控制器实时车速、转速、电压、母线电流、相线电流与 MOS 温度读取"
         case .ausi: return "支持 AUSI（玉铖科技）实时车速、功率、电压与温度读取"
         case .aptAuto: return "连接后依次尝试新版 A8、旧版和 AUSI 实时协议，收到车速后持续使用当前协议"
         case .aptLegacy: return "支持 APT / 安沛旧版（自动兼容 V6.0 以下与 V6.0 以上）实时车速、功率与温度读取"
@@ -70,7 +74,7 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
     public var supportsAutoReadParams: Bool {
         switch self {
         case .fardriver, .yanxin: return true
-        case .lingbo, .suniu, .spd, .ausi, .aptAuto, .aptLegacy, .aptA8, .aptAusi: return false
+        case .lingbo, .suniu, .spd, .bst, .ausi, .aptAuto, .aptLegacy, .aptA8, .aptAusi: return false
         }
     }
 
@@ -79,16 +83,19 @@ public enum ExternalControllerKind: String, CaseIterable, Codable, Sendable, Ide
     public var usesPolePairsForSpeed: Bool {
         switch self {
         case .fardriver: return true
-        case .lingbo, .suniu, .spd, .ausi, .aptAuto, .aptLegacy, .aptA8, .aptAusi, .yanxin: return false
+        case .lingbo, .suniu, .spd, .bst, .ausi, .aptAuto, .aptLegacy, .aptA8, .aptAusi, .yanxin: return false
         }
     }
 
     public var isAPTVariant: Bool {
         switch self {
         case .aptAuto, .aptLegacy, .aptA8, .aptAusi: return true
-        case .fardriver, .lingbo, .suniu, .spd, .ausi, .yanxin: return false
+        case .fardriver, .lingbo, .suniu, .spd, .bst, .ausi, .yanxin: return false
         }
     }
+
+    /// BlueStone reports wheel speed directly; wheel geometry is already configured in its controller.
+    public var usesWheelGeometryForSpeed: Bool { self != .bst }
 }
 
 /// Common wheel/tire circumference presets for quick setup (in meters).
@@ -511,6 +518,7 @@ public struct ControllerBLEProfile: Sendable, Equatable {
     public let skipMtuRequest: Bool
     public let usesRandomAddressPerBoot: Bool
     public let allowAnyNotifyCharacteristicFallback: Bool
+    public let allowAnyWriteCharacteristicFallback: Bool
     /// Optional auxiliary service UUIDs (e.g. LingBo `FFC0`) used to send a one-shot bonding command
     /// before subscribing to notifications on the primary data service.
     public let auxiliaryWriteServiceUUIDs: [String]
@@ -526,6 +534,7 @@ public struct ControllerBLEProfile: Sendable, Equatable {
         skipMtuRequest: Bool = true,
         usesRandomAddressPerBoot: Bool = true,
         allowAnyNotifyCharacteristicFallback: Bool = true,
+        allowAnyWriteCharacteristicFallback: Bool = true,
         auxiliaryWriteServiceUUIDs: [String] = [],
         preSubscribeAuxiliaryPayload: Data? = nil,
         preSubscribeDelayMs: Int = 120
@@ -538,6 +547,7 @@ public struct ControllerBLEProfile: Sendable, Equatable {
         self.skipMtuRequest = skipMtuRequest
         self.usesRandomAddressPerBoot = usesRandomAddressPerBoot
         self.allowAnyNotifyCharacteristicFallback = allowAnyNotifyCharacteristicFallback
+        self.allowAnyWriteCharacteristicFallback = allowAnyWriteCharacteristicFallback
         self.auxiliaryWriteServiceUUIDs = auxiliaryWriteServiceUUIDs
         self.preSubscribeAuxiliaryPayload = preSubscribeAuxiliaryPayload
         self.preSubscribeDelayMs = max(0, preSubscribeDelayMs)

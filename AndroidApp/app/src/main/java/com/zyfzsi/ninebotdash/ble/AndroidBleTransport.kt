@@ -2152,6 +2152,7 @@ class AndroidBleTransport(private val appContext: Context) : BLETransport {
                 var foundNotify: BluetoothGattCharacteristic? = null
                 var foundWrite: BluetoothGattCharacteristic? = null
                 val allowAnyNotify = profile?.allowAnyNotifyCharacteristicFallback != false
+                val allowAnyWrite = profile?.allowAnyWriteCharacteristicFallback != false
 
                 for (svc in orderedServices) {
                     val chars = svc.characteristics.orEmpty()
@@ -2184,16 +2185,18 @@ class AndroidBleTransport(private val appContext: Context) : BLETransport {
                             break
                         }
                     }
-                    if (svcWrite == null &&
+                    if (svcWrite == null && allowAnyWrite &&
                         ((svcNotify.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE or BluetoothGattCharacteristic.PROPERTY_WRITE)) != 0)
                     ) {
                         svcWrite = svcNotify
                     }
-                    if (svcWrite == null) {
+                    if (svcWrite == null && allowAnyWrite) {
                         svcWrite = chars.firstOrNull { ch ->
                             (ch.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE or BluetoothGattCharacteristic.PROPERTY_WRITE)) != 0
                         }
                     }
+
+                    if (svcWrite == null && !allowAnyWrite) continue
 
                     if (foundNotify == null) {
                         foundNotify = svcNotify

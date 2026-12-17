@@ -192,7 +192,13 @@ fun SettingsSheet(
                 RowDivider()
                 ListRow(
                     title = "电量与电压",
-                    subtitle = state.resolvedBattery.summaryText,
+                    subtitle = if (state.bleState.isConnected &&
+                        state.resolvedBattery.sourceKind == com.zyfzsi.ninebotdash.core.battery.BatterySourceKind.NONE
+                    ) {
+                        "已连车辆蓝牙，等待电量/电压回传…"
+                    } else {
+                        state.resolvedBattery.summaryText
+                    },
                     icon = Icons.Default.BatteryChargingFull,
                     iconTint = DashColors.Green,
                     onClick = onOpenBatterySettings
@@ -434,7 +440,7 @@ fun SettingsSheet(
                 RowDivider(startInset = 16.dp)
                 LabeledBlock(
                     label = "速度表满刻度（km/h）",
-                    hint = if (state.maxScaleKmh == 25.0) "25 档量程为 0–25 km/h，超过 25 km/h 时仪表实时车速上限显示 25。" else null
+                    hint = if (state.maxScaleKmh == 25.0) "25 档下，实时车速、极速和均速最高显示 25 km/h。" else null
                 ) {
                     ChipRow(
                         options = listOf(25.0 to "25", 60.0 to "60", 80.0 to "80", 100.0 to "100", 120.0 to "120"),
@@ -483,11 +489,15 @@ fun SettingsSheet(
                 var nitroStrobeDelayDraft by remember(state.nitroStrobeDelaySec) {
                     mutableFloatStateOf(state.nitroStrobeDelaySec.toFloat())
                 }
-                val displayDelaySec = ((nitroStrobeDelayDraft * 10f).roundToInt() / 10.0)
-                    .coerceIn(NitroBoostConfig.MIN_STROBE_DELAY_SEC, NitroBoostConfig.MAX_STROBE_DELAY_SEC)
-                val nitroImmediate = displayDelaySec <= 0.01
+                val displayDelaySec = NitroBoostConfig.clampStrobeDelay(
+                    (nitroStrobeDelayDraft * 10f).roundToInt() / 10.0
+                )
+                val nitroInfinite = NitroBoostConfig.isInfiniteStrobeDelay(displayDelaySec)
+                val nitroImmediate = !nitroInfinite && displayDelaySec <= 0.01
                 val nitroDelayBrief = if (activeDesc.capabilities.hasCustomNitroEffect) {
                     "当前主题内置专属氮气特效（其他主题使用默认氮气）"
+                } else if (nitroInfinite) {
+                    "仅双侧爆闪，保持原主题不切入整屏氮气画面"
                 } else if (nitroImmediate) {
                     "检测到触发立即进入纯氮气"
                 } else {
@@ -533,10 +543,10 @@ fun SettingsSheet(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = if (nitroImmediate) {
-                                    "0.0 秒 · 立即进入"
-                                } else {
-                                    String.format(Locale.US, "%.1f 秒", displayDelaySec)
+                                text = when {
+                                    nitroInfinite -> "无限 · 仅爆闪"
+                                    nitroImmediate -> "0.0 秒 · 立即进入"
+                                    else -> String.format(Locale.US, "%.1f 秒", displayDelaySec)
                                 },
                                 color = nitroAccent,
                                 fontSize = 13.sp,
@@ -548,25 +558,26 @@ fun SettingsSheet(
                             value = nitroStrobeDelayDraft,
                             onValueChange = { nitroStrobeDelayDraft = it },
                             onValueChangeFinished = {
-                                val snapped = ((nitroStrobeDelayDraft * 10f).roundToInt() / 10.0)
-                                    .coerceIn(NitroBoostConfig.MIN_STROBE_DELAY_SEC, NitroBoostConfig.MAX_STROBE_DELAY_SEC)
+                                val snapped = NitroBoostConfig.clampStrobeDelay(
+                                    (nitroStrobeDelayDraft * 10f).roundToInt() / 10.0
+                                )
                                 nitroStrobeDelayDraft = snapped.toFloat()
                                 onNitroStrobeDelayChange(snapped)
                             },
                             valueRange = NitroBoostConfig.MIN_STROBE_DELAY_SEC.toFloat()..NitroBoostConfig.MAX_STROBE_DELAY_SEC.toFloat(),
-                            steps = 29,
+                            steps = 30,
                             colors = SliderDefaults.colors(
                                 thumbColor = nitroAccent,
                                 activeTrackColor = nitroAccent
                             )
                         )
                         Text(
-                            text = if (nitroImmediate) {
-                                "0 秒：检测到触发立即切入纯氮气穿梭画面，跳过双侧爆闪"
-                            } else {
-                                String.format(
+                            text = when {
+                                nitroInfinite -> "无限：仅显示左右双侧爆闪，保持原主题不进入整屏氮气画面"
+                                nitroImmediate -> "0 秒：检测到触发立即切入纯氮气穿梭画面，跳过双侧爆闪"
+                                else -> String.format(
                                     Locale.US,
-                                    "触发后先双侧爆闪 %.1f 秒再穿梭进入纯氮气（拉至 0 秒立即进入）",
+                                    "触发后先双侧爆闪 %.1f 秒再穿梭进入纯氮气（最左 0 秒立即进入，最右无限仅爆闪）",
                                     displayDelaySec
                                 )
                             },
@@ -579,16 +590,16 @@ fun SettingsSheet(
                         SwitchRow(
                             title = "算法氮气蓄力冷却",
                             subtitle = if (state.nitroAlgorithmCooldownEnabled) {
-                                if (nitroImmediate) {
-                                    "触发立即进纯氮气，静置 3 秒后回充"
-                                } else {
-                                    String.format(Locale.US, "先爆闪 %.1f 秒再进纯氮气，静置 3 秒后回充", displayDelaySec)
+                                when {
+                                    nitroInfinite -> "触发后仅双侧爆闪，静置 3 秒后回充"
+                                    nitroImmediate -> "触发立即进纯氮气，静置 3 秒后回充"
+                                    else -> String.format(Locale.US, "先爆闪 %.1f 秒再进纯氮气，静置 3 秒后回充", displayDelaySec)
                                 }
                             } else {
-                                if (nitroImmediate) {
-                                    "已关闭冷却：加速触发后立即进入纯氮气"
-                                } else {
-                                    String.format(Locale.US, "已关闭冷却：持续加速爆闪 %.1f 秒后进入纯氮气", displayDelaySec)
+                                when {
+                                    nitroInfinite -> "已关闭冷却：持续加速期间保持双侧爆闪"
+                                    nitroImmediate -> "已关闭冷却：加速触发后立即进入纯氮气"
+                                    else -> String.format(Locale.US, "已关闭冷却：持续加速爆闪 %.1f 秒后进入纯氮气", displayDelaySec)
                                 }
                             },
                             icon = Icons.Default.LocalFireDepartment,

@@ -379,6 +379,10 @@ data class WallpaperPresentation(
 )
 
 /** Immutable telemetry frame consumed by the offscreen renderer. */
+/** Applies the 25 km/h display setting to a single speed reading. */
+fun dashboardDisplaySpeedKmh(speedKmh: Double, maxScaleKmh: Double): Double =
+    if (maxScaleKmh == 25.0) speedKmh.coerceAtMost(maxScaleKmh) else speedKmh
+
 data class TelemetrySnapshot(
     val speedKmh: Double = 0.0,
     val maxSpeedKmh: Double = 0.0,

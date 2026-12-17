@@ -8,44 +8,70 @@ import Foundation
 
 public enum WhatsNewCatalog {
     public static let current = WhatsNewRelease(
-        version: "1.7.1",
-        releaseKey: "1.7.1",
+        version: "1.7.2",
+        releaseKey: "1.7.2",
         title: "版本更新",
-        subtitle: "主题市场一口气上新了多款热加载主题，还有雁鑫控制器直连、极核自动重连等一堆顺手的新功能！",
+        subtitle: "主题市场一口气上新 9 款社区热加载主题，还带来高德路线一键导入、蓝石控制器直连和更跟手的投屏渲染！",
         authorWorks: [
             WhatsNewAuthorWork(
-                author: "Duang (Emilitiy)",
-                authorURL: "https://github.com/Emilitiy",
-                thanks: "非常感谢 Duang 投稿官方「主题市场」，带来细节拉满的 NERV 座舱风热加载新作！",
+                author: "yuyaojinyu",
+                authorURL: "https://github.com/yuyaojinyu",
+                thanks: "非常感谢 yuyaojinyu 连投两款创意十足的热加载新作，萌系同人和纯代码 3D 圣诞树都超有意思！",
                 works: [
-                    WhatsNewWorkItem(title: "EVA 终端（官方主题市场）", summary: "全屏蜂窝底纹配琥珀切角面板，档位联动切换立绘，中段带机体 G 值曲线与负载条，驻车触发全屏危险带，进「主题库 → 主题市场」即可一键安装。", themeID: nil)
+                    WhatsNewWorkItem(title: "小蕾姆（官方主题市场）", summary: "Q 版蕾姆随档位切换表情，停稳 1 秒自动钻进被窝打盹、起步立刻苏醒，进「主题库 → 主题市场」即可一键安装。", themeID: nil),
+                    WhatsNewWorkItem(title: "雪夜圣诞（官方主题市场）", summary: "零贴图纯代码画出的 3D 圣诞树与飘雪夜空，开氮气抬头还能看到圣诞老人雪橇。", themeID: nil)
                 ]
             ),
             WhatsNewAuthorWork(
-                author: "小刘不柒糖 (wsxlma)",
-                authorURL: "https://github.com/wsxlma",
-                thanks: "非常感谢小刘不柒糖投稿官方「主题市场」，把经典机甲仪表 1:1 搬上了车机！",
+                author: "dowevip",
+                authorURL: "https://github.com/dowevip",
+                thanks: "非常感谢 dowevip 持续共创，把六星通缉做成了全新动态版并顺手完善了 25 km/h 档显示！",
                 works: [
-                    WhatsNewWorkItem(title: "RIDE DASH（官方主题市场）", summary: "尖顶蜂巢网格、上下斜纹警示带、自绘切角斜体大数字与档位六边形，支持警告/超载/驻车全屏状态联动与专属氮气特效，去「主题市场」一键下载。", themeID: nil)
+                    WhatsNewWorkItem(title: "SIX STARS ALIVE（官方主题市场）", summary: "六星通缉独立动态版，包含湿地晨景、艺术街区、夜城窗格、独立大地图导航和地下隧道六星警戒，去「主题市场」一键安装。", themeID: nil)
+                ]
+            ),
+            WhatsNewAuthorWork(
+                author: "pearlboi (pearlboi111)",
+                authorURL: "https://github.com/pearlboi111",
+                thanks: "非常感谢 pearlboi 带来两款赛味拉满的竞速风格热加载主题，动效和透明导航都超帅！",
+                works: [
+                    WhatsNewWorkItem(title: "DUST STAGE · JACK WALL /（官方主题市场）", summary: "车速旁闪电透明叠加路线与机械里程窗，越过 40 km/h 触发全屏 STRAIGHT UP 动效。", themeID: nil),
+                    WhatsNewWorkItem(title: "NITROUS · No.19（官方主题市场）", summary: "白昼耐力赛风格，减速切冰蓝光轨、稳速渐回红色，支持呼吸慢眨眼和透明导航。", themeID: nil)
                 ]
             ),
             WhatsNewAuthorWork(
                 author: "SilenceXSJ",
                 authorURL: "https://github.com/SilenceXSJ",
-                thanks: "非常感谢 SilenceXSJ 持续加更「主题市场」，把初号机和贰号机都做成了独立常驻版！",
+                thanks: "非常感谢 SilenceXSJ 继续高产加更「主题市场」，一口气带来超赛悟空和 SU7 Ultra 风格新作！",
                 works: [
-                    WhatsNewWorkItem(title: "EVA X1 · 初号机（官方主题市场）", summary: "选中即开启八角传送门唤醒初号机踏裂地面，任意档位或无档位信号都能常驻，车速、功率和氮气实时联动机体灯光。", themeID: nil),
-                    WhatsNewWorkItem(title: "EVA X2 · 贰号机（官方主题市场）", summary: "选中即触发交叉斩击与碎片过场，红甲、四眼与刀锋在暴走座舱里随出力和氮气点亮，同样支持任意档位常驻。", themeID: nil)
+                    WhatsNewWorkItem(title: "七龙珠·超赛（官方主题市场）", summary: "悟空立于夜幕擂台，随车速从黑发常态一路突破超赛与超二，支持导航、胎压和专属氮气特效。", themeID: nil),
+                    WhatsNewWorkItem(title: "MiSport Ultra（官方主题市场）", summary: "基于 MiSport 改制的 SU7 Ultra 风格，金色点阵随车速、功率和氮气外扩，支持导航分屏和自定义壁纸。", themeID: nil)
+                ]
+            ),
+            WhatsNewAuthorWork(
+                author: "RideSafe Wayne (Waynedotapk)",
+                authorURL: "https://github.com/Waynedotapk",
+                thanks: "非常感谢 RideSafe Wayne 带来精致的复古机车双圆表盘，质感直接拉满！",
+                works: [
+                    WhatsNewWorkItem(title: "复古双炮筒（官方主题市场）", summary: "Café Racer 哑光炭黑镀铬双圆机械表，左速右功配油表式电量条，极核 6.2 寸和九号屏都好用。", themeID: nil)
+                ]
+            ),
+            WhatsNewAuthorWork(
+                author: "Trailblazer (alery315)",
+                authorURL: "https://github.com/alery315",
+                thanks: "非常感谢 Trailblazer 投稿「主题市场」，为九号 5 寸屏带来六档角色联动的夜行列车主题！",
+                works: [
+                    WhatsNewWorkItem(title: "NIGHTLINE G（官方主题市场）", summary: "A/E/D/S/X1/X2 六个档位各对应专属角色，画面随车速和加减速律动，动能回收还会点亮薄荷绿特效。", themeID: nil)
                 ]
             )
         ],
         features: [
-            WhatsNewFeatureItem(icon: .sparkles, title: "官方热加载主题上新：「库洛米 · 甜酷日记」", summary: "主题市场新增粉黑甜酷风库洛米 Live2D 动态壁纸主题，各档位自带探头分镜与换挡星屑特效，开氮气秒变暴走冲刺；MiSport 也升级支持全屏通透自定义壁纸，进「主题库 → 主题市场」免更新一键装。"),
-            WhatsNewFeatureItem(icon: .bolt, title: "新增雁鑫控制器直连 & 25 km/h 低速满刻度", summary: "外置控制器新增雁鑫蓝牙只读接入（实时读电压、电流、功率、温度并自动同步轮周长与传动比）；速度表新增 25 km/h 满刻度档位（感谢 @dowevip）。"),
-            WhatsNewFeatureItem(icon: .bluetooth, title: "极核已连仪表支持自动重连", summary: "极核（ZEEHO）车友连过一次仪表后，下次会自动发现并拉起连接，不用每次手动再点（感谢 @Nice-Ljn）。"),
-            WhatsNewFeatureItem(icon: .palette, title: "4.3 寸仪表字体变色 & 壁纸 0% 压暗自由调", summary: "九号 4.3 寸仪表同步开放字体颜色调节；自定义壁纸压暗遮罩下限放宽到 0%，想原图直出也能自由调（附阅读提示）。"),
-            WhatsNewFeatureItem(icon: .battery, title: "九号剩余续航模式可切换", summary: "九号蓝牙设置新增「标准预估 / 动态精准」续航切换，不同车型想看哪一档都能自己选。")
+            WhatsNewFeatureItem(icon: .navigation, title: "高德分享链接 & 路线文件一键导入导航", summary: "粘贴好友发来的高德分享链接，或直接导入 GPX / KML 路线文件（最多支持 16 个途经点），直接拉起车机骑行导航。"),
+            WhatsNewFeatureItem(icon: .bolt, title: "新增蓝石（BlueStone）控制器蓝牙直连", summary: "外置控制器新增蓝石蓝牙只读接入，实时显示车速、电压、电流、功率和温度（感谢 @Nice-Ljn）。"),
+            WhatsNewFeatureItem(icon: .sparkles, title: "投屏渲染提速，画面更跟手更稳", summary: "减少每帧重复绘图开销并错开关键帧发送时机，切主题和高速骑行时投屏更流畅、延迟更低（感谢 @wsxlma）。"),
+            WhatsNewFeatureItem(icon: .palette, title: "氮气加速新增「仅两侧爆闪」模式", summary: "氮气延迟设置新增「无限（仅爆闪）」选项，保留两侧爆闪氛围而不进入全屏氮气画面。"),
+            WhatsNewFeatureItem(icon: .sun, title: "25 km/h 低速档全界面读数统一封顶", summary: "切到 25 km/h 满刻度时，实时车速、极速、均速和预览画面统一封顶在 25 以内，显示更一致（感谢 @dowevip）。")
         ],
-        bugfixSummary: "顺手修了九号通电误判开屏、安卓导航语音偶发不播报、部分车型档位显示和社区主题续航刷新等若干 bug（笑），新手配对引导也精简了一圈，用起来更稳更顺了。"
+        bugfixSummary: "顺手修了低速蓝牙偶发漏读功率以及导航、投屏里的若干小 bug（笑），骑起来更稳更顺了。"
     )
 }

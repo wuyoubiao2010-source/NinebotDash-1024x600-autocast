@@ -842,3 +842,39 @@ public enum BackgroundPowerPolicy {
         powerSavingEnabled && !appForeground && !isStreaming && !hasHTTPStreamClients
     }
 }
+
+/// Pure P3 keyframe deferral policy (move, never add):
+/// Defers a scheduled 5-inch H.264/UDP IDR off a high-motion burst frame (> 1.5x rolling median)
+/// while strictly bounding both consecutive deferred frames (<= 8) and total GOP elapsed time
+/// (< 2.2 s so 2 FPS standstill keepalive never stretches GOP to 5+ seconds).
+/// Loss-recovery IDRs are never deferred.
+public enum NinebotKeyframeDeferralPolicy {
+    public static let minSamples = 12
+    public static let maxDeferredFrames = 8
+    public static let scheduledIntervalSec = 1.5
+    public static let maxElapsedWithDeferralSec = 2.2
+
+    public static func shouldDeferScheduledIDR(
+        elapsedSinceLastKeyframeSec: Double,
+        pendingLossRecoveryIDR: Bool,
+        consecutiveDeferrals: Int,
+        lastEncodedFrameBytes: Int,
+        recentFrameByteSamples: [Int]
+    ) -> Bool {
+        guard !pendingLossRecoveryIDR,
+              elapsedSinceLastKeyframeSec.isFinite,
+              elapsedSinceLastKeyframeSec >= scheduledIntervalSec,
+              elapsedSinceLastKeyframeSec < maxElapsedWithDeferralSec,
+              consecutiveDeferrals >= 0,
+              consecutiveDeferrals < maxDeferredFrames,
+              lastEncodedFrameBytes > 0,
+              recentFrameByteSamples.count >= minSamples else {
+            return false
+        }
+        var sorted = recentFrameByteSamples
+        sorted.sort()
+        let median = sorted[sorted.count / 2]
+        guard median > 0 else { return false }
+        return Int64(lastEncodedFrameBytes) * 2 > Int64(median) * 3
+    }
+}

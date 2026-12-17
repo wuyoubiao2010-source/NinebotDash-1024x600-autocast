@@ -1354,7 +1354,7 @@ private func drawFireflyRightPod(
     // Bottom half: Glowing real-time Speed Sparkline
     let chart = DashRect(x: rect.minX + 14.0, y: rect.minY + 74.0, width: rect.width - 28.0, height: rect.height - 84.0)
     let samples: [Double] = s.speedHistory.isEmpty ? [0.0, s.speedKmh] : s.speedHistory
-    let peak = dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
+    let peak = maxScale == 25.0 ? maxScale : dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
     let n = iMax(2, samples.count)
 
     var pts: [DashPoint] = []

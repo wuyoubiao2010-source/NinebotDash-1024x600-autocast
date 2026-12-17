@@ -33,6 +33,15 @@ data class NinebotStreamStats(
     val currentFps: Double = 0.0,
     val currentKbps: Double = 0.0,
     val currentRttMs: Double = 0.0,
+    /** Rolling per-frame encoded size distribution (bytes): p95/max drive dash decoder stalls. */
+    val frameBytesP50: Int = 0,
+    val frameBytesP95: Int = 0,
+    val frameBytesMax: Int = 0,
+    /** Rolling per-frame CPU render time (ms), fed by the app pipeline via `noteRenderMs`. */
+    val renderMsP50: Double = 0.0,
+    val renderMsP95: Double = 0.0,
+    /** Scheduled IDRs moved off a high-motion frame instead of added (P3). */
+    val keyframeDeferrals: Long = 0L,
     val targetIP: String = "192.168.1.1",
     val localIP: String = ""
 )

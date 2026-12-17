@@ -80,7 +80,10 @@ import com.zyfzsi.ninebotdash.core.navigation.AmapKeyRedactor
 import com.zyfzsi.ninebotdash.core.navigation.AmapNavigationException
 import com.zyfzsi.ninebotdash.core.navigation.AmapWebServiceClient
 import com.zyfzsi.ninebotdash.core.navigation.CyclingNavigationEngine
+import com.zyfzsi.ninebotdash.core.navigation.ExternalRouteImportException
+import com.zyfzsi.ninebotdash.core.navigation.ExternalRouteImporter
 import com.zyfzsi.ninebotdash.core.navigation.GeoCoordMath
+import com.zyfzsi.ninebotdash.core.navigation.ImportedRoutePlan
 import com.zyfzsi.ninebotdash.core.navigation.NavigationGeoPoint
 import com.zyfzsi.ninebotdash.core.navigation.NavigationHUDState
 import com.zyfzsi.ninebotdash.core.navigation.VoiceAnnounceDensity
@@ -88,6 +91,7 @@ import com.zyfzsi.ninebotdash.core.navigation.NavigationPOI
 import com.zyfzsi.ninebotdash.core.navigation.NavigationRoute
 import com.zyfzsi.ninebotdash.core.navigation.NavigationStatus
 import com.zyfzsi.ninebotdash.core.navigation.NavigationTileAlignment
+import com.zyfzsi.ninebotdash.core.navigation.NavigationWaypoint
 import com.zyfzsi.ninebotdash.core.navigation.NavigationTravelMode
 import com.zyfzsi.ninebotdash.core.stream.AnnexBHelper
 import com.zyfzsi.ninebotdash.core.stream.BackgroundPowerPolicy
@@ -114,6 +118,7 @@ import com.zyfzsi.ninebotdash.core.telemetry.NitroColorPreset
 import com.zyfzsi.ninebotdash.core.telemetry.NitroSensitivity
 import com.zyfzsi.ninebotdash.core.telemetry.NitroTriggerMode
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
+import com.zyfzsi.ninebotdash.core.telemetry.dashboardDisplaySpeedKmh
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySource
 import com.zyfzsi.ninebotdash.core.telemetry.ThemeFavorites
 import com.zyfzsi.ninebotdash.core.telemetry.WeatherReading
@@ -282,9 +287,18 @@ data class DashboardUiState(
     val navSearchResults: List<NavigationPOI> = emptyList(),
     val navRecentDestinations: List<NavigationPOI> = emptyList(),
     val navCandidateDestination: NavigationPOI? = null,
+    val navCandidateWaypoints: List<NavigationWaypoint> = emptyList(),
+    val navCandidateSourceLabel: String? = null,
+    val navCandidateImportedOrigin: NavigationWaypoint? = null,
+    val navCandidateUsedImportedOriginAsFallback: Boolean = false,
+    val navCandidateSuggestedMode: NavigationTravelMode? = null,
+    val canOfferIncludeImportedOriginAsWaypoint: Boolean = false,
+    val navActiveRemainingWaypoints: List<NavigationWaypoint> = emptyList(),
     val navCandidateRoutes: List<NavigationRoute> = emptyList(),
     val navSelectedCandidateIndex: Int = 0,
     val isLoadingCandidateRoutes: Boolean = false,
+    val isImportingExternalRoute: Boolean = false,
+    val pendingOpenNavigationSheet: Boolean = false,
     val isSearchingNavPoi: Boolean = false,
     val isValidatingAmapKey: Boolean = false,
     val isPlanningNavRoute: Boolean = false,
@@ -649,9 +663,12 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     private var isReroutingInFlight: Boolean = false
     @Volatile
     private var activeDestinationPoi: NavigationPOI? = null
+    @Volatile
+    private var pendingImportedPlanAfterKey: ImportedRoutePlan? = null
     private val navSessionId = AtomicLong(0L)
     private val navRouteRequestId = AtomicLong(0L)
     private val navCandidateRequestId = AtomicLong(0L)
+    private val navImportRequestId = AtomicLong(0L)
     private val navSearchRequestId = AtomicLong(0L)
     private val amapKeyMutationId = AtomicLong(0L)
     @Volatile
@@ -659,9 +676,12 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     @Volatile
     private var activeCandidateFuture: Future<*>? = null
     @Volatile
+    private var activeImportFuture: Future<*>? = null
+    @Volatile
     private var activeSearchFuture: Future<*>? = null
     @Volatile
     private var activeKeyValidationFuture: Future<*>? = null
+    private val routeImporter = ExternalRouteImporter()
     private var lastReportedNavUptime: Double = 0.0
     private var lastReportedNavStatus: NavigationStatus? = null
 
@@ -747,12 +767,12 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val nitroSens = NitroSensitivity.fromRaw(prefs.getString("nd_nitro_sensitivity", NitroSensitivity.STANDARD.rawValue))
         val nitroCooldown = prefs.getBoolean("nd_nitro_cooldown", true)
         val nitroColor = NitroColorPreset.fromRaw(prefs.getString("nd_nitro_color", NitroColorPreset.PURPLE.rawValue))
-        val nitroStrobeDelay = ((prefs.getFloat(
+        val rawNitroStrobeDelay = prefs.getFloat(
             "nd_nitro_strobe_delay_sec",
             NitroBoostConfig.DEFAULT_STROBE_DELAY_SEC.toFloat()
-        ).toDouble() * 10.0).roundToInt() / 10.0).coerceIn(
-            NitroBoostConfig.MIN_STROBE_DELAY_SEC,
-            NitroBoostConfig.MAX_STROBE_DELAY_SEC
+        ).toDouble()
+        val nitroStrobeDelay = NitroBoostConfig.clampStrobeDelay(
+            if (rawNitroStrobeDelay.isFinite()) (rawNitroStrobeDelay * 10.0).roundToInt() / 10.0 else rawNitroStrobeDelay
         )
         val gpsLag = prefs.getFloat("nd_gps_lag_comp", 1.4f).toDouble().coerceIn(0.4, 2.4)
         val maxScale = prefs.getFloat("nd_max_scale", 80f).toDouble().coerceIn(25.0, 160.0)
@@ -2101,15 +2121,17 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     }
 
     fun setNitroStrobeDelaySec(sec: Double) {
-        val snapped = (sec * 10.0).roundToInt() / 10.0
-        val clamped = snapped.coerceIn(
-            NitroBoostConfig.MIN_STROBE_DELAY_SEC,
-            NitroBoostConfig.MAX_STROBE_DELAY_SEC
+        val clamped = NitroBoostConfig.clampStrobeDelay(
+            if (sec.isFinite()) (sec * 10.0).roundToInt() / 10.0 else sec
         )
         if (kotlin.math.abs(clamped - _uiState.value.nitroStrobeDelaySec) < 1e-6) return
         prefs.edit().putFloat("nd_nitro_strobe_delay_sec", clamped.toFloat()).apply()
         _uiState.update { it.copy(nitroStrobeDelaySec = clamped) }
-        val label = if (clamped <= 0.01) "立即进入（0.0秒）" else String.format(Locale.US, "%.1f 秒", clamped)
+        val label = when {
+            NitroBoostConfig.isInfiniteStrobeDelay(clamped) -> "无限（仅双侧爆闪）"
+            clamped <= 0.01 -> "立即进入（0.0秒）"
+            else -> String.format(Locale.US, "%.1f 秒", clamped)
+        }
         appendLog("氮气爆闪延迟调整为：$label", "NOS")
     }
 
@@ -3930,7 +3952,13 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                 if (lastReportedNavStatus != navOut.hudState.status || (now - lastReportedNavUptime) >= 0.6) {
                     lastReportedNavStatus = navOut.hudState.status
                     lastReportedNavUptime = now
-                    _uiState.update { it.copy(navHudState = navOut.hudState) }
+                    val remWps = navEngine.remainingWaypoints
+                    _uiState.update {
+                        it.copy(
+                            navHudState = navOut.hudState,
+                            navActiveRemainingWaypoints = remWps
+                        )
+                    }
                 }
                 voiceCoach.consume(navOut.hudState)
             }
@@ -4042,6 +4070,9 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     drawKeepouts
                 )
                 if (shouldSendNinebot) {
+                    // Feed the engine's own per-frame CPU cost into the stream stats so the periodic
+                    // summary reports render p50/p95 alongside frame-byte p50/p95.
+                    streamer.noteRenderMs(renderer.lastRenderMs)
                     streamer.submitFrame(bmp)
                 }
                 if (appForeground) {
@@ -4080,8 +4111,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             demoNitroState = state.demoNitroState,
             nitroColor = state.nitroColorPreset.rawValue,
             nitroActive = snap.nitro.isActive,
-            speedKmh = snap.speedKmh,
-            maxSpeedKmh = snap.maxSpeedKmh,
+            speedKmh = dashboardDisplaySpeedKmh(snap.speedKmh, snap.maxScaleKmh),
+            maxSpeedKmh = dashboardDisplaySpeedKmh(snap.maxSpeedKmh, snap.maxScaleKmh),
             tripDistanceKm = snap.tripDistanceKm,
             leanAngleDeg = snap.leanAngleDeg,
             vehiclePowerWatts = snap.vehiclePowerWatts,
@@ -5680,14 +5711,21 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         navEngine.setTravelMode(mode)
         _uiState.update { it.copy(navTravelMode = mode) }
         if (prevMode == mode) return
-        val candPoi = _uiState.value.navCandidateDestination
+        val curSt = _uiState.value
+        val candPoi = curSt.navCandidateDestination
         if (candPoi != null) {
-            previewNavigationRoutes(candPoi)
+            previewNavigationRoutes(
+                poi = candPoi,
+                waypoints = curSt.navCandidateWaypoints,
+                sourceLabel = curSt.navCandidateSourceLabel,
+                importedOrigin = curSt.navCandidateImportedOrigin,
+                suggestedMode = curSt.navCandidateSuggestedMode
+            )
             return
         }
         val destPoi = activeDestinationPoi
-        if (destPoi != null && _uiState.value.isNavigationActive) {
-            startNavigation(destPoi, autoSwitchTheme = false)
+        if (destPoi != null && curSt.isNavigationActive) {
+            startNavigation(destPoi, autoSwitchTheme = false, waypoints = navEngine.remainingWaypoints)
         }
     }
 
@@ -5696,15 +5734,22 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         prefs.edit().putBoolean("nd_nav_moto_avoid_highway", avoidHighway).apply()
         _uiState.update { it.copy(navMotorcycleAvoidHighway = avoidHighway) }
         if (prev == avoidHighway) return
-        if (_uiState.value.navTravelMode != NavigationTravelMode.MOTORCYCLE) return
-        val candPoi = _uiState.value.navCandidateDestination
+        val curSt = _uiState.value
+        if (curSt.navTravelMode != NavigationTravelMode.MOTORCYCLE) return
+        val candPoi = curSt.navCandidateDestination
         if (candPoi != null) {
-            previewNavigationRoutes(candPoi)
+            previewNavigationRoutes(
+                poi = candPoi,
+                waypoints = curSt.navCandidateWaypoints,
+                sourceLabel = curSt.navCandidateSourceLabel,
+                importedOrigin = curSt.navCandidateImportedOrigin,
+                suggestedMode = curSt.navCandidateSuggestedMode
+            )
             return
         }
         val destPoi = activeDestinationPoi
-        if (destPoi != null && _uiState.value.isNavigationActive) {
-            startNavigation(destPoi, autoSwitchTheme = false)
+        if (destPoi != null && curSt.isNavigationActive) {
+            startNavigation(destPoi, autoSwitchTheme = false, waypoints = navEngine.remainingWaypoints)
         }
     }
 
@@ -5828,7 +5873,14 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     )
                 }
                 appendLog("高德地图 Key 验证通过并已加密保存", "NAV")
-                mainHandler.post { onDone(true) }
+                mainHandler.post {
+                    onDone(true)
+                    val pendingPlan = pendingImportedPlanAfterKey
+                    if (pendingPlan != null) {
+                        pendingImportedPlanAfterKey = null
+                        applyImportedRoutePlan(pendingPlan)
+                    }
+                }
             } catch (t: Throwable) {
                 if (t is InterruptedException || Thread.currentThread().isInterrupted || amapKeyMutationId.get() != mutationId) {
                     if (amapKeyMutationId.get() == mutationId) {
@@ -5946,14 +5998,29 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         }
     }
 
+    fun consumePendingOpenNavigationSheet() {
+        _uiState.update { it.copy(pendingOpenNavigationSheet = false) }
+    }
+
     fun clearNavigationCandidates() {
         navCandidateRequestId.incrementAndGet()
+        navImportRequestId.incrementAndGet()
         activeCandidateFuture?.cancel(true)
         activeCandidateFuture = null
+        activeImportFuture?.cancel(true)
+        activeImportFuture = null
+        pendingImportedPlanAfterKey = null
         _uiState.update {
             it.copy(
                 isLoadingCandidateRoutes = false,
+                isImportingExternalRoute = false,
                 navCandidateDestination = null,
+                navCandidateWaypoints = emptyList(),
+                navCandidateSourceLabel = null,
+                navCandidateImportedOrigin = null,
+                navCandidateUsedImportedOriginAsFallback = false,
+                navCandidateSuggestedMode = null,
+                canOfferIncludeImportedOriginAsWaypoint = false,
                 navCandidateRoutes = emptyList(),
                 navSelectedCandidateIndex = 0
             )
@@ -5967,15 +6034,188 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         }
     }
 
+    fun removeCandidateWaypoint(index: Int) {
+        val st = _uiState.value
+        val dest = st.navCandidateDestination ?: return
+        if (index !in st.navCandidateWaypoints.indices) return
+        val updated = st.navCandidateWaypoints.toMutableList().apply { removeAt(index) }
+        previewNavigationRoutes(
+            poi = dest,
+            waypoints = updated,
+            sourceLabel = st.navCandidateSourceLabel,
+            importedOrigin = st.navCandidateImportedOrigin,
+            suggestedMode = st.navCandidateSuggestedMode
+        )
+    }
+
+    fun includeImportedOriginAsFirstWaypoint() {
+        val st = _uiState.value
+        val dest = st.navCandidateDestination ?: return
+        val origin = st.navCandidateImportedOrigin ?: return
+        val updated = (listOf(origin) + st.navCandidateWaypoints).take(AmapWebServiceClient.MAX_WAYPOINTS)
+        previewNavigationRoutes(
+            poi = dest,
+            waypoints = updated,
+            sourceLabel = st.navCandidateSourceLabel,
+            importedOrigin = null,
+            suggestedMode = st.navCandidateSuggestedMode
+        )
+    }
+
+    fun importExternalRouteText(rawText: String, openSheet: Boolean = false) {
+        val trimmed = rawText.trim()
+        if (openSheet) {
+            _uiState.update { it.copy(pendingOpenNavigationSheet = true) }
+        }
+        if (trimmed.isEmpty()) {
+            _uiState.update { it.copy(navErrorMessage = "请先粘贴高德路线链接或选择 GPX / KML 文件") }
+            return
+        }
+        cancelNavigationSearch(clearResults = false)
+        activeCandidateFuture?.cancel(true)
+        activeImportFuture?.cancel(true)
+        val reqId = navImportRequestId.incrementAndGet()
+        _uiState.update {
+            it.copy(
+                isImportingExternalRoute = true,
+                navErrorMessage = null,
+                navInfoMessage = null
+            )
+        }
+        activeImportFuture = navRouteExecutor.submit {
+            try {
+                val plan = routeImporter.resolveText(trimmed)
+                if (Thread.currentThread().isInterrupted || navImportRequestId.get() != reqId) return@submit
+                _uiState.update { it.copy(isImportingExternalRoute = false) }
+                appendLog(
+                    "已解析外部路线（${plan.sourceLabel}）：终点=${plan.destination.name} | 途经点=${plan.waypoints.size}",
+                    "NAV"
+                )
+                applyImportedRoutePlan(plan)
+            } catch (t: Throwable) {
+                if (t is InterruptedException || Thread.currentThread().isInterrupted) {
+                    if (navImportRequestId.get() == reqId) {
+                        _uiState.update { it.copy(isImportingExternalRoute = false) }
+                    }
+                    return@submit
+                }
+                if (navImportRequestId.get() != reqId) return@submit
+                val importEx = t as? ExternalRouteImportException
+                val msg = importEx?.message ?: "外部路线解析失败，请确认链接完整后重试"
+                val code = importEx?.diagnosticCategory ?: "unexpected_error"
+                _uiState.update {
+                    it.copy(
+                        isImportingExternalRoute = false,
+                        navErrorMessage = msg
+                    )
+                }
+                appendLog("外部路线链接解析失败（code=$code）", "NAV")
+            }
+        }
+    }
+
+    fun importExternalRouteFile(data: ByteArray, fileName: String, openSheet: Boolean = false) {
+        if (openSheet) {
+            _uiState.update { it.copy(pendingOpenNavigationSheet = true) }
+        }
+        cancelNavigationSearch(clearResults = false)
+        activeCandidateFuture?.cancel(true)
+        activeImportFuture?.cancel(true)
+        navImportRequestId.incrementAndGet()
+        _uiState.update {
+            it.copy(
+                isImportingExternalRoute = false,
+                navErrorMessage = null,
+                navInfoMessage = null
+            )
+        }
+        try {
+            val plan = ExternalRouteImporter.parseRouteFile(data, fileName)
+            appendLog(
+                "已解析外部路线文件（${plan.sourceLabel}）：终点=${plan.destination.name} | 途经点=${plan.waypoints.size}",
+                "NAV"
+            )
+            applyImportedRoutePlan(plan)
+        } catch (ex: ExternalRouteImportException) {
+            _uiState.update { it.copy(navErrorMessage = ex.message) }
+            appendLog("外部路线文件解析失败（code=${ex.diagnosticCategory}）", "NAV")
+        } catch (_: Throwable) {
+            _uiState.update { it.copy(navErrorMessage = "无法解析该路线文件，请确认是标准 GPX 或 KML 文件") }
+            appendLog("外部路线文件解析异常（unexpected_error）", "NAV")
+        }
+    }
+
+    private fun applyImportedRoutePlan(plan: ImportedRoutePlan) {
+        val wpSuffix = if (plan.waypoints.isEmpty()) "" else "（含 ${plan.waypoints.size} 个途经点）"
+        val poi = NavigationPOI(
+            id = String.format(Locale.US, "import_%.5f_%.5f", plan.destination.coordinate.longitude, plan.destination.coordinate.latitude),
+            name = plan.destination.name,
+            address = plan.sourceLabel,
+            district = if (plan.waypoints.isEmpty()) "" else "含 ${plan.waypoints.size} 个途经点",
+            coordinate = plan.destination.coordinate
+        )
+        if (storedAmapKey.isEmpty()) {
+            pendingImportedPlanAfterKey = plan
+            _uiState.update {
+                it.copy(
+                    navCandidateDestination = null,
+                    navCandidateWaypoints = emptyList(),
+                    navCandidateRoutes = emptyList(),
+                    navErrorMessage = "已识别${plan.sourceLabel}「${plan.destination.name}」$wpSuffix，请先在下方配置高德地图 Key 后自动规划"
+                )
+            }
+            return
+        }
+        pendingImportedPlanAfterKey = null
+        previewNavigationRoutes(
+            poi = poi,
+            waypoints = plan.waypoints,
+            sourceLabel = plan.sourceLabel,
+            importedOrigin = plan.origin,
+            suggestedMode = plan.suggestedTravelMode
+        )
+    }
+
+    private fun canIncludeOriginAsFirstWaypoint(
+        importedOrigin: NavigationWaypoint?,
+        usedFallbackOrigin: Boolean,
+        currentGcj: NavigationGeoPoint?,
+        waypoints: List<NavigationWaypoint>,
+        destination: NavigationGeoPoint
+    ): Boolean {
+        if (importedOrigin == null || usedFallbackOrigin || currentGcj == null) return false
+        if (waypoints.size >= AmapWebServiceClient.MAX_WAYPOINTS) return false
+        if (GeoCoordMath.haversineMeters(currentGcj, importedOrigin.coordinate) <= 300.0) return false
+        if (waypoints.firstOrNull()?.let { GeoCoordMath.haversineMeters(it.coordinate, importedOrigin.coordinate) < 30.0 } == true) {
+            return false
+        }
+        if (GeoCoordMath.haversineMeters(destination, importedOrigin.coordinate) < 30.0) return false
+        return true
+    }
+
     /** Fetches up to 3 alternative Amap routes for user selection without disturbing any active navigation session. */
-    fun previewNavigationRoutes(poi: NavigationPOI) {
+    fun previewNavigationRoutes(
+        poi: NavigationPOI,
+        waypoints: List<NavigationWaypoint> = emptyList(),
+        sourceLabel: String? = null,
+        importedOrigin: NavigationWaypoint? = null,
+        suggestedMode: NavigationTravelMode? = null
+    ) {
         val key = storedAmapKey
         if (key.isEmpty()) {
             _uiState.update { it.copy(navErrorMessage = "请先配置高德地图 Key") }
             return
         }
-        val originGcj = currentRiderGcj02()
-        if (originGcj == null) {
+        val riderGcj = currentRiderGcj02()
+        val originGcj: NavigationGeoPoint
+        val usedFallbackOrigin: Boolean
+        if (riderGcj != null) {
+            originGcj = riderGcj
+            usedFallbackOrigin = false
+        } else if (importedOrigin != null) {
+            originGcj = importedOrigin.coordinate
+            usedFallbackOrigin = true
+        } else {
             _uiState.update { it.copy(navErrorMessage = "暂未获取到当前位置，请确认已开启定位权限并等待定位成功") }
             appendLog("规划可选路线失败：尚无有效 GPS 坐标", "NAV")
             return
@@ -5986,10 +6226,23 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val reqId = navCandidateRequestId.incrementAndGet()
         val mode = _uiState.value.navTravelMode
         val avoidHighway = _uiState.value.navMotorcycleAvoidHighway
+        val offerIncludeOrigin = canIncludeOriginAsFirstWaypoint(
+            importedOrigin = importedOrigin,
+            usedFallbackOrigin = usedFallbackOrigin,
+            currentGcj = riderGcj,
+            waypoints = waypoints,
+            destination = poi.coordinate
+        )
 
         _uiState.update {
             it.copy(
                 navCandidateDestination = poi,
+                navCandidateWaypoints = waypoints,
+                navCandidateSourceLabel = sourceLabel,
+                navCandidateImportedOrigin = importedOrigin,
+                navCandidateUsedImportedOriginAsFallback = usedFallbackOrigin,
+                navCandidateSuggestedMode = suggestedMode,
+                canOfferIncludeImportedOriginAsWaypoint = offerIncludeOrigin,
                 navCandidateRoutes = emptyList(),
                 navSelectedCandidateIndex = 0,
                 isLoadingCandidateRoutes = true,
@@ -6008,7 +6261,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     destinationName = poi.name,
                     mode = mode,
                     avoidHighwayForMotorcycle = avoidHighway,
-                    maxAlternatives = 3
+                    maxAlternatives = 3,
+                    waypoints = waypoints
                 )
                 if (Thread.currentThread().isInterrupted ||
                     navCandidateRequestId.get() != reqId ||
@@ -6023,7 +6277,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                         navSelectedCandidateIndex = 0
                     )
                 }
-                appendLog("高德${mode.displayName}备选路线已获取：${poi.name} | 共 ${routes.size} 条方案", "NAV")
+                appendLog("高德${mode.displayName}备选路线已获取：${poi.name} | 途经点=${waypoints.size} | 共 ${routes.size} 条方案", "NAV")
             } catch (t: Throwable) {
                 if (t is InterruptedException || Thread.currentThread().isInterrupted) {
                     if (navCandidateRequestId.get() == reqId) {
@@ -6037,6 +6291,12 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     it.copy(
                         isLoadingCandidateRoutes = false,
                         navCandidateDestination = null,
+                        navCandidateWaypoints = emptyList(),
+                        navCandidateSourceLabel = null,
+                        navCandidateImportedOrigin = null,
+                        navCandidateUsedImportedOriginAsFallback = false,
+                        navCandidateSuggestedMode = null,
+                        canOfferIncludeImportedOriginAsWaypoint = false,
                         navCandidateRoutes = emptyList(),
                         navSelectedCandidateIndex = 0,
                         navErrorMessage = msg
@@ -6085,6 +6345,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         _uiState.update {
             it.copy(
                 isPlanningNavRoute = false,
+                navActiveRemainingWaypoints = navEngine.remainingWaypoints,
                 navSearchResults = emptyList(),
                 navErrorMessage = null,
                 navInfoMessage = readyMsg
@@ -6107,7 +6368,11 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         return true
     }
 
-    fun startNavigation(poi: NavigationPOI, autoSwitchTheme: Boolean = true) {
+    fun startNavigation(
+        poi: NavigationPOI,
+        autoSwitchTheme: Boolean = true,
+        waypoints: List<NavigationWaypoint> = emptyList()
+    ) {
         val key = storedAmapKey
         if (key.isEmpty()) {
             _uiState.update { it.copy(navErrorMessage = "请先配置高德地图 Key") }
@@ -6154,7 +6419,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     destinationGcj02 = poi.coordinate,
                     destinationName = poi.name,
                     mode = mode,
-                    avoidHighwayForMotorcycle = avoidHighway
+                    avoidHighwayForMotorcycle = avoidHighway,
+                    waypoints = waypoints
                 )
                 if (Thread.currentThread().isInterrupted ||
                     navSessionId.get() != sessionId ||
@@ -6234,6 +6500,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             it.copy(
                 isPlanningNavRoute = false,
                 navHudState = NavigationHUDState(travelMode = it.navTravelMode),
+                navActiveRemainingWaypoints = emptyList(),
                 navInfoMessage = null
             )
         }
@@ -6266,6 +6533,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             it.copy(
                 isPlanningNavRoute = false,
                 navHudState = NavigationHUDState(travelMode = it.navTravelMode),
+                navActiveRemainingWaypoints = emptyList(),
                 navInfoMessage = "已到达$label，导航已自动结束"
             )
         }
@@ -6286,6 +6554,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         isReroutingInFlight = true
         appendLog("检测到偏航，自动重新规划至「${current.destinationName}」", "NAV")
         val avoidHighway = _uiState.value.navMotorcycleAvoidHighway
+        val remainingWaypoints = navEngine.remainingWaypoints
         activeRouteFuture?.cancel(true)
         activeRouteFuture = navRouteExecutor.submit {
             try {
@@ -6295,7 +6564,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     destinationGcj02 = current.destination,
                     destinationName = current.destinationName,
                     mode = current.travelMode,
-                    avoidHighwayForMotorcycle = avoidHighway
+                    avoidHighwayForMotorcycle = avoidHighway,
+                    waypoints = remainingWaypoints
                 )
                 if (Thread.currentThread().isInterrupted ||
                     navSessionId.get() != sessionId ||

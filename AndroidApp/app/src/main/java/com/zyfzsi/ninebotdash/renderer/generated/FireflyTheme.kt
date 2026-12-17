@@ -861,7 +861,7 @@ private fun drawFireflyRightPod(canvas: DashCanvas, rect: DashRect, s: Telemetry
     // Bottom half: Glowing real-time Speed Sparkline
     val chart = DashRect(x = rect.minX + 14.0, y = rect.minY + 74.0, width = rect.width - 28.0, height = rect.height - 84.0)
     val samples: List<Double> = if (s.speedHistory.isEmpty()) listOf(0.0, s.speedKmh) else s.speedHistory
-    val peak = dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
+    val peak = if (maxScale == 25.0) maxScale else dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
     val n = iMax(2, samples.size)
 
     val pts = mutableListOf<DashPoint>()

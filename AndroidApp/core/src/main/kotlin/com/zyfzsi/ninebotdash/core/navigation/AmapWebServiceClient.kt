@@ -47,6 +47,8 @@ class AmapWebServiceClient(
         /** Amap v5 `/v5/direction/driving` strategies: `35` = no highway (default for motorcycles & long-distance fallback), `32` = Amap recommended. */
         const val DRIVING_STRATEGY_AVOID_HIGHWAY = "35"
         const val DRIVING_STRATEGY_ALLOW_HIGHWAY = "32"
+        /** Amap v5 `/v5/direction/driving` ordered waypoint cap. */
+        const val MAX_WAYPOINTS = 16
 
         fun normalizedKey(raw: String): String = raw.trim()
 
@@ -90,7 +92,8 @@ class AmapWebServiceClient(
             destinationGcj02: NavigationGeoPoint,
             mode: NavigationTravelMode,
             avoidHighwayForMotorcycle: Boolean = true,
-            alternativeRouteCount: Int = 1
+            alternativeRouteCount: Int = 1,
+            waypointsGcj02: List<NavigationGeoPoint> = emptyList()
         ): DirectionRequest {
             val params = LinkedHashMap<String, String>()
             params["key"] = key
@@ -105,6 +108,11 @@ class AmapWebServiceClient(
                     } else {
                         DRIVING_STRATEGY_ALLOW_HIGHWAY
                     }
+                    if (waypointsGcj02.isNotEmpty()) {
+                        params["waypoints"] = waypointsGcj02
+                            .take(MAX_WAYPOINTS)
+                            .joinToString(";") { it.amapLngLatString }
+                    }
                     "/v5/direction/driving"
                 }
             }
@@ -114,6 +122,104 @@ class AmapWebServiceClient(
             }
             params["show_fields"] = "cost,navi,polyline"
             return DirectionRequest(path = path, params = params)
+        }
+
+        /** Deduplicates waypoints against origin, adjacent waypoints, and destination, capping at `MAX_WAYPOINTS`. */
+        fun sanitizeWaypoints(
+            waypoints: List<NavigationWaypoint>,
+            originGcj02: NavigationGeoPoint,
+            destinationGcj02: NavigationGeoPoint
+        ): List<NavigationWaypoint> {
+            if (waypoints.isEmpty()) return emptyList()
+            val out = ArrayList<NavigationWaypoint>(min(waypoints.size, MAX_WAYPOINTS))
+            var prev = originGcj02
+            for (wp in waypoints) {
+                if (out.size >= MAX_WAYPOINTS) break
+                if (GeoCoordMath.haversineMeters(prev, wp.coordinate) < 15.0) continue
+                if (GeoCoordMath.haversineMeters(wp.coordinate, destinationGcj02) < 15.0) continue
+                out.add(wp)
+                prev = wp.coordinate
+            }
+            return out
+        }
+
+        /** Stitches sequential leg routes (used by e-bike / bicycling multi-waypoint planning) into a single `NavigationRoute`. */
+        fun stitchLegRoutes(
+            legs: List<NavigationRoute>,
+            waypoints: List<NavigationWaypoint>,
+            mode: NavigationTravelMode,
+            originGcj02: NavigationGeoPoint,
+            destinationGcj02: NavigationGeoPoint,
+            destinationName: String
+        ): NavigationRoute? {
+            if (legs.isEmpty()) return null
+            val combinedSteps = ArrayList<NavigationRouteStep>()
+            var totalDist = 0.0
+            var totalDur = 0.0
+            var totalLights = 0
+            var hasLights = false
+            var totalTolls = 0.0
+            var hasTolls = false
+            var anyFallback = false
+
+            for ((legIdx, leg) in legs.withIndex()) {
+                val isLastLeg = legIdx == legs.lastIndex
+                totalDist += max(0.0, leg.totalDistanceMeters)
+                totalDur += max(0.0, leg.totalDurationSeconds)
+                leg.trafficLightsCount?.let {
+                    totalLights += it
+                    hasLights = true
+                }
+                leg.tollsYuan?.let {
+                    totalTolls += it
+                    hasTolls = true
+                }
+                if (leg.usedLongDistanceFallback) {
+                    anyFallback = true
+                }
+                for ((stepIdx, step) in leg.steps.withIndex()) {
+                    val isIntermediateLegEnd = !isLastLeg && stepIdx == leg.steps.lastIndex
+                    if (isIntermediateLegEnd && (step.maneuver == NavigationManeuver.ARRIVE || step.instruction.contains("到达"))) {
+                        val wpLabel = if (legIdx < waypoints.size) {
+                            waypoints[legIdx].displayName(legIdx)
+                        } else {
+                            "途经点 ${legIdx + 1}"
+                        }
+                        combinedSteps.add(
+                            NavigationRouteStep(
+                                instruction = "经过途经点 $wpLabel",
+                                roadName = step.roadName.ifEmpty { wpLabel },
+                                orientation = step.orientation,
+                                distanceMeters = step.distanceMeters,
+                                durationSeconds = step.durationSeconds,
+                                maneuver = NavigationManeuver.STRAIGHT,
+                                rawAction = "直行",
+                                polyline = step.polyline
+                            )
+                        )
+                    } else {
+                        combinedSteps.add(step)
+                    }
+                }
+            }
+
+            if (combinedSteps.isEmpty()) return null
+            val safeName = destinationName.ifEmpty { "目的地" }
+            return NavigationRoute(
+                travelMode = mode,
+                origin = legs.first().origin,
+                destination = legs.last().destination,
+                destinationName = safeName,
+                totalDistanceMeters = totalDist,
+                totalDurationSeconds = totalDur,
+                steps = combinedSteps,
+                usedLongDistanceFallback = anyFallback,
+                strategyLabel = "",
+                trafficLightsCount = if (hasLights) totalLights else null,
+                tollsYuan = if (hasTolls) totalTolls else null,
+                viaRoads = NavigationRoute.extractMajorViaRoads(combinedSteps),
+                waypoints = waypoints
+            )
         }
 
         /**
@@ -515,7 +621,10 @@ class AmapWebServiceClient(
         return parsePlaceTextResponse(body, nearGcj02)
     }
 
-    /** Plans up to `maxAlternatives` (1..3) candidate routes for user selection, with automatic long-distance fallback. */
+    /**
+     * Plans up to `maxAlternatives` (1..3) candidate routes for user selection, with automatic long-distance fallback
+     * and ordered multi-waypoint support (native `waypoints` for driving/motorcycle; seamless leg stitching for e-bike/bicycle).
+     */
     fun planRouteOptions(
         rawKey: String,
         originGcj02: NavigationGeoPoint,
@@ -524,29 +633,34 @@ class AmapWebServiceClient(
         mode: NavigationTravelMode,
         avoidHighwayForMotorcycle: Boolean = true,
         maxAlternatives: Int = 3,
-        allowLongDistanceFallback: Boolean = true
+        allowLongDistanceFallback: Boolean = true,
+        waypoints: List<NavigationWaypoint> = emptyList()
     ): List<NavigationRoute> {
         val key = normalizedKey(rawKey)
         if (key.isEmpty()) throw AmapNavigationException("MISSING_KEY", "请先配置您自己的高德地图 Key")
         val clampedMax = max(1, min(3, maxAlternatives))
+        val cleanWaypoints = sanitizeWaypoints(waypoints, originGcj02, destinationGcj02)
 
         fun fetchAndParse(
             requestMode: NavigationTravelMode,
             avoidHighway: Boolean,
             outputMode: NavigationTravelMode,
-            isFallback: Boolean
+            isFallback: Boolean,
+            requestWaypoints: List<NavigationWaypoint>
         ): List<NavigationRoute> {
+            val wpCoords = requestWaypoints.map { it.coordinate }
             val req = buildDirectionRequest(
                 key = key,
                 originGcj02 = originGcj02,
                 destinationGcj02 = destinationGcj02,
                 mode = requestMode,
                 avoidHighwayForMotorcycle = avoidHighway,
-                alternativeRouteCount = clampedMax
+                alternativeRouteCount = clampedMax,
+                waypointsGcj02 = wpCoords
             )
             return try {
                 val body = httpGetText(req.path, req.params, useRouteTimeout = true)
-                parseDirectionV5Routes(
+                val routes = parseDirectionV5Routes(
                     jsonText = body,
                     mode = outputMode,
                     fallbackOrigin = originGcj02,
@@ -555,6 +669,7 @@ class AmapWebServiceClient(
                     usedLongDistanceFallback = isFallback,
                     maxRoutes = clampedMax
                 )
+                if (requestWaypoints.isEmpty()) routes else routes.map { it.copy(waypoints = requestWaypoints) }
             } catch (ex: AmapNavigationException) {
                 if (ex.code == "infocode_20000" && clampedMax > 1) {
                     val singleReq = buildDirectionRequest(
@@ -563,10 +678,11 @@ class AmapWebServiceClient(
                         destinationGcj02 = destinationGcj02,
                         mode = requestMode,
                         avoidHighwayForMotorcycle = avoidHighway,
-                        alternativeRouteCount = 1
+                        alternativeRouteCount = 1,
+                        waypointsGcj02 = wpCoords
                     )
                     val body = httpGetText(singleReq.path, singleReq.params, useRouteTimeout = true)
-                    parseDirectionV5Routes(
+                    val routes = parseDirectionV5Routes(
                         jsonText = body,
                         mode = outputMode,
                         fallbackOrigin = originGcj02,
@@ -575,9 +691,67 @@ class AmapWebServiceClient(
                         usedLongDistanceFallback = isFallback,
                         maxRoutes = clampedMax
                     )
+                    if (requestWaypoints.isEmpty()) routes else routes.map { it.copy(waypoints = requestWaypoints) }
                 } else {
                     throw ex
                 }
+            }
+        }
+
+        // E-bike & bicycle endpoints in Amap v5 do not accept `waypoints` natively: stitch sequential legs cleanly.
+        if (cleanWaypoints.isNotEmpty() && (mode == NavigationTravelMode.ELECTROBIKE || mode == NavigationTravelMode.BICYCLING)) {
+            val chainPoints = ArrayList<NavigationGeoPoint>(cleanWaypoints.size + 2)
+            chainPoints.add(originGcj02)
+            for (wp in cleanWaypoints) chainPoints.add(wp.coordinate)
+            chainPoints.add(destinationGcj02)
+            var totalStraightMeters = 0.0
+            for (idx in 0 until chainPoints.size - 1) {
+                totalStraightMeters += GeoCoordMath.haversineMeters(chainPoints[idx], chainPoints[idx + 1])
+            }
+            val legs = ArrayList<NavigationRoute>(chainPoints.size - 1)
+            return try {
+                for (legIdx in 0 until chainPoints.size - 1) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                    val legName = if (legIdx < cleanWaypoints.size) {
+                        cleanWaypoints[legIdx].displayName(legIdx)
+                    } else {
+                        destinationName
+                    }
+                    val legRoutes = planRouteOptions(
+                        rawKey = key,
+                        originGcj02 = chainPoints[legIdx],
+                        destinationGcj02 = chainPoints[legIdx + 1],
+                        destinationName = legName,
+                        mode = mode,
+                        avoidHighwayForMotorcycle = avoidHighwayForMotorcycle,
+                        maxAlternatives = 1,
+                        allowLongDistanceFallback = allowLongDistanceFallback,
+                        waypoints = emptyList()
+                    )
+                    val firstLeg = legRoutes.firstOrNull()
+                        ?: throw AmapNavigationException("EMPTY_ROUTE", "未找到可用路线，请换个目的地重试")
+                    legs.add(firstLeg)
+                }
+                val stitched = stitchLegRoutes(
+                    legs = legs,
+                    waypoints = cleanWaypoints,
+                    mode = mode,
+                    originGcj02 = originGcj02,
+                    destinationGcj02 = destinationGcj02,
+                    destinationName = destinationName
+                ) ?: throw AmapNavigationException("EMPTY_ROUTE", "未找到可用路线，请换个目的地重试")
+                listOf(stitched)
+            } catch (ex: AmapNavigationException) {
+                if (!allowLongDistanceFallback || !shouldFallbackToLongDistanceDriving(ex, mode, totalStraightMeters)) {
+                    throw ex
+                }
+                fetchAndParse(
+                    requestMode = NavigationTravelMode.MOTORCYCLE,
+                    avoidHighway = true,
+                    outputMode = mode,
+                    isFallback = true,
+                    requestWaypoints = cleanWaypoints
+                )
             }
         }
 
@@ -586,7 +760,8 @@ class AmapWebServiceClient(
                 requestMode = mode,
                 avoidHighway = avoidHighwayForMotorcycle,
                 outputMode = mode,
-                isFallback = false
+                isFallback = false,
+                requestWaypoints = cleanWaypoints
             )
         } catch (ex: AmapNavigationException) {
             val straightDist = GeoCoordMath.haversineMeters(originGcj02, destinationGcj02)
@@ -597,7 +772,8 @@ class AmapWebServiceClient(
                 requestMode = NavigationTravelMode.MOTORCYCLE,
                 avoidHighway = true,
                 outputMode = mode,
-                isFallback = true
+                isFallback = true,
+                requestWaypoints = cleanWaypoints
             )
         }
     }
@@ -609,7 +785,8 @@ class AmapWebServiceClient(
         destinationName: String,
         mode: NavigationTravelMode,
         avoidHighwayForMotorcycle: Boolean = true,
-        allowLongDistanceFallback: Boolean = true
+        allowLongDistanceFallback: Boolean = true,
+        waypoints: List<NavigationWaypoint> = emptyList()
     ): NavigationRoute {
         val routes = planRouteOptions(
             rawKey = rawKey,
@@ -619,7 +796,8 @@ class AmapWebServiceClient(
             mode = mode,
             avoidHighwayForMotorcycle = avoidHighwayForMotorcycle,
             maxAlternatives = 1,
-            allowLongDistanceFallback = allowLongDistanceFallback
+            allowLongDistanceFallback = allowLongDistanceFallback,
+            waypoints = waypoints
         )
         return routes.firstOrNull()
             ?: throw AmapNavigationException("EMPTY_ROUTE", "未找到可用路线，请换个目的地重试")

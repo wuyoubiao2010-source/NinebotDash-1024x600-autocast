@@ -35,6 +35,7 @@
 		64E607220B0F5EF8767A91EE /* XiaohaAdvertisementParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7615D170DE5158FF1A7BC442 /* XiaohaAdvertisementParser.swift */; };
 		4CCCB7F93EA73916ED0D7A10 /* APTControllerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1199CCD72B73E2317961F549 /* APTControllerDriver.swift */; };
 		FCE9E47A6E562167BE49A461 /* AUSIControllerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6345521F3E21B3D6B67F02FC /* AUSIControllerDriver.swift */; };
+		44432FE8D98E0881DC6A603E /* BSTControllerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83CB1B859CC4883E2AA675B9 /* BSTControllerDriver.swift */; };
 		8FCC4FF7AC824B78AC2EBDEE /* ExternalControllerBLEClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE451A54AEFE32D960E24EE1 /* ExternalControllerBLEClient.swift */; };
 		76EAC5BC12E87BC1BB884991 /* ExternalControllerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C3640C2FA48103C766AA2C9 /* ExternalControllerDriver.swift */; };
 		462BF4144F254DD0918428F9 /* ExternalControllerModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 278E948653502D525DCB2237 /* ExternalControllerModels.swift */; };
@@ -66,6 +67,7 @@
 		EA332B524C143416669C4E17 /* AmapWebServiceClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A6D49E54E7D4B57024979D /* AmapWebServiceClient.swift */; };
 		915F8FDAC9C17979F0BD28DE /* CyclingNavigationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7802C139C4EE797694C88331 /* CyclingNavigationEngine.swift */; };
 		1B1890B6A78A425A8C0DD160 /* DarkMapTileProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72061BE4A63D16DACDB2B49A /* DarkMapTileProcessor.swift */; };
+		225364D3355F53CA55920BA0 /* ExternalRouteImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E86D72CBB07DC67CD144013 /* ExternalRouteImporter.swift */; };
 		720B6F7B2DE1919F32FEA5A6 /* GeoCoordMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0FD327EF66E516A13C07B9 /* GeoCoordMath.swift */; };
 		4586C7055E21F5CBE4AD3B6D /* NavigationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FA9C766F739D7C7345D2B70 /* NavigationModels.swift */; };
 		1376D504670C785DA74CD097 /* VoiceAnnouncementPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7FC5A731AE07F93C733F47 /* VoiceAnnouncementPlanner.swift */; };
@@ -303,6 +305,7 @@
 		7615D170DE5158FF1A7BC442 /* XiaohaAdvertisementParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "XiaohaAdvertisementParser.swift"; path = "Sources/NinebotDashCore/Battery/XiaohaAdvertisementParser.swift"; sourceTree = "<group>"; };
 		1199CCD72B73E2317961F549 /* APTControllerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "APTControllerDriver.swift"; path = "Sources/NinebotDashCore/Controllers/APTControllerDriver.swift"; sourceTree = "<group>"; };
 		6345521F3E21B3D6B67F02FC /* AUSIControllerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AUSIControllerDriver.swift"; path = "Sources/NinebotDashCore/Controllers/AUSIControllerDriver.swift"; sourceTree = "<group>"; };
+		83CB1B859CC4883E2AA675B9 /* BSTControllerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BSTControllerDriver.swift"; path = "Sources/NinebotDashCore/Controllers/BSTControllerDriver.swift"; sourceTree = "<group>"; };
 		DE451A54AEFE32D960E24EE1 /* ExternalControllerBLEClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ExternalControllerBLEClient.swift"; path = "Sources/NinebotDashCore/Controllers/ExternalControllerBLEClient.swift"; sourceTree = "<group>"; };
 		0C3640C2FA48103C766AA2C9 /* ExternalControllerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ExternalControllerDriver.swift"; path = "Sources/NinebotDashCore/Controllers/ExternalControllerDriver.swift"; sourceTree = "<group>"; };
 		278E948653502D525DCB2237 /* ExternalControllerModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ExternalControllerModels.swift"; path = "Sources/NinebotDashCore/Controllers/ExternalControllerModels.swift"; sourceTree = "<group>"; };
@@ -334,6 +337,7 @@
 		A4A6D49E54E7D4B57024979D /* AmapWebServiceClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AmapWebServiceClient.swift"; path = "Sources/NinebotDashCore/Navigation/AmapWebServiceClient.swift"; sourceTree = "<group>"; };
 		7802C139C4EE797694C88331 /* CyclingNavigationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CyclingNavigationEngine.swift"; path = "Sources/NinebotDashCore/Navigation/CyclingNavigationEngine.swift"; sourceTree = "<group>"; };
 		72061BE4A63D16DACDB2B49A /* DarkMapTileProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DarkMapTileProcessor.swift"; path = "Sources/NinebotDashCore/Navigation/DarkMapTileProcessor.swift"; sourceTree = "<group>"; };
+		9E86D72CBB07DC67CD144013 /* ExternalRouteImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ExternalRouteImporter.swift"; path = "Sources/NinebotDashCore/Navigation/ExternalRouteImporter.swift"; sourceTree = "<group>"; };
 		2A0FD327EF66E516A13C07B9 /* GeoCoordMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeoCoordMath.swift"; path = "Sources/NinebotDashCore/Navigation/GeoCoordMath.swift"; sourceTree = "<group>"; };
 		4FA9C766F739D7C7345D2B70 /* NavigationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NavigationModels.swift"; path = "Sources/NinebotDashCore/Navigation/NavigationModels.swift"; sourceTree = "<group>"; };
 		FC7FC5A731AE07F93C733F47 /* VoiceAnnouncementPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceAnnouncementPlanner.swift"; path = "Sources/NinebotDashCore/Navigation/VoiceAnnouncementPlanner.swift"; sourceTree = "<group>"; };
@@ -592,6 +596,7 @@
 				7615D170DE5158FF1A7BC442 /* XiaohaAdvertisementParser.swift */,
 				1199CCD72B73E2317961F549 /* APTControllerDriver.swift */,
 				6345521F3E21B3D6B67F02FC /* AUSIControllerDriver.swift */,
+				83CB1B859CC4883E2AA675B9 /* BSTControllerDriver.swift */,
 				DE451A54AEFE32D960E24EE1 /* ExternalControllerBLEClient.swift */,
 				0C3640C2FA48103C766AA2C9 /* ExternalControllerDriver.swift */,
 				278E948653502D525DCB2237 /* ExternalControllerModels.swift */,
@@ -623,6 +628,7 @@
 				A4A6D49E54E7D4B57024979D /* AmapWebServiceClient.swift */,
 				7802C139C4EE797694C88331 /* CyclingNavigationEngine.swift */,
 				72061BE4A63D16DACDB2B49A /* DarkMapTileProcessor.swift */,
+				9E86D72CBB07DC67CD144013 /* ExternalRouteImporter.swift */,
 				2A0FD327EF66E516A13C07B9 /* GeoCoordMath.swift */,
 				4FA9C766F739D7C7345D2B70 /* NavigationModels.swift */,
 				FC7FC5A731AE07F93C733F47 /* VoiceAnnouncementPlanner.swift */,
@@ -1065,6 +1071,7 @@
 				64E607220B0F5EF8767A91EE /* XiaohaAdvertisementParser.swift in Sources */,
 				4CCCB7F93EA73916ED0D7A10 /* APTControllerDriver.swift in Sources */,
 				FCE9E47A6E562167BE49A461 /* AUSIControllerDriver.swift in Sources */,
+				44432FE8D98E0881DC6A603E /* BSTControllerDriver.swift in Sources */,
 				8FCC4FF7AC824B78AC2EBDEE /* ExternalControllerBLEClient.swift in Sources */,
 				76EAC5BC12E87BC1BB884991 /* ExternalControllerDriver.swift in Sources */,
 				462BF4144F254DD0918428F9 /* ExternalControllerModels.swift in Sources */,
@@ -1096,6 +1103,7 @@
 				EA332B524C143416669C4E17 /* AmapWebServiceClient.swift in Sources */,
 				915F8FDAC9C17979F0BD28DE /* CyclingNavigationEngine.swift in Sources */,
 				1B1890B6A78A425A8C0DD160 /* DarkMapTileProcessor.swift in Sources */,
+				225364D3355F53CA55920BA0 /* ExternalRouteImporter.swift in Sources */,
 				720B6F7B2DE1919F32FEA5A6 /* GeoCoordMath.swift in Sources */,
 				4586C7055E21F5CBE4AD3B6D /* NavigationModels.swift in Sources */,
 				1376D504670C785DA74CD097 /* VoiceAnnouncementPlanner.swift in Sources */,
@@ -1227,7 +1235,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -1235,7 +1243,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.1;
+				MARKETING_VERSION = 1.7.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zyfzsi.ninebotdash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1249,7 +1257,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -1257,7 +1265,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.1;
+				MARKETING_VERSION = 1.7.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zyfzsi.ninebotdash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

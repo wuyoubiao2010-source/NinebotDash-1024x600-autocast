@@ -471,7 +471,7 @@ private fun drawHyperRightTelemetryPanel(canvas: DashCanvas, stage: ResponsiveSt
     if (tm < 0.98 && lowerRect.height >= mHy(m, 28.0)) {
         val sa = 1.0 - tm
         val samples: List<Double> = if (s.speedHistory.isEmpty()) listOf(0.0, s.speedKmh) else s.speedHistory
-        val peak = dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
+        val peak = if (maxScale == 25.0) maxScale else dMax(maxScale, listMaxDouble(samples, 0.0) * 1.05)
         val n = iMax(2, samples.size)
         val line = DashPath()
         var lastX = lowerRect.minX

@@ -90,6 +90,26 @@ data class NavigationGeoPoint(
     }
 }
 
+/** Ordered intermediate stop along a multi-waypoint route (GCJ-02 inside Amap routing & engine). */
+data class NavigationWaypoint(
+    val name: String,
+    val coordinate: NavigationGeoPoint
+) {
+    fun displayName(index: Int): String {
+        val trimmed = name.trim()
+        return if (trimmed.isEmpty()) "途经点 ${index + 1}" else trimmed
+    }
+}
+
+/** Structured route imported from an external source (Amap share URL, GPX, or KML file). */
+data class ImportedRoutePlan(
+    val sourceLabel: String,
+    val origin: NavigationWaypoint? = null,
+    val waypoints: List<NavigationWaypoint> = emptyList(),
+    val destination: NavigationWaypoint,
+    val suggestedTravelMode: NavigationTravelMode? = null
+)
+
 data class NavigationPOI(
     val id: String,
     val name: String,
@@ -128,7 +148,8 @@ data class NavigationRoute(
     val strategyLabel: String = "",
     val trafficLightsCount: Int? = null,
     val tollsYuan: Double? = null,
-    val viaRoads: List<String> = extractMajorViaRoads(steps)
+    val viaRoads: List<String> = extractMajorViaRoads(steps),
+    val waypoints: List<NavigationWaypoint> = emptyList()
 ) {
     val viaRoadsSummary: String
         get() = viaRoads.joinToString(" → ")

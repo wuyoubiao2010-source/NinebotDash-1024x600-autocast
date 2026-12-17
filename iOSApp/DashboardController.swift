@@ -968,6 +968,9 @@ private final class RenderPipeline {
                 screenProfile: activeProfile
             ) else { return }
             if shouldSendNinebot {
+                // Feed the engine's own per-frame CPU cost into the stream stats so the periodic
+                // summary reports render p50/p95 alongside frame-byte p50/p95.
+                streamer.noteRenderMs(renderer.lastRenderMs)
                 streamer.submitFrame(pb)
             }
             if curForeground || needHTTPJPEG {
@@ -1297,8 +1300,8 @@ private final class RenderPipeline {
             demoNitroState: curDemoNitroState,
             nitroColor: curNitroColor,
             nitroActive: snap.nitro.isActive,
-            speedKmh: snap.speedKmh,
-            maxSpeedKmh: snap.maxSpeedKmh,
+            speedKmh: dashboardDisplaySpeedKmh(snap.speedKmh, maxScaleKmh: snap.maxScaleKmh),
+            maxSpeedKmh: dashboardDisplaySpeedKmh(snap.maxSpeedKmh, maxScaleKmh: snap.maxScaleKmh),
             tripDistanceKm: snap.tripDistanceKm,
             leanAngleDeg: snap.leanAngleDeg,
             vehiclePowerWatts: snap.vehiclePowerWatts,
@@ -2154,9 +2157,14 @@ final class DashboardController: ObservableObject {
     }
 
     func logNitroStrobeDelayChange() {
-        let label = nitroStrobeDelaySec <= 0.01
-            ? "立即进入（0.0秒）"
-            : String(format: "%.1f 秒", nitroStrobeDelaySec)
+        let label: String
+        if NitroBoostConfig.isInfiniteStrobeDelay(nitroStrobeDelaySec) {
+            label = "无限（仅双侧爆闪）"
+        } else if nitroStrobeDelaySec <= 0.01 {
+            label = "立即进入（0.0秒）"
+        } else {
+            label = String(format: "%.1f 秒", nitroStrobeDelaySec)
+        }
         appendLog("氮气爆闪延迟调整为：\(label)", category: "NOS")
     }
 
@@ -2626,9 +2634,15 @@ final class DashboardController: ObservableObject {
             navEngine.setTravelMode(navTravelMode)
             guard oldValue != navTravelMode else { return }
             if let candPoi = navCandidateDestination {
-                previewNavigationRoutes(to: candPoi)
+                previewNavigationRoutes(
+                    to: candPoi,
+                    waypoints: navCandidateWaypoints,
+                    sourceLabel: navCandidateSourceLabel,
+                    importedOrigin: navCandidateImportedOrigin,
+                    suggestedMode: navCandidateSuggestedMode
+                )
             } else if let destPoi = activeDestinationPOI, isNavigationActive {
-                startNavigation(to: destPoi, autoSwitchTheme: false)
+                startNavigation(to: destPoi, waypoints: navEngine.remainingWaypoints, autoSwitchTheme: false)
             }
         }
     }
@@ -2638,9 +2652,15 @@ final class DashboardController: ObservableObject {
             guard oldValue != navMotorcycleAvoidHighway else { return }
             if navTravelMode == .motorcycle {
                 if let candPoi = navCandidateDestination {
-                    previewNavigationRoutes(to: candPoi)
+                    previewNavigationRoutes(
+                        to: candPoi,
+                        waypoints: navCandidateWaypoints,
+                        sourceLabel: navCandidateSourceLabel,
+                        importedOrigin: navCandidateImportedOrigin,
+                        suggestedMode: navCandidateSuggestedMode
+                    )
                 } else if let destPoi = activeDestinationPOI, isNavigationActive {
-                    startNavigation(to: destPoi, autoSwitchTheme: false)
+                    startNavigation(to: destPoi, waypoints: navEngine.remainingWaypoints, autoSwitchTheme: false)
                 }
             }
         }
@@ -2709,9 +2729,16 @@ final class DashboardController: ObservableObject {
     @Published var navSearchResults: [NavigationPOI] = []
     @Published var navRecentDestinations: [NavigationPOI] = []
     @Published var navCandidateDestination: NavigationPOI?
+    @Published var navCandidateWaypoints: [NavigationWaypoint] = []
+    @Published var navCandidateSourceLabel: String?
+    @Published var navCandidateImportedOrigin: NavigationWaypoint?
+    @Published var navCandidateUsedImportedOriginAsFallback: Bool = false
+    @Published var navCandidateSuggestedMode: NavigationTravelMode?
     @Published var navCandidateRoutes: [NavigationRoute] = []
     @Published var navSelectedCandidateIndex: Int = 0
     @Published var isLoadingCandidateRoutes: Bool = false
+    @Published var isImportingExternalRoute: Bool = false
+    @Published var pendingOpenNavigationSheet: Bool = false
     @Published var isSearchingNavPOI: Bool = false
     @Published var isValidatingAmapKey: Bool = false
     @Published var isPlanningNavRoute: Bool = false
@@ -2721,16 +2748,20 @@ final class DashboardController: ObservableObject {
     private var storedAmapKey: String = ""
     private var isReroutingInFlight: Bool = false
     private var activeDestinationPOI: NavigationPOI?
+    private var pendingImportedPlanAfterKey: ImportedRoutePlan?
     private var navSessionID: UInt64 = 0
     private var navRouteRequestID: UInt64 = 0
     private var navCandidateRequestID: UInt64 = 0
+    private var navImportRequestID: UInt64 = 0
     private var navSearchRequestID: UInt64 = 0
     private var amapKeyMutationID: UInt64 = 0
     private var activeRouteTask: Task<Void, Never>?
     private var activeCandidateTask: Task<Void, Never>?
+    private var activeImportTask: Task<Void, Never>?
     private var activeSearchTask: Task<Void, Never>?
     private var activeKeyValidationTask: Task<Void, Never>?
     private let amapClient = AmapWebServiceClient()
+    private let routeImporter = ExternalRouteImporter()
     private let navEngine = CyclingNavigationEngine()
     private lazy var tileProcessor = DarkMapTileProcessor(client: amapClient)
 
@@ -3009,9 +3040,8 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_nitro_strobe_delay_sec") != nil {
             let rawDelay = d.double(forKey: "nd_nitro_strobe_delay_sec")
-            nitroStrobeDelaySec = min(
-                max((rawDelay * 10.0).rounded() / 10.0, NitroBoostConfig.minStrobeDelaySec),
-                NitroBoostConfig.maxStrobeDelaySec
+            nitroStrobeDelaySec = NitroBoostConfig.clampStrobeDelay(
+                rawDelay.isFinite ? (rawDelay * 10.0).rounded() / 10.0 : rawDelay
             )
         }
         if d.object(forKey: "nd_gps_lag_comp") != nil {
@@ -5330,6 +5360,10 @@ final class DashboardController: ObservableObject {
                 navInfoMessage = "高德地图 Key 验证通过并已加密保存"
                 appendLog("高德地图 Key 验证通过并已加密保存", category: "NAV")
                 completion?(true)
+                if let pendingPlan = pendingImportedPlanAfterKey {
+                    pendingImportedPlanAfterKey = nil
+                    applyImportedRoutePlan(pendingPlan)
+                }
             } catch is CancellationError {
                 guard self.amapKeyMutationID == mutationID else { return }
                 self.isValidatingAmapKey = false
@@ -5445,14 +5479,49 @@ final class DashboardController: ObservableObject {
         }
     }
 
+    var activeRemainingWaypoints: [NavigationWaypoint] {
+        navEngine.remainingWaypoints
+    }
+
+    var canOfferIncludeImportedOriginAsWaypoint: Bool {
+        guard let origin = navCandidateImportedOrigin,
+              !navCandidateUsedImportedOriginAsFallback,
+              navCandidateWaypoints.count < AmapWebServiceClient.maxWaypoints,
+              let currentGcj = currentRiderGcj02() else {
+            return false
+        }
+        guard GeoCoordMath.haversineMeters(currentGcj, origin.coordinate) > 300.0 else {
+            return false
+        }
+        if let firstWp = navCandidateWaypoints.first,
+           GeoCoordMath.haversineMeters(firstWp.coordinate, origin.coordinate) < 30.0 {
+            return false
+        }
+        if let dest = navCandidateDestination,
+           GeoCoordMath.haversineMeters(dest.coordinate, origin.coordinate) < 30.0 {
+            return false
+        }
+        return true
+    }
+
     func clearNavigationCandidates() {
         navCandidateRequestID &+= 1
+        navImportRequestID &+= 1
         activeCandidateTask?.cancel()
         activeCandidateTask = nil
+        activeImportTask?.cancel()
+        activeImportTask = nil
         isLoadingCandidateRoutes = false
+        isImportingExternalRoute = false
         navCandidateDestination = nil
+        navCandidateWaypoints = []
+        navCandidateSourceLabel = nil
+        navCandidateImportedOrigin = nil
+        navCandidateUsedImportedOriginAsFallback = false
+        navCandidateSuggestedMode = nil
         navCandidateRoutes = []
         navSelectedCandidateIndex = 0
+        pendingImportedPlanAfterKey = nil
     }
 
     func selectCandidateRoute(index: Int) {
@@ -5460,14 +5529,194 @@ final class DashboardController: ObservableObject {
         navSelectedCandidateIndex = max(0, min(navCandidateRoutes.count - 1, index))
     }
 
+    func removeCandidateWaypoint(at index: Int) {
+        guard let dest = navCandidateDestination,
+              navCandidateWaypoints.indices.contains(index) else { return }
+        var updated = navCandidateWaypoints
+        updated.remove(at: index)
+        previewNavigationRoutes(
+            to: dest,
+            waypoints: updated,
+            sourceLabel: navCandidateSourceLabel,
+            importedOrigin: navCandidateImportedOrigin,
+            suggestedMode: navCandidateSuggestedMode
+        )
+    }
+
+    func includeImportedOriginAsFirstWaypoint() {
+        guard let dest = navCandidateDestination,
+              let origin = navCandidateImportedOrigin else { return }
+        var updated = [origin] + navCandidateWaypoints
+        if updated.count > AmapWebServiceClient.maxWaypoints {
+            updated = Array(updated.prefix(AmapWebServiceClient.maxWaypoints))
+        }
+        previewNavigationRoutes(
+            to: dest,
+            waypoints: updated,
+            sourceLabel: navCandidateSourceLabel,
+            importedOrigin: nil,
+            suggestedMode: navCandidateSuggestedMode
+        )
+    }
+
+    /// Resolves a pasted or shared Amap route link (short `surl.amap.com`, `wb.amap.com`, `amap.com/dir`, `uri.amap.com`, `amapuri://`).
+    func importExternalRouteText(_ rawText: String, openSheet: Bool = false) {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if openSheet {
+            pendingOpenNavigationSheet = true
+        }
+        guard !trimmed.isEmpty else {
+            navErrorMessage = ExternalRouteImportError.emptyInput.localizedDescription
+            return
+        }
+        cancelNavigationSearch(clearResults: false)
+        activeCandidateTask?.cancel()
+        activeImportTask?.cancel()
+        navImportRequestID &+= 1
+        let reqID = navImportRequestID
+        isImportingExternalRoute = true
+        navErrorMessage = nil
+        navInfoMessage = nil
+
+        activeImportTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let plan = try await routeImporter.resolveText(trimmed)
+                guard !Task.isCancelled, self.navImportRequestID == reqID else { return }
+                isImportingExternalRoute = false
+                appendLog(
+                    "已解析外部路线（\(plan.sourceLabel)）：终点=\(plan.destination.name) | 途经点=\(plan.waypoints.count)",
+                    category: "NAV"
+                )
+                applyImportedRoutePlan(plan)
+            } catch is CancellationError {
+                guard self.navImportRequestID == reqID else { return }
+                isImportingExternalRoute = false
+            } catch let importErr as ExternalRouteImportError {
+                guard self.navImportRequestID == reqID else { return }
+                isImportingExternalRoute = false
+                navErrorMessage = importErr.localizedDescription
+                appendLog("外部路线链接解析失败（code=\(importErr.diagnosticCategory)）", category: "NAV")
+            } catch {
+                guard self.navImportRequestID == reqID else { return }
+                isImportingExternalRoute = false
+                navErrorMessage = "外部路线解析失败，请确认链接完整后重试"
+                appendLog("外部路线链接解析异常（unexpected_error）", category: "NAV")
+            }
+        }
+    }
+
+    /// Imports a local GPX or KML route/track file (e.g., from Files or WeChat "Open In").
+    func importExternalRouteFile(data: Data, fileName: String, openSheet: Bool = false) {
+        if openSheet {
+            pendingOpenNavigationSheet = true
+        }
+        cancelNavigationSearch(clearResults: false)
+        activeCandidateTask?.cancel()
+        activeImportTask?.cancel()
+        navImportRequestID &+= 1
+        isImportingExternalRoute = false
+        navErrorMessage = nil
+        navInfoMessage = nil
+
+        do {
+            let plan = try ExternalRouteImporter.parseRouteFile(data: data, fileName: fileName)
+            appendLog(
+                "已解析外部路线文件（\(plan.sourceLabel)）：终点=\(plan.destination.name) | 途经点=\(plan.waypoints.count)",
+                category: "NAV"
+            )
+            applyImportedRoutePlan(plan)
+        } catch let importErr as ExternalRouteImportError {
+            navErrorMessage = importErr.localizedDescription
+            appendLog("外部路线文件解析失败（code=\(importErr.diagnosticCategory)）", category: "NAV")
+        } catch {
+            navErrorMessage = "无法解析该路线文件，请确认是标准 GPX 或 KML 文件"
+            appendLog("外部路线文件解析异常（unexpected_error）", category: "NAV")
+        }
+    }
+
+    /// Handles incoming URLs from iOS `.onOpenURL` (`.gpx`/`.kml` files or `ninebotdash://import?url=...`).
+    func handleIncomingExternalURL(_ url: URL) {
+        if url.isFileURL {
+            let ext = url.pathExtension.lowercased()
+            guard ext == "gpx" || ext == "kml" || ext == "xml" else { return }
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer {
+                if accessed { url.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                if let fileSize = attrs?[.size] as? NSNumber,
+                   fileSize.intValue > ExternalRouteImporter.maxImportFileBytes {
+                    pendingOpenNavigationSheet = true
+                    navErrorMessage = ExternalRouteImportError.fileTooLarge.localizedDescription
+                    return
+                }
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                importExternalRouteFile(data: data, fileName: url.lastPathComponent, openSheet: true)
+            } catch {
+                pendingOpenNavigationSheet = true
+                navErrorMessage = "读取外部路线文件失败，请重试"
+                appendLog("读取外部路线文件失败（file_read_error）", category: "NAV")
+            }
+            return
+        }
+
+        let raw = url.absoluteString
+        if ExternalRouteImporter.looksLikeExternalRouteLink(raw) {
+            importExternalRouteText(raw, openSheet: true)
+        }
+    }
+
+    private func applyImportedRoutePlan(_ plan: ImportedRoutePlan) {
+        let wpSuffix = plan.waypoints.isEmpty ? "" : "（含 \(plan.waypoints.count) 个途经点）"
+        let poi = NavigationPOI(
+            id: String(format: "import_%.5f_%.5f", plan.destination.coordinate.longitude, plan.destination.coordinate.latitude),
+            name: plan.destination.name,
+            address: plan.sourceLabel,
+            district: plan.waypoints.isEmpty ? "" : "含 \(plan.waypoints.count) 个途经点",
+            coordinate: plan.destination.coordinate
+        )
+        if storedAmapKey.isEmpty {
+            pendingImportedPlanAfterKey = plan
+            navCandidateDestination = nil
+            navCandidateWaypoints = []
+            navCandidateRoutes = []
+            navErrorMessage = "已识别\(plan.sourceLabel)「\(plan.destination.name)」\(wpSuffix)，请先在下方配置高德地图 Key 后自动规划"
+            return
+        }
+        pendingImportedPlanAfterKey = nil
+        previewNavigationRoutes(
+            to: poi,
+            waypoints: plan.waypoints,
+            sourceLabel: plan.sourceLabel,
+            importedOrigin: plan.origin,
+            suggestedMode: plan.suggestedTravelMode
+        )
+    }
+
     /// Fetches up to 3 alternative Amap routes for user selection without disturbing any active navigation session.
-    func previewNavigationRoutes(to poi: NavigationPOI) {
+    func previewNavigationRoutes(
+        to poi: NavigationPOI,
+        waypoints: [NavigationWaypoint] = [],
+        sourceLabel: String? = nil,
+        importedOrigin: NavigationWaypoint? = nil,
+        suggestedMode: NavigationTravelMode? = nil
+    ) {
         let key = storedAmapKey
         guard !key.isEmpty else {
             navErrorMessage = "请先配置高德地图 Key"
             return
         }
-        guard let originGcj = currentRiderGcj02() else {
+        let originGcj: NavigationGeoPoint
+        let usedFallbackOrigin: Bool
+        if let riderGcj = currentRiderGcj02() {
+            originGcj = riderGcj
+            usedFallbackOrigin = false
+        } else if let sharedOrigin = importedOrigin {
+            originGcj = sharedOrigin.coordinate
+            usedFallbackOrigin = true
+        } else {
             navErrorMessage = "暂未获取到当前位置，请确认已开启定位权限并等待定位成功"
             appendLog("规划可选路线失败：尚无有效 GPS 坐标", category: "NAV")
             return
@@ -5481,6 +5730,11 @@ final class DashboardController: ObservableObject {
         let avoidHighway = navMotorcycleAvoidHighway
 
         navCandidateDestination = poi
+        navCandidateWaypoints = waypoints
+        navCandidateSourceLabel = sourceLabel
+        navCandidateImportedOrigin = importedOrigin
+        navCandidateUsedImportedOriginAsFallback = usedFallbackOrigin
+        navCandidateSuggestedMode = suggestedMode
         navCandidateRoutes = []
         navSelectedCandidateIndex = 0
         isLoadingCandidateRoutes = true
@@ -5498,7 +5752,8 @@ final class DashboardController: ObservableObject {
                     destinationName: poi.name,
                     mode: mode,
                     avoidHighwayForMotorcycle: avoidHighway,
-                    maxAlternatives: 3
+                    maxAlternatives: 3,
+                    waypoints: waypoints
                 )
                 guard !Task.isCancelled,
                       self.navCandidateRequestID == reqID,
@@ -5506,7 +5761,10 @@ final class DashboardController: ObservableObject {
                 navCandidateRoutes = routes
                 navSelectedCandidateIndex = 0
                 isLoadingCandidateRoutes = false
-                appendLog("高德\(mode.displayName)备选路线已获取：\(poi.name) | 共 \(routes.count) 条方案", category: "NAV")
+                appendLog(
+                    "高德\(mode.displayName)备选路线已获取：\(poi.name) | 途经点=\(waypoints.count) | 共 \(routes.count) 条方案",
+                    category: "NAV"
+                )
             } catch is CancellationError {
                 guard self.navCandidateRequestID == reqID else { return }
                 isLoadingCandidateRoutes = false
@@ -5514,6 +5772,11 @@ final class DashboardController: ObservableObject {
                 guard self.navCandidateRequestID == reqID else { return }
                 isLoadingCandidateRoutes = false
                 navCandidateDestination = nil
+                navCandidateWaypoints = []
+                navCandidateSourceLabel = nil
+                navCandidateImportedOrigin = nil
+                navCandidateUsedImportedOriginAsFallback = false
+                navCandidateSuggestedMode = nil
                 navCandidateRoutes = []
                 navSelectedCandidateIndex = 0
                 navErrorMessage = uiMessageForNavError(error, fallback: "路线规划失败，请稍后重试")
@@ -5579,7 +5842,11 @@ final class DashboardController: ObservableObject {
         return true
     }
 
-    func startNavigation(to poi: NavigationPOI, autoSwitchTheme: Bool) {
+    func startNavigation(
+        to poi: NavigationPOI,
+        waypoints: [NavigationWaypoint] = [],
+        autoSwitchTheme: Bool
+    ) {
         let key = storedAmapKey
         guard !key.isEmpty else {
             navErrorMessage = "请先配置高德地图 Key"
@@ -5625,7 +5892,8 @@ final class DashboardController: ObservableObject {
                     destinationGcj02: poi.coordinate,
                     destinationName: poi.name,
                     mode: mode,
-                    avoidHighwayForMotorcycle: avoidHighway
+                    avoidHighwayForMotorcycle: avoidHighway,
+                    waypoints: waypoints
                 )
                 guard !Task.isCancelled,
                       self.navSessionID == sessionID,
@@ -5736,6 +6004,7 @@ final class DashboardController: ObservableObject {
         appendLog("检测到偏航，自动重新规划至「\(current.destinationName)」", category: "NAV")
 
         let avoidHighway = navMotorcycleAvoidHighway
+        let remainingWaypoints = navEngine.remainingWaypoints
         activeRouteTask?.cancel()
         activeRouteTask = Task { [weak self] in
             guard let self else { return }
@@ -5746,7 +6015,8 @@ final class DashboardController: ObservableObject {
                     destinationGcj02: current.destination,
                     destinationName: current.destinationName,
                     mode: current.travelMode,
-                    avoidHighwayForMotorcycle: avoidHighway
+                    avoidHighwayForMotorcycle: avoidHighway,
+                    waypoints: remainingWaypoints
                 )
                 guard !Task.isCancelled,
                       self.navSessionID == sessionID,
