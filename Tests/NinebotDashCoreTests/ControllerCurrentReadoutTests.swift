@@ -133,4 +133,49 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertEqual(reading.weakFieldText, "--")
         XCTAssertEqual(ControllerCurrentReading.format(nil), "--")
     }
+
+    func testReadoutConfigDefaultsAndFieldSelection() {
+        let def = ControllerCurrentReadoutConfig.default
+        XCTAssertTrue(def.showBus)
+        XCTAssertTrue(def.showPhase)
+        XCTAssertTrue(def.showWeakField)
+        XCTAssertEqual(def.corner, 0)
+        XCTAssertEqual(def.scale, 1.0)
+        XCTAssertEqual(def.opacity, 0.80)
+        XCTAssertEqual(ControllerCurrentReadoutConfig.cornerCount, 4)
+
+        var cfg = ControllerCurrentReadoutConfig.default
+        cfg.showBus = false
+        cfg.showWeakField = false
+        cfg.corner = 3
+        cfg.scale = 1.5
+        cfg.opacity = 0.4
+        XCTAssertFalse(cfg.showBus)
+        XCTAssertTrue(cfg.showPhase)
+        XCTAssertFalse(cfg.showWeakField)
+        XCTAssertEqual(cfg.corner, 3)
+    }
+
+    func testSelectedFieldValueFlags() {
+        let reading = ControllerCurrentReading(busAmps: 10.0, phaseAmps: nil, weakFieldAmps: -3.0)
+        XCTAssertTrue(reading.hasBusValue)
+        XCTAssertFalse(reading.hasPhaseValue)
+        XCTAssertTrue(reading.hasWeakValue)
+        XCTAssertTrue(reading.hasAnyValue)
+        XCTAssertFalse(ControllerCurrentReading().hasAnyValue)
+    }
+
+    func testConfigSurvivesRendererCopy() {
+        var cfg = ControllerCurrentReadoutConfig.default
+        cfg.corner = 2
+        cfg.scale = 1.7
+        cfg.opacity = 0.35
+        cfg.showPhase = false
+        let snap = TelemetrySnapshot(showCurrentReadout: true, currentReadoutConfig: cfg)
+        // The renderer derives effectiveSnapshot via withDashboardSpeedLimit(); config must survive.
+        let effective = snap.withDashboardSpeedLimit()
+        XCTAssertEqual(effective.currentReadoutConfig, cfg)
+        XCTAssertEqual(effective.currentReadoutConfig.corner, 2)
+        XCTAssertFalse(effective.currentReadoutConfig.showPhase)
+    }
 }

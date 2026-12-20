@@ -89,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyfzsi.ninebotdash.core.stream.NinebotDashboardModel
+import com.zyfzsi.ninebotdash.core.telemetry.ControllerCurrentReadoutConfig
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardBrand
 import com.zyfzsi.ninebotdash.core.telemetry.NitroBoostConfig
 import com.zyfzsi.ninebotdash.core.telemetry.NitroColorPreset
@@ -116,6 +117,7 @@ fun SettingsSheet(
     onPowerSavingChange: (Boolean) -> Unit,
     onCastPowerSavingChange: (Boolean) -> Unit,
     onShowCurrentReadoutChange: (Boolean) -> Unit,
+    onCurrentReadoutConfigChange: (ControllerCurrentReadoutConfig) -> Unit,
     onAntiPreemptChange: (Boolean) -> Unit,
     onAutoCastOnP2pChange: (Boolean) -> Unit,
     onImuFusionChange: (Boolean) -> Unit,
@@ -333,14 +335,85 @@ fun SettingsSheet(
                 )
                 RowDivider()
                 SwitchRow(
-                    title = "控制器电流显示（V1.8.9）",
-                    subtitle = "投屏时左下角显示母线、相线与弱磁电流；弱磁电流仅 APT 控制器提供，其他显示 --",
+                    title = "控制器电流显示（V1.9.0）",
+                    subtitle = "投屏时显示母线、相线与弱磁电流卡片；可自定义显示项、位置、大小与透明度",
                     icon = Icons.Default.Bolt,
                     iconTint = DashColors.Blue,
                     accent = DashColors.Blue,
                     checked = state.showCurrentReadout,
                     onCheckedChange = onShowCurrentReadoutChange
                 )
+                AnimatedVisibility(
+                    visible = state.showCurrentReadout,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    val cfg = state.currentReadoutConfig
+                    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)) {
+                        Text("显示项", color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        SwitchRow(
+                            title = "母线电流",
+                            checked = cfg.showBus,
+                            onCheckedChange = { onCurrentReadoutConfigChange(cfg.copy(showBus = it)) },
+                            accent = DashColors.Blue
+                        )
+                        SwitchRow(
+                            title = "相线电流",
+                            checked = cfg.showPhase,
+                            onCheckedChange = { onCurrentReadoutConfigChange(cfg.copy(showPhase = it)) },
+                            accent = DashColors.Blue
+                        )
+                        SwitchRow(
+                            title = "弱磁电流",
+                            subtitle = "仅 APT 控制器提供，其他显示 --",
+                            checked = cfg.showWeakField,
+                            onCheckedChange = { onCurrentReadoutConfigChange(cfg.copy(showWeakField = it)) },
+                            accent = DashColors.Blue
+                        )
+                        Text(
+                            "三项全部关闭则不显示卡片",
+                            color = DashColors.TextSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text("卡片位置", color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val corners = listOf("左下" to 0, "右下" to 1, "左上" to 2, "右上" to 3)
+                            corners.forEach { (label, idx) ->
+                                PillButton(
+                                    text = label,
+                                    onClick = { onCurrentReadoutConfigChange(cfg.copy(corner = idx)) },
+                                    color = if (cfg.corner == idx) DashColors.Blue else DashColors.BgObsidian,
+                                    filled = cfg.corner == idx
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "卡片大小  ${String.format(Locale.US, "%.2f", cfg.scale)}×",
+                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = cfg.scale.toFloat(),
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(scale = it.toDouble())) },
+                            valueRange = 0.6f..2.0f,
+                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        )
+                        Text(
+                            "透明度  ${String.format(Locale.US, "%.0f", cfg.opacity * 100)}%",
+                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = cfg.opacity.toFloat(),
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(opacity = it.toDouble())) },
+                            valueRange = 0.15f..1.0f,
+                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        )
+                    }
+                }
                 if (isZeeho || state.hasEverConnectedBle) {
                     RowDivider()
                     SwitchRow(

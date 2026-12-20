@@ -103,6 +103,7 @@ import com.zyfzsi.ninebotdash.core.stream.NinebotTransportCodec
 import com.zyfzsi.ninebotdash.core.stream.ZeehoPxcDiscovery
 import com.zyfzsi.ninebotdash.core.whatsnew.WhatsNewCatalog
 import com.zyfzsi.ninebotdash.core.whatsnew.WhatsNewPolicy
+import com.zyfzsi.ninebotdash.core.telemetry.ControllerCurrentReadoutConfig
 import com.zyfzsi.ninebotdash.core.telemetry.CustomWallpaperConfig
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardBrand
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardTheme
@@ -234,6 +235,8 @@ data class DashboardUiState(
     val castPowerSavingEnabled: Boolean = true,
     /** V1.8.9: draw bus / phase / weak-field current readout on every theme. */
     val showCurrentReadout: Boolean = false,
+    /** V1.9.0: presentation of the current card (fields, corner, scale, opacity). */
+    val currentReadoutConfig: ControllerCurrentReadoutConfig = ControllerCurrentReadoutConfig(),
     val antiPreemptKeepalive: Boolean = false,
     val hasEverConnectedBle: Boolean = false,
     val autoConnectAndCastOnP2p: Boolean = false,
@@ -782,6 +785,14 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val powerSaving = prefs.getBoolean("nd_power_saving", true)
         val castPowerSaving = prefs.getBoolean("nd_cast_power_saving", true)
         val showCurrentReadout = prefs.getBoolean("nd_show_current_readout", false)
+        val currentReadoutConfig = ControllerCurrentReadoutConfig(
+            showBus = if (prefs.contains("nd_current_show_bus")) prefs.getBoolean("nd_current_show_bus", true) else true,
+            showPhase = if (prefs.contains("nd_current_show_phase")) prefs.getBoolean("nd_current_show_phase", true) else true,
+            showWeakField = if (prefs.contains("nd_current_show_weak")) prefs.getBoolean("nd_current_show_weak", true) else true,
+            corner = prefs.getInt("nd_current_corner", 0).coerceIn(0, ControllerCurrentReadoutConfig.CORNER_COUNT - 1),
+            scale = if (prefs.contains("nd_current_scale")) prefs.getFloat("nd_current_scale", 1f).toDouble() else 1.0,
+            opacity = if (prefs.contains("nd_current_opacity")) prefs.getFloat("nd_current_opacity", 0.8f).toDouble() else 0.80
+        )
         val httpPreviewEnabled = prefs.getBoolean("nd_http_preview_enabled", false)
         val antiPreempt = prefs.getBoolean("nd_anti_preempt", false)
         val hasEverBle = prefs.getBoolean("nd_has_ever_connected_ble", false)
@@ -861,6 +872,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             powerSavingEnabled = powerSaving,
             castPowerSavingEnabled = castPowerSaving,
             showCurrentReadout = showCurrentReadout,
+            currentReadoutConfig = currentReadoutConfig,
             httpPreviewEnabled = httpPreviewEnabled,
             antiPreemptKeepalive = antiPreempt,
             hasEverConnectedBle = hasEverBle,
@@ -2180,6 +2192,20 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         prefs.edit().putBoolean("nd_show_current_readout", enabled).apply()
         _uiState.update { it.copy(showCurrentReadout = enabled) }
         appendLog("控制器电流显示已${if (enabled) "开启" else "关闭"}", "SYS")
+    }
+
+    /** V1.9.0: update the full current-card presentation config and persist each field. */
+    fun setCurrentReadoutConfig(config: ControllerCurrentReadoutConfig) {
+        if (_uiState.value.currentReadoutConfig == config) return
+        prefs.edit()
+            .putBoolean("nd_current_show_bus", config.showBus)
+            .putBoolean("nd_current_show_phase", config.showPhase)
+            .putBoolean("nd_current_show_weak", config.showWeakField)
+            .putInt("nd_current_corner", config.corner.coerceIn(0, ControllerCurrentReadoutConfig.CORNER_COUNT - 1))
+            .putFloat("nd_current_scale", config.scale.toFloat())
+            .putFloat("nd_current_opacity", config.opacity.toFloat())
+            .apply()
+        _uiState.update { it.copy(currentReadoutConfig = config) }
     }
 
     /** V1.8.6 cast power-saving master switch: lowers GPS/IMU sensor rates. */
@@ -3752,7 +3778,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                 speedHistory = bleSpeedHistory,
                 lastHistoryUptimeSec = lastBleHistoryUptime
             )
-            snap = arb.snapshot.copy(showCurrentReadout = state.showCurrentReadout)
+            snap = arb.snapshot.copy(showCurrentReadout = state.showCurrentReadout, currentReadoutConfig = state.currentReadoutConfig)
             rawBleSpeed = arb.rawDirectSpeedForDiag
             compensatedSpeedForDiag = arb.compensatedDirectSpeedForDiag
             bleSpeedAgeSec = arb.directSpeedAgeSec
@@ -5157,7 +5183,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                 speedHistory = bleSpeedHistory,
                 lastHistoryUptimeSec = lastBleHistoryUptime
             )
-            snap = arb.snapshot.copy(showCurrentReadout = state.showCurrentReadout)
+            snap = arb.snapshot.copy(showCurrentReadout = state.showCurrentReadout, currentReadoutConfig = state.currentReadoutConfig)
             lastBleHistoryUptime = arb.updatedLastHistoryUptimeSec
             val bmsDevName = (bmsStateSnapshot as? BMSConnectionState.Connected)?.deviceName
                 ?.takeIf { it.isNotBlank() }

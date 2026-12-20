@@ -99,6 +99,8 @@ private final class RenderPipeline {
     private var brakeLightBarConfig = BrakeLightBarConfig()
     /// Mirrors DashboardController.showCurrentReadout for frame generation.
     private var showCurrentReadout: Bool = false
+    /// Mirrors DashboardController.currentReadoutConfig for frame generation.
+    private var currentReadoutConfig: ControllerCurrentReadoutConfig = .default
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
     private let batteryResolver = BatteryTelemetryResolver()
     private let streamer: NinebotStreamer
@@ -246,6 +248,7 @@ private final class RenderPipeline {
         brakeBeepConfig: BrakeBeepConfig? = nil,
         brakeLightBarConfig: BrakeLightBarConfig? = nil,
         showCurrentReadout: Bool? = nil,
+        currentReadoutConfig: ControllerCurrentReadoutConfig? = nil,
         phoneDashboardProfile: DashScreenProfile? = nil,
         clearPhoneDashboardProfile: Bool = false
     ) {
@@ -289,6 +292,7 @@ private final class RenderPipeline {
             if let brakeBeepConfig { self.brakeBeepConfig = brakeBeepConfig }
             if let brakeLightBarConfig { self.brakeLightBarConfig = brakeLightBarConfig }
             if let showCurrentReadout { self.showCurrentReadout = showCurrentReadout }
+            if let currentReadoutConfig { self.currentReadoutConfig = currentReadoutConfig }
         }
         if weatherAlertEnabled == false {
             weatherService.clear()
@@ -531,6 +535,7 @@ private final class RenderPipeline {
             )
             snap = arb.snapshot
             snap.showCurrentReadout = showCurrentReadout
+            snap.currentReadoutConfig = currentReadoutConfig
             rawBLESpeedForDiag = arb.rawDirectSpeedForDiag
             compensatedSpeedForDiag = arb.compensatedDirectSpeedForDiag
             bleSpeedAgeSec = arb.directSpeedAgeSec
@@ -1152,6 +1157,7 @@ private final class RenderPipeline {
             )
             snap = arb.snapshot
             snap.showCurrentReadout = showCurrentReadout
+            snap.currentReadoutConfig = currentReadoutConfig
             let bmsDevName: String? = {
                 if case .connected(let name) = bmsStateSnapshot { return name }
                 return curBmsCfg.deviceNameHint.isEmpty ? nil : curBmsCfg.deviceNameHint
@@ -2356,6 +2362,20 @@ final class DashboardController: ObservableObject {
             appendLog("控制器电流显示已\(showCurrentReadout ? "开启" : "关闭")", category: "SYS")
         }
     }
+    /// Presentation of the current card: selected fields, corner, scale and opacity.
+    @Published var currentReadoutConfig: ControllerCurrentReadoutConfig = .default {
+        didSet {
+            guard oldValue != currentReadoutConfig else { return }
+            let d = UserDefaults.standard
+            d.set(currentReadoutConfig.showBus, forKey: "nd_current_show_bus")
+            d.set(currentReadoutConfig.showPhase, forKey: "nd_current_show_phase")
+            d.set(currentReadoutConfig.showWeakField, forKey: "nd_current_show_weak")
+            d.set(currentReadoutConfig.corner, forKey: "nd_current_corner")
+            d.set(currentReadoutConfig.scale, forKey: "nd_current_scale")
+            d.set(currentReadoutConfig.opacity, forKey: "nd_current_opacity")
+            pipeline.update(currentReadoutConfig: currentReadoutConfig)
+        }
+    }
 
     // MARK: - Braking side light bar settings
     /// Left/right blinking bars shown only while the braking beep is sounding.
@@ -3015,6 +3035,23 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_show_current_readout") != nil {
             showCurrentReadout = d.bool(forKey: "nd_show_current_readout")
+        }
+        if d.object(forKey: "nd_current_show_bus") != nil
+            || d.object(forKey: "nd_current_show_phase") != nil
+            || d.object(forKey: "nd_current_show_weak") != nil
+            || d.object(forKey: "nd_current_corner") != nil
+            || d.object(forKey: "nd_current_scale") != nil
+            || d.object(forKey: "nd_current_opacity") != nil {
+            var cfg = ControllerCurrentReadoutConfig.default
+            if d.object(forKey: "nd_current_show_bus") != nil { cfg.showBus = d.bool(forKey: "nd_current_show_bus") }
+            if d.object(forKey: "nd_current_show_phase") != nil { cfg.showPhase = d.bool(forKey: "nd_current_show_phase") }
+            if d.object(forKey: "nd_current_show_weak") != nil { cfg.showWeakField = d.bool(forKey: "nd_current_show_weak") }
+            if d.object(forKey: "nd_current_corner") != nil {
+                cfg.corner = max(0, min(ControllerCurrentReadoutConfig.cornerCount - 1, d.integer(forKey: "nd_current_corner")))
+            }
+            if d.object(forKey: "nd_current_scale") != nil { cfg.scale = d.double(forKey: "nd_current_scale") }
+            if d.object(forKey: "nd_current_opacity") != nil { cfg.opacity = d.double(forKey: "nd_current_opacity") }
+            currentReadoutConfig = cfg
         }
         if d.object(forKey: "nd_brake_bar_enabled") != nil {
             brakeBarEnabled = d.bool(forKey: "nd_brake_bar_enabled")

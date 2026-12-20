@@ -592,6 +592,7 @@ fun MainScreen(
             onPowerSavingChange = { runtime.setPowerSavingEnabled(it) },
             onCastPowerSavingChange = { runtime.setCastPowerSavingEnabled(it) },
             onShowCurrentReadoutChange = { runtime.setShowCurrentReadout(it) },
+            onCurrentReadoutConfigChange = { runtime.setCurrentReadoutConfig(it) },
             onAntiPreemptChange = { runtime.setAntiPreemptKeepalive(it) },
             onAutoCastOnP2pChange = { runtime.setAutoConnectAndCastOnP2p(it) },
             onImuFusionChange = { runtime.setImuFusionEnabled(it) },

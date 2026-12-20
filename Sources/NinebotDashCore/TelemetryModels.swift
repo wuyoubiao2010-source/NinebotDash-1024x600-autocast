@@ -600,6 +600,9 @@ public struct ControllerCurrentReading: Equatable, Sendable {
     }
 
     public var hasAnyValue: Bool { busAmps != nil || phaseAmps != nil || weakFieldAmps != nil }
+    public var hasBusValue: Bool { busAmps != nil }
+    public var hasPhaseValue: Bool { phaseAmps != nil }
+    public var hasWeakValue: Bool { weakFieldAmps != nil }
 
     /// Stable one-decimal format; `--` for unavailable fields so the widget does not mislead.
     public static func format(_ amps: Double?) -> String {
@@ -611,6 +614,37 @@ public struct ControllerCurrentReading: Equatable, Sendable {
     public var busText: String { Self.format(busAmps) }
     public var phaseText: String { Self.format(phaseAmps) }
     public var weakFieldText: String { Self.format(weakFieldAmps) }
+}
+
+/// User-tunable presentation of the external-controller current card.
+/// Mirrors Kotlin `ControllerCurrentReadoutConfig`. `corner` uses 0=lower-left, 1=lower-right,
+/// 2=upper-left, 3=upper-right. `scale` and `opacity` are clamped when consumed by the renderer.
+public struct ControllerCurrentReadoutConfig: Equatable, Sendable {
+    public var showBus: Bool
+    public var showPhase: Bool
+    public var showWeakField: Bool
+    public var corner: Int
+    public var scale: Double
+    public var opacity: Double
+
+    public init(
+        showBus: Bool = true,
+        showPhase: Bool = true,
+        showWeakField: Bool = true,
+        corner: Int = 0,
+        scale: Double = 1.0,
+        opacity: Double = 0.80
+    ) {
+        self.showBus = showBus
+        self.showPhase = showPhase
+        self.showWeakField = showWeakField
+        self.corner = corner
+        self.scale = scale
+        self.opacity = opacity
+    }
+
+    public static let `default` = ControllerCurrentReadoutConfig()
+    public static let cornerCount = 4
 }
 
 /// Applies the 25 km/h display setting to a single speed reading.
@@ -697,6 +731,8 @@ public struct TelemetrySnapshot: Sendable {
     public var controllerCurrents: ControllerCurrentReading
     /// User toggle: draw the controller current readout on every theme.
     public var showCurrentReadout: Bool
+    /// Presentation config for the readout (fields, corner, scale, opacity).
+    public var currentReadoutConfig: ControllerCurrentReadoutConfig
 
     public init(
         speedKmh: Double = 0,
@@ -740,7 +776,8 @@ public struct TelemetrySnapshot: Sendable {
         vehicleGear: VehicleGearReading = VehicleGearReading(),
         wallpaper: WallpaperPresentation = WallpaperPresentation(),
         controllerCurrents: ControllerCurrentReading = ControllerCurrentReading(),
-        showCurrentReadout: Bool = false
+        showCurrentReadout: Bool = false,
+        currentReadoutConfig: ControllerCurrentReadoutConfig = .default
     ) {
         self.speedKmh = speedKmh
         self.maxSpeedKmh = maxSpeedKmh
@@ -784,6 +821,7 @@ public struct TelemetrySnapshot: Sendable {
         self.wallpaper = wallpaper
         self.controllerCurrents = controllerCurrents
         self.showCurrentReadout = showCurrentReadout
+        self.currentReadoutConfig = currentReadoutConfig
     }
 
     /// Prefers Gen2 original vehicle trip distance (`0x01:0xB9`) when live & non-simulated, falling back to App stats.

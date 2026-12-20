@@ -12,6 +12,7 @@ import com.zyfzsi.ninebotdash.core.controller.ExternalControllerKind
 import com.zyfzsi.ninebotdash.core.controller.ExternalControllerTelemetry
 import com.zyfzsi.ninebotdash.core.controller.MockAPTFrameBuilder
 import com.zyfzsi.ninebotdash.core.controller.TelemetrySourceArbiter
+import com.zyfzsi.ninebotdash.core.telemetry.ControllerCurrentReadoutConfig
 import com.zyfzsi.ninebotdash.core.telemetry.ControllerCurrentReading
 import com.zyfzsi.ninebotdash.core.telemetry.NinebotRangeMode
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
@@ -124,5 +125,43 @@ class ControllerCurrentReadoutTest {
         assertEquals("37.2A", reading.phaseText)
         assertEquals("--", reading.weakFieldText)
         assertEquals("--", ControllerCurrentReading.format(null))
+    }
+
+    @Test
+    fun readoutConfigDefaultsAndFieldSelection() {
+        val def = ControllerCurrentReadoutConfig.DEFAULT
+        assertTrue(def.showBus)
+        assertTrue(def.showPhase)
+        assertTrue(def.showWeakField)
+        assertEquals(0, def.corner)
+        assertEquals(1.0, def.scale, 0.0)
+        assertEquals(0.80, def.opacity, 0.0)
+        assertEquals(4, ControllerCurrentReadoutConfig.CORNER_COUNT)
+
+        val cfg = def.copy(showBus = false, showWeakField = false, corner = 3, scale = 1.5, opacity = 0.4)
+        assertFalse(cfg.showBus)
+        assertTrue(cfg.showPhase)
+        assertFalse(cfg.showWeakField)
+        assertEquals(3, cfg.corner)
+    }
+
+    @Test
+    fun selectedFieldValueFlags() {
+        val reading = ControllerCurrentReading(busAmps = 10.0, phaseAmps = null, weakFieldAmps = -3.0)
+        assertTrue(reading.hasBusValue)
+        assertFalse(reading.hasPhaseValue)
+        assertTrue(reading.hasWeakValue)
+        assertTrue(reading.hasAnyValue)
+        assertFalse(ControllerCurrentReading().hasAnyValue)
+    }
+
+    @Test
+    fun configSurvivesSnapshotCopy() {
+        val cfg = ControllerCurrentReadoutConfig(corner = 2, scale = 1.7, opacity = 0.35, showPhase = false)
+        val snap = TelemetrySnapshot(showCurrentReadout = true, currentReadoutConfig = cfg)
+        val copy = snap.copy(wallpaper = snap.wallpaper.copy(hasWallpaper = false))
+        assertEquals(cfg, copy.currentReadoutConfig)
+        assertEquals(2, copy.currentReadoutConfig.corner)
+        assertFalse(copy.currentReadoutConfig.showPhase)
     }
 }

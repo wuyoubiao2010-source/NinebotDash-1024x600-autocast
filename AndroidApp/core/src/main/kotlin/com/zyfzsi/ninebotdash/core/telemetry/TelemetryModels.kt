@@ -385,6 +385,9 @@ data class ControllerCurrentReading(
     val weakFieldAmps: Double? = null
 ) {
     val hasAnyValue: Boolean get() = busAmps != null || phaseAmps != null || weakFieldAmps != null
+    val hasBusValue: Boolean get() = busAmps != null
+    val hasPhaseValue: Boolean get() = phaseAmps != null
+    val hasWeakValue: Boolean get() = weakFieldAmps != null
 
     val busText: String get() = format(busAmps)
     val phaseText: String get() = format(phaseAmps)
@@ -396,6 +399,21 @@ data class ControllerCurrentReading(
             val v = if (kotlin.math.abs(amps) < 0.05) 0.0 else amps
             return String.format(Locale.US, "%.1fA", v)
         }
+    }
+}
+
+/** User-tunable presentation of the external-controller current card. Mirrors Swift. */
+data class ControllerCurrentReadoutConfig(
+    val showBus: Boolean = true,
+    val showPhase: Boolean = true,
+    val showWeakField: Boolean = true,
+    val corner: Int = 0,
+    val scale: Double = 1.0,
+    val opacity: Double = 0.80
+) {
+    companion object {
+        val DEFAULT = ControllerCurrentReadoutConfig()
+        const val CORNER_COUNT = 4
     }
 }
 
@@ -446,7 +464,8 @@ data class TelemetrySnapshot(
     val vehicleGear: VehicleGearReading = VehicleGearReading(),
     val wallpaper: WallpaperPresentation = WallpaperPresentation(),
     val controllerCurrents: ControllerCurrentReading = ControllerCurrentReading(),
-    val showCurrentReadout: Boolean = false
+    val showCurrentReadout: Boolean = false,
+    val currentReadoutConfig: ControllerCurrentReadoutConfig = ControllerCurrentReadoutConfig()
 ) {
     val displayedTripDistanceKm: Double
         get() = if (!isSimulated && vehicleTripDistanceKm != null) max(0.0, vehicleTripDistanceKm) else max(0.0, tripDistanceKm)

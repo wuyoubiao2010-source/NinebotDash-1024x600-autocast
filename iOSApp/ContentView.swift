@@ -2464,10 +2464,48 @@ private struct SettingsSheet: View {
                     Toggle(isOn: $controller.showCurrentReadout) {
                         SettingsLabel(
                             title: "控制器电流显示",
-                            subtitle: "投屏时左下角显示母线、相线与弱磁电流；弱磁电流仅支持 APT 控制器，其他控制器显示 --",
+                            subtitle: "投屏时显示母线、相线与弱磁电流卡片；可自定义显示项、大小、位置与透明度",
                             icon: "bolt.fill",
                             tint: DS.blue
                         )
+                    }
+                    if controller.showCurrentReadout {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("显示项")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 16) {
+                                Toggle("母线", isOn: Binding(get: { controller.currentReadoutConfig.showBus }, set: { controller.currentReadoutConfig.showBus = $0 }))
+                                Toggle("相线", isOn: Binding(get: { controller.currentReadoutConfig.showPhase }, set: { controller.currentReadoutConfig.showPhase = $0 }))
+                                Toggle("弱磁", isOn: Binding(get: { controller.currentReadoutConfig.showWeakField }, set: { controller.currentReadoutConfig.showWeakField = $0 }))
+                            }
+                            Text("弱磁电流仅 APT 控制器提供，其他协议显示 --；三项全部关闭则不显示卡片")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Picker("卡片位置", selection: Binding(get: { controller.currentReadoutConfig.corner }, set: { controller.currentReadoutConfig.corner = $0 })) {
+                                Text("左下").tag(0)
+                                Text("右下").tag(1)
+                                Text("左上").tag(2)
+                                Text("右上").tag(3)
+                            }
+                            HStack {
+                                Text("卡片大小")
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.scale }, set: { controller.currentReadoutConfig.scale = $0 }), in: 0.6...2.0)
+                                Text(String(format: "%.2f×", controller.currentReadoutConfig.scale))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("透明度")
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.opacity }, set: { controller.currentReadoutConfig.opacity = $0 }), in: 0.15...1.0)
+                                Text(String(format: "%.0f%%", controller.currentReadoutConfig.opacity * 100))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 38, alignment: .trailing)
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
                     Toggle(isOn: $controller.brakeBarEnabled) {
                         SettingsLabel(
