@@ -115,6 +115,7 @@ fun SettingsSheet(
     onKeepAliveChange: (Boolean) -> Unit,
     onPowerSavingChange: (Boolean) -> Unit,
     onCastPowerSavingChange: (Boolean) -> Unit,
+    onShowCurrentReadoutChange: (Boolean) -> Unit,
     onAntiPreemptChange: (Boolean) -> Unit,
     onAutoCastOnP2pChange: (Boolean) -> Unit,
     onImuFusionChange: (Boolean) -> Unit,
@@ -329,6 +330,16 @@ fun SettingsSheet(
                     accent = DashColors.Green,
                     checked = state.castPowerSavingEnabled,
                     onCheckedChange = onCastPowerSavingChange
+                )
+                RowDivider()
+                SwitchRow(
+                    title = "控制器电流显示（V1.8.9）",
+                    subtitle = "投屏时左下角显示母线、相线与弱磁电流；弱磁电流仅 APT 控制器提供，其他显示 --",
+                    icon = Icons.Default.Bolt,
+                    iconTint = DashColors.Blue,
+                    accent = DashColors.Blue,
+                    checked = state.showCurrentReadout,
+                    onCheckedChange = onShowCurrentReadoutChange
                 )
                 if (isZeeho || state.hasEverConnectedBle) {
                     RowDivider()

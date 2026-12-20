@@ -232,6 +232,8 @@ data class DashboardUiState(
     val powerSavingEnabled: Boolean = true,
     /** V1.8.6 cast power-saving master switch (default on). */
     val castPowerSavingEnabled: Boolean = true,
+    /** V1.8.9: draw bus / phase / weak-field current readout on every theme. */
+    val showCurrentReadout: Boolean = false,
     val antiPreemptKeepalive: Boolean = false,
     val hasEverConnectedBle: Boolean = false,
     val autoConnectAndCastOnP2p: Boolean = false,
@@ -779,6 +781,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val keepAlive = prefs.getBoolean("nd_keep_alive", true)
         val powerSaving = prefs.getBoolean("nd_power_saving", true)
         val castPowerSaving = prefs.getBoolean("nd_cast_power_saving", true)
+        val showCurrentReadout = prefs.getBoolean("nd_show_current_readout", false)
         val httpPreviewEnabled = prefs.getBoolean("nd_http_preview_enabled", false)
         val antiPreempt = prefs.getBoolean("nd_anti_preempt", false)
         val hasEverBle = prefs.getBoolean("nd_has_ever_connected_ble", false)
@@ -857,6 +860,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             keepAliveEnabled = keepAlive,
             powerSavingEnabled = powerSaving,
             castPowerSavingEnabled = castPowerSaving,
+            showCurrentReadout = showCurrentReadout,
             httpPreviewEnabled = httpPreviewEnabled,
             antiPreemptKeepalive = antiPreempt,
             hasEverConnectedBle = hasEverBle,
@@ -2168,6 +2172,14 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             },
             "SYS"
         )
+    }
+
+    /** V1.8.9 current readout: draws bus / phase / weak-field amps on every theme. */
+    fun setShowCurrentReadout(enabled: Boolean) {
+        if (_uiState.value.showCurrentReadout == enabled) return
+        prefs.edit().putBoolean("nd_show_current_readout", enabled).apply()
+        _uiState.update { it.copy(showCurrentReadout = enabled) }
+        appendLog("控制器电流显示已${if (enabled) "开启" else "关闭"}", "SYS")
     }
 
     /** V1.8.6 cast power-saving master switch: lowers GPS/IMU sensor rates. */
@@ -3740,7 +3752,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                 speedHistory = bleSpeedHistory,
                 lastHistoryUptimeSec = lastBleHistoryUptime
             )
-            snap = arb.snapshot
+            snap = arb.snapshot.copy(showCurrentReadout = state.showCurrentReadout)
             rawBleSpeed = arb.rawDirectSpeedForDiag
             compensatedSpeedForDiag = arb.compensatedDirectSpeedForDiag
             bleSpeedAgeSec = arb.directSpeedAgeSec
@@ -5145,7 +5157,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                 speedHistory = bleSpeedHistory,
                 lastHistoryUptimeSec = lastBleHistoryUptime
             )
-            snap = arb.snapshot
+            snap = arb.snapshot.copy(showCurrentReadout = state.showCurrentReadout)
             lastBleHistoryUptime = arb.updatedLastHistoryUptimeSec
             val bmsDevName = (bmsStateSnapshot as? BMSConnectionState.Connected)?.deviceName
                 ?.takeIf { it.isNotBlank() }

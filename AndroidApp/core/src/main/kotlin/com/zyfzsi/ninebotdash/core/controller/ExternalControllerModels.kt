@@ -347,6 +347,8 @@ data class ExternalControllerTelemetry(
     val lineCurrentAmps: Double? = null,
     val phaseACurrentAmps: Double? = null,
     val phaseCCurrentAmps: Double? = null,
+    /** FOC d-axis actual current (weak-field / flux current), signed A; null when unsupported. */
+    val weakFieldCurrentAmps: Double? = null,
     val batteryPercent: Int? = null,
     val controllerTempC: Int? = null,
     val motorTempC: Int? = null,
@@ -386,6 +388,7 @@ data class ExternalControllerTelemetry(
         lineCurrentAmps = null,
         phaseACurrentAmps = null,
         phaseCCurrentAmps = null,
+        weakFieldCurrentAmps = null,
         batteryPercent = null,
         controllerTempC = null,
         motorTempC = null,

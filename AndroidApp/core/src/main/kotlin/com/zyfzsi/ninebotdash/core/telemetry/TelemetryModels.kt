@@ -378,6 +378,27 @@ data class WallpaperPresentation(
     val revision: Int = 0
 )
 
+/** Compact three-phase electrical readout from an external motor controller (twin of Swift `ControllerCurrentReading`). */
+data class ControllerCurrentReading(
+    val busAmps: Double? = null,
+    val phaseAmps: Double? = null,
+    val weakFieldAmps: Double? = null
+) {
+    val hasAnyValue: Boolean get() = busAmps != null || phaseAmps != null || weakFieldAmps != null
+
+    val busText: String get() = format(busAmps)
+    val phaseText: String get() = format(phaseAmps)
+    val weakFieldText: String get() = format(weakFieldAmps)
+
+    companion object {
+        fun format(amps: Double?): String {
+            if (amps == null || !amps.isFinite()) return "--"
+            val v = if (kotlin.math.abs(amps) < 0.05) 0.0 else amps
+            return String.format(Locale.US, "%.1fA", v)
+        }
+    }
+}
+
 /** Immutable telemetry frame consumed by the offscreen renderer. */
 /** Applies the 25 km/h display setting to a single speed reading. */
 fun dashboardDisplaySpeedKmh(speedKmh: Double, maxScaleKmh: Double): Double =
@@ -423,7 +444,9 @@ data class TelemetrySnapshot(
     val weather: WeatherReading = WeatherReading(),
     val nitro: NitroReading = NitroReading(),
     val vehicleGear: VehicleGearReading = VehicleGearReading(),
-    val wallpaper: WallpaperPresentation = WallpaperPresentation()
+    val wallpaper: WallpaperPresentation = WallpaperPresentation(),
+    val controllerCurrents: ControllerCurrentReading = ControllerCurrentReading(),
+    val showCurrentReadout: Boolean = false
 ) {
     val displayedTripDistanceKm: Double
         get() = if (!isSimulated && vehicleTripDistanceKm != null) max(0.0, vehicleTripDistanceKm) else max(0.0, tripDistanceKm)

@@ -583,6 +583,36 @@ public struct WallpaperPresentation: Equatable, Sendable {
     }
 }
 
+/// Compact three-phase electrical readout surfaced from an external motor controller.
+/// Mirrors Kotlin `ControllerCurrentReading`. Nil fields render as `--` and never block the others.
+public struct ControllerCurrentReading: Equatable, Sendable {
+    /// DC link / battery current from the controller (signed, A).
+    public var busAmps: Double?
+    /// Motor phase current magnitude (A).
+    public var phaseAmps: Double?
+    /// FOC d-axis actual current (weak-field / flux current, signed A). Nil when unsupported.
+    public var weakFieldAmps: Double?
+
+    public init(busAmps: Double? = nil, phaseAmps: Double? = nil, weakFieldAmps: Double? = nil) {
+        self.busAmps = busAmps
+        self.phaseAmps = phaseAmps
+        self.weakFieldAmps = weakFieldAmps
+    }
+
+    public var hasAnyValue: Bool { busAmps != nil || phaseAmps != nil || weakFieldAmps != nil }
+
+    /// Stable one-decimal format; `--` for unavailable fields so the widget does not mislead.
+    public static func format(_ amps: Double?) -> String {
+        guard let amps, amps.isFinite else { return "--" }
+        return String(format: "%.1fA", abs(amps) < 0.05 ? 0.0 : amps)
+    }
+
+    /// Pre-formatted labels consumed by the shared cross-platform renderer helper.
+    public var busText: String { Self.format(busAmps) }
+    public var phaseText: String { Self.format(phaseAmps) }
+    public var weakFieldText: String { Self.format(weakFieldAmps) }
+}
+
 /// Applies the 25 km/h display setting to a single speed reading.
 public func dashboardDisplaySpeedKmh(_ speedKmh: Double, maxScaleKmh: Double) -> Double {
     maxScaleKmh == 25 ? min(speedKmh, maxScaleKmh) : speedKmh
@@ -663,6 +693,11 @@ public struct TelemetrySnapshot: Sendable {
     /// Optional per-theme static custom wallpaper readability parameters (active only when theme declares `customWallpaper: true`).
     public var wallpaper: WallpaperPresentation
 
+    /// External-controller electrical readout; empty when no controller is online.
+    public var controllerCurrents: ControllerCurrentReading
+    /// User toggle: draw the controller current readout on every theme.
+    public var showCurrentReadout: Bool
+
     public init(
         speedKmh: Double = 0,
         maxSpeedKmh: Double = 0,
@@ -703,7 +738,9 @@ public struct TelemetrySnapshot: Sendable {
         weather: WeatherReading = WeatherReading(),
         nitro: NitroReading = NitroReading(),
         vehicleGear: VehicleGearReading = VehicleGearReading(),
-        wallpaper: WallpaperPresentation = WallpaperPresentation()
+        wallpaper: WallpaperPresentation = WallpaperPresentation(),
+        controllerCurrents: ControllerCurrentReading = ControllerCurrentReading(),
+        showCurrentReadout: Bool = false
     ) {
         self.speedKmh = speedKmh
         self.maxSpeedKmh = maxSpeedKmh
@@ -745,6 +782,8 @@ public struct TelemetrySnapshot: Sendable {
         self.nitro = nitro
         self.vehicleGear = vehicleGear
         self.wallpaper = wallpaper
+        self.controllerCurrents = controllerCurrents
+        self.showCurrentReadout = showCurrentReadout
     }
 
     /// Prefers Gen2 original vehicle trip distance (`0x01:0xB9`) when live & non-simulated, falling back to App stats.

@@ -448,6 +448,9 @@ public struct ExternalControllerTelemetry: Sendable, Equatable {
     public var lineCurrentAmps: Double?
     public var phaseACurrentAmps: Double?
     public var phaseCCurrentAmps: Double?
+    /// FOC d-axis actual current (weak-field / flux current). Signed: negative = field weakening.
+    /// Currently available from APT drivers (`idActRaw / 10`); nil when the protocol does not report it.
+    public var weakFieldCurrentAmps: Double?
     public var batteryPercent: Int?
     public var controllerTempC: Int?
     public var motorTempC: Int?
@@ -488,6 +491,7 @@ public struct ExternalControllerTelemetry: Sendable, Equatable {
         lineCurrentAmps = nil
         phaseACurrentAmps = nil
         phaseCCurrentAmps = nil
+        weakFieldCurrentAmps = nil
         batteryPercent = nil
         controllerTempC = nil
         motorTempC = nil

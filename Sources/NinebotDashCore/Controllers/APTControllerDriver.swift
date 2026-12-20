@@ -1262,6 +1262,8 @@ public final class APTControllerDriver: ExternalControllerDriver {
             telemetry.controllerTempC = sample.mosfetTempC
             telemetry.motorTempC = sample.motorTempC
             telemetry.phaseACurrentAmps = sample.phaseCurrentAmps
+            // APT reports the FOC d-axis actual current in 0.1 A units (negative = field weakening).
+            telemetry.weakFieldCurrentAmps = Double(sample.idActRaw) / 10.0
             if let g = sample.gear {
                 telemetry.gear = g
             }
@@ -1326,6 +1328,7 @@ public final class APTControllerDriver: ExternalControllerDriver {
             let brakeActive = ((f[9] & 0x08) != 0) || ((f[17] & 0x06) != 0)
             let nowError = APTLegacyCodec.u16LE(f, 19)
             let iqAct = APTLegacyCodec.sm16LE(f, 21)
+            let idAct = APTLegacyCodec.sm16LE(f, 25)
             let gear = Int(f[30]) - 2
 
             telemetry.packVoltageVolts = volts
@@ -1347,6 +1350,7 @@ public final class APTControllerDriver: ExternalControllerDriver {
             telemetry.brakeActive = brakeActive
             telemetry.faultFlags = nowError
             telemetry.phaseACurrentAmps = Double(abs(iqAct))
+            telemetry.weakFieldCurrentAmps = Double(idAct) / 10.0
             telemetry.gear = gear
             telemetry.lastUpdatedAt = now
 

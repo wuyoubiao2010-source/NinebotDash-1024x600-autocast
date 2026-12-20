@@ -50,6 +50,16 @@ public enum TelemetrySourceArbiter {
         let activeControllerConnected = controllerEnabled && controllerConnected
         snap.bleConnected = activeControllerConnected || ninebotConnected
 
+        // Electrical readout is independent of which source owns speed: show live controller
+        // currents whenever the controller link is enabled and connected.
+        snap.controllerCurrents = activeControllerConnected
+            ? ControllerCurrentReading(
+                busAmps: controllerTelemetry.lineCurrentAmps,
+                phaseAmps: controllerTelemetry.phaseACurrentAmps,
+                weakFieldAmps: controllerTelemetry.weakFieldCurrentAmps
+            )
+            : ControllerCurrentReading()
+
         let freshNinebot = ninebotConnected ? ninebotTelemetry.freshReadings(at: nowUptime) : VehicleBLETelemetry()
 
         // Preserve Ninebot-specific vehicle metadata (main power/lock state, preferred range, TPMS,

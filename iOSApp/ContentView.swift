@@ -2461,6 +2461,14 @@ private struct SettingsSheet: View {
                         }
                         .padding(.vertical, 4)
                     }
+                    Toggle(isOn: $controller.showCurrentReadout) {
+                        SettingsLabel(
+                            title: "控制器电流显示",
+                            subtitle: "投屏时左下角显示母线、相线与弱磁电流；弱磁电流仅支持 APT 控制器，其他控制器显示 --",
+                            icon: "bolt.fill",
+                            tint: DS.blue
+                        )
+                    }
                     Toggle(isOn: $controller.brakeBarEnabled) {
                         SettingsLabel(
                             title: "刹车闪烁灯带",

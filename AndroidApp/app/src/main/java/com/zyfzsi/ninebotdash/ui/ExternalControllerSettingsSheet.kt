@@ -416,6 +416,15 @@ fun ExternalControllerSettingsSheet(
                                 fontFamily = FontFamily.Monospace
                             )
                         }
+                        if (cfg.kind.isAPTVariant) {
+                            val weak = t.weakFieldCurrentAmps?.let { String.format(Locale.US, "%+.1f A", it) } ?: "--"
+                            Text(
+                                "弱磁电流 $weak（d 轴实际值，负值=弱磁）",
+                                color = DashColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                         if (cfg.kind == ExternalControllerKind.APT_AUTO && freshSpeed != null && t.detectedProtocolLabel != null) {
                             Text(
                                 "实时协议 ${t.detectedProtocolLabel}",

@@ -5,6 +5,7 @@
 package com.zyfzsi.ninebotdash.core.controller
 
 import com.zyfzsi.ninebotdash.core.ble.VehicleBLETelemetry
+import com.zyfzsi.ninebotdash.core.telemetry.ControllerCurrentReading
 import com.zyfzsi.ninebotdash.core.telemetry.NinebotRangeMode
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySource
@@ -58,7 +59,15 @@ object TelemetrySourceArbiter {
         lastHistoryUptimeSec: Double
     ): Result {
         val activeControllerConnected = controllerEnabled && controllerConnected
-        var snap = baseGpsSnapshot.copy(bleConnected = activeControllerConnected || ninebotConnected)
+        var snap = baseGpsSnapshot.copy(
+            bleConnected = activeControllerConnected || ninebotConnected,
+            // Electrical readout follows the controller link, independent of speed source.
+            controllerCurrents = if (activeControllerConnected) ControllerCurrentReading(
+                busAmps = controllerTelemetry.lineCurrentAmps,
+                phaseAmps = controllerTelemetry.phaseACurrentAmps,
+                weakFieldAmps = controllerTelemetry.weakFieldCurrentAmps
+            ) else ControllerCurrentReading()
+        )
         var nextHistoryUptime = lastHistoryUptimeSec
         val freshNinebot = if (ninebotConnected) ninebotTelemetry.freshReadings(nowUptimeSec) else VehicleBLETelemetry()
 

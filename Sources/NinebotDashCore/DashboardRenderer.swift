@@ -619,6 +619,7 @@ public final class DashboardRenderer {
                 )
             }
             drawWeatherAlertBanner(canvas: canvas, s: effectiveSnapshot)
+            drawControllerCurrentReadout(canvas: canvas, s: effectiveSnapshot)
 
             if needsZeehoViewport || needsLegacyViewport {
                 canvas.restore()
@@ -803,6 +804,7 @@ public final class DashboardRenderer {
             )
             // Shared rain alert strip on top of every theme (Spec §3.4).
             drawWeatherAlertBanner(canvas: canvas, s: effectiveSnapshot)
+            drawControllerCurrentReadout(canvas: canvas, s: effectiveSnapshot)
 
             if needsZeehoViewport || needsLegacyViewport {
                 canvas.restore()

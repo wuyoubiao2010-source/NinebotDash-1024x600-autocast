@@ -1,0 +1,136 @@
+// Copyright (c) 2026 Fancy (zyfzsi) <https://github.com/zyfzsi/NinebotDash>
+// SPDX-License-Identifier: GPL-3.0-only
+// Licensed under the GNU General Public License v3.0 with additional terms under Section 7 (see NOTICE).
+// Added 2026-12-20: bus / phase / weak-field current readout tests.
+
+import XCTest
+@testable import NinebotDashCore
+
+final class ControllerCurrentReadoutTests: XCTestCase {
+    func testAPTNewProtocolMapsWeakFieldCurrent() {
+        let frame = MockAPTFrameBuilder.buildA8RealtimeFrame(
+            prefixBytes: [0x24, 0x01],
+            littleEndian: false,
+            voltageVolts: 76.8,
+            busCurrentAmps: 17.4,
+            rpm: 600,
+            mosTempC: 48,
+            motorTempC: 72,
+            phasePeakAmps: 0.0,
+            throttleVolts: 2.15,
+            gear: 3,
+            iqRefRaw: 900,
+            iqActRaw: -855,
+            idRefRaw: -120,
+            idActRaw: -115,
+            appendNewline: false
+        )
+        let driver = APTControllerDriver(kind: .aptA8)
+        var telemetry = ExternalControllerTelemetry()
+        let cfg = ExternalControllerConfig(kind: .aptA8)
+        let res = driver.ingestNotification(
+            frame + Data("\r\n".utf8), into: &telemetry,
+            config: cfg, now: Date(), uptime: 29.0
+        )
+        XCTAssertEqual(res.validFrames, 1)
+        XCTAssertEqual(telemetry.lineCurrentAmps ?? 0, 17.4, accuracy: 0.1)
+        XCTAssertEqual(telemetry.phaseACurrentAmps ?? 0, 85.5, accuracy: 0.1)
+        // APT d-axis actual current is encoded in 0.1 A units; -115 -> -11.5 A (field weakening).
+        XCTAssertEqual(telemetry.weakFieldCurrentAmps ?? 0, -11.5, accuracy: 0.05)
+    }
+
+    func testAPTLegacyMapsWeakFieldCurrent() {
+        var frame = MockAPTFrameBuilder.buildLegacyRealtimeFrame(
+            head: 0xDF,
+            voltageVolts: 72.0,
+            busCurrentAmps: 12.5,
+            rpm: 320,
+            mosTempC: 45,
+            motorTempC: 55,
+            iqAct: 40
+        )
+        // Legacy idAct occupies off+25/26 as signed 16-bit little endian, 0.1 A per unit.
+        let idRaw = UInt16(bitPattern: Int16(-95))
+        frame[25] = UInt8(idRaw & 0xFF)
+        frame[26] = UInt8(idRaw >> 8)
+
+        let driver = APTControllerDriver(kind: .aptLegacy)
+        var telemetry = ExternalControllerTelemetry()
+        let cfg = ExternalControllerConfig(kind: .aptLegacy)
+        // First three legacy frames are warmup; the fourth updates live telemetry.
+        let res = driver.ingestNotification(
+            frame + frame + frame + frame, into: &telemetry,
+            config: cfg, now: Date(), uptime: 12.0
+        )
+        XCTAssertGreaterThanOrEqual(res.validFrames, 4)
+        XCTAssertEqual(telemetry.lineCurrentAmps ?? 0, 12.5, accuracy: 0.1)
+        XCTAssertEqual(telemetry.weakFieldCurrentAmps ?? 0, -9.5, accuracy: 0.05)
+    }
+
+    func testArbiterFillsCurrentReadoutWhenControllerConnected() {
+        var ctrl = ExternalControllerTelemetry()
+        ctrl.lineCurrentAmps = 18.5
+        ctrl.phaseACurrentAmps = 42.0
+        ctrl.weakFieldCurrentAmps = -9.5
+        var history: [Double] = []
+        var lastAt: TimeInterval = 0
+        let res = TelemetrySourceArbiter.merge(
+            baseGpsSnapshot: TelemetrySnapshot(showCurrentReadout: true),
+            nowUptime: 10,
+            preferNinebotBLE: false,
+            ninebotConnected: false,
+            ninebotTelemetry: VehicleBLETelemetry(),
+            ninebotSpeedHz: 0,
+            controllerEnabled: true,
+            useControllerSpeed: false,
+            controllerConnected: true,
+            controllerTelemetry: ctrl,
+            controllerSpeedHz: 5,
+            speedHistory: &history,
+            lastHistoryUptime: &lastAt
+        )
+        XCTAssertTrue(res.snapshot.showCurrentReadout)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? 0, 18.5, accuracy: 0.01)
+        XCTAssertEqual(res.snapshot.controllerCurrents.phaseAmps ?? 0, 42.0, accuracy: 0.01)
+        XCTAssertEqual(res.snapshot.controllerCurrents.weakFieldAmps ?? 0, -9.5, accuracy: 0.01)
+        XCTAssertTrue(res.snapshot.controllerCurrents.hasAnyValue)
+
+        var emptyHistory: [Double] = []
+        var emptyAt: TimeInterval = 0
+        let offline = TelemetrySourceArbiter.merge(
+            baseGpsSnapshot: TelemetrySnapshot(showCurrentReadout: true),
+            nowUptime: 11,
+            preferNinebotBLE: false,
+            ninebotConnected: false,
+            ninebotTelemetry: VehicleBLETelemetry(),
+            ninebotSpeedHz: 0,
+            controllerEnabled: true,
+            useControllerSpeed: false,
+            controllerConnected: false,
+            controllerTelemetry: ctrl,
+            controllerSpeedHz: 0,
+            speedHistory: &emptyHistory,
+            lastHistoryUptime: &emptyAt
+        )
+        XCTAssertFalse(offline.snapshot.controllerCurrents.hasAnyValue)
+    }
+
+    func testClearLiveReadingsRemovesWeakFieldCurrent() {
+        var tel = ExternalControllerTelemetry()
+        tel.lineCurrentAmps = 10
+        tel.phaseACurrentAmps = 20
+        tel.weakFieldCurrentAmps = -7
+        tel.clearLiveReadings()
+        XCTAssertNil(tel.weakFieldCurrentAmps)
+        XCTAssertNil(tel.lineCurrentAmps)
+        XCTAssertNil(tel.phaseACurrentAmps)
+    }
+
+    func testCurrentTextFormatting() {
+        let reading = ControllerCurrentReading(busAmps: -0.01, phaseAmps: 37.16, weakFieldAmps: nil)
+        XCTAssertEqual(reading.busText, "0.0A")
+        XCTAssertEqual(reading.phaseText, "37.2A")
+        XCTAssertEqual(reading.weakFieldText, "--")
+        XCTAssertEqual(ControllerCurrentReading.format(nil), "--")
+    }
+}

@@ -1226,6 +1226,8 @@ class APTControllerDriver(
                 motorRpm = rpm,
                 speedKmh = kmh,
                 phaseACurrentAmps = sample.phaseCurrentAmps,
+                // APT d-axis actual current in 0.1 A units (negative = field weakening).
+                weakFieldCurrentAmps = sample.idActRaw / 10.0,
                 packVoltageVolts = sample.voltageVolts,
                 lineCurrentAmps = sample.busCurrentAmps,
                 powerWatts = watts,
@@ -1297,6 +1299,7 @@ class APTControllerDriver(
             val brakeActive = ((f[9].toInt() and 0x08) != 0) || ((f[17].toInt() and 0x06) != 0)
             val nowError = APTLegacyCodec.u16LE(f, 19)
             val iqAct = APTLegacyCodec.sm16LE(f, 21)
+            val idAct = APTLegacyCodec.sm16LE(f, 25)
             val gear = (f[30].toInt() and 0xFF) - 2
 
             val (rpm, kmh) = computeSpeed(rawRpm, config)
@@ -1309,6 +1312,7 @@ class APTControllerDriver(
                 motorRpm = rpm,
                 speedKmh = kmh,
                 phaseACurrentAmps = abs(iqAct).toDouble(),
+                weakFieldCurrentAmps = idAct / 10.0,
                 packVoltageVolts = volts,
                 lineCurrentAmps = amps,
                 powerWatts = watts,

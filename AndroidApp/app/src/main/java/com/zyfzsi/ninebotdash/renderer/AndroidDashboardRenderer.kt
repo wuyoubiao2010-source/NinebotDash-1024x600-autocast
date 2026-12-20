@@ -24,6 +24,7 @@ import com.zyfzsi.ninebotdash.renderer.generated.ReactiveThemeState
 import com.zyfzsi.ninebotdash.renderer.generated.defaultNitroEffectIsFullyOpaque
 import com.zyfzsi.ninebotdash.renderer.generated.dispatchGeneratedNitroEffect
 import com.zyfzsi.ninebotdash.renderer.generated.dispatchGeneratedTheme
+import com.zyfzsi.ninebotdash.renderer.generated.drawControllerCurrentReadout
 import com.zyfzsi.ninebotdash.renderer.generated.drawDefaultNitroEffect
 import com.zyfzsi.ninebotdash.renderer.generated.drawKeepoutDebugOverlay
 import com.zyfzsi.ninebotdash.renderer.generated.drawWeatherAlertBanner
@@ -383,6 +384,7 @@ class AndroidDashboardRenderer(
             dispatchGeneratedTheme(theme, dashCanvas, powerFX, reactiveFX, effectiveSnapshot)
             // Shared rain alert strip on top of every theme (Spec §3.4).
             drawWeatherAlertBanner(dashCanvas, effectiveSnapshot)
+            drawControllerCurrentReadout(dashCanvas, effectiveSnapshot)
 
             if (needsZeehoViewport || needsLegacyViewport) {
                 dashCanvas.restore()
@@ -534,6 +536,7 @@ class AndroidDashboardRenderer(
                 FluxRuntime.drawFailSafeSpeedHUD(dashCanvas, effectiveSnapshot, store.lastRuntimeError(installId) ?: "主题加载失败")
             }
             drawWeatherAlertBanner(dashCanvas, effectiveSnapshot)
+            drawControllerCurrentReadout(dashCanvas, effectiveSnapshot)
 
             if (needsZeehoViewport || needsLegacyViewport) {
                 dashCanvas.restore()

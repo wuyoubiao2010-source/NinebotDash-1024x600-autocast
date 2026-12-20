@@ -1,0 +1,128 @@
+// Copyright (c) 2026 Fancy (zyfzsi) <https://github.com/zyfzsi/NinebotDash>
+// SPDX-License-Identifier: GPL-3.0-only
+// Licensed under the GNU General Public License v3.0 with additional terms under Section 7 (see NOTICE).
+// Added 2026-12-20: bus / phase / weak-field current readout tests.
+
+package com.zyfzsi.ninebotdash.core
+
+import com.zyfzsi.ninebotdash.core.ble.VehicleBLETelemetry
+import com.zyfzsi.ninebotdash.core.controller.APTControllerDriver
+import com.zyfzsi.ninebotdash.core.controller.ExternalControllerConfig
+import com.zyfzsi.ninebotdash.core.controller.ExternalControllerKind
+import com.zyfzsi.ninebotdash.core.controller.ExternalControllerTelemetry
+import com.zyfzsi.ninebotdash.core.controller.MockAPTFrameBuilder
+import com.zyfzsi.ninebotdash.core.controller.TelemetrySourceArbiter
+import com.zyfzsi.ninebotdash.core.telemetry.ControllerCurrentReading
+import com.zyfzsi.ninebotdash.core.telemetry.NinebotRangeMode
+import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ControllerCurrentReadoutTest {
+    @Test
+    fun aptNewProtocolMapsWeakFieldCurrent() {
+        val frame = MockAPTFrameBuilder.buildA8RealtimeFrame(
+            prefixBytes = byteArrayOf(0x24, 0x01),
+            littleEndian = false,
+            voltageVolts = 76.8,
+            busCurrentAmps = 17.4,
+            rpm = 600,
+            mosTempC = 48,
+            motorTempC = 72,
+            phasePeakAmps = 0.0,
+            throttleVolts = 2.15,
+            gear = 3,
+            iqRefRaw = 900,
+            iqActRaw = -855,
+            idRefRaw = -120,
+            idActRaw = -115,
+            appendNewline = false
+        )
+        val driver = APTControllerDriver(ExternalControllerKind.APT_A8)
+        val cfg = ExternalControllerConfig(kind = ExternalControllerKind.APT_A8)
+        val res = driver.ingestNotification(
+            chunk = frame + "\r\n".toByteArray(Charsets.US_ASCII),
+            current = ExternalControllerTelemetry(),
+            config = cfg,
+            nowMs = System.currentTimeMillis(),
+            uptimeSec = 29.0
+        )
+        assertEquals(1, res.validFrames)
+        assertEquals(17.4, res.telemetry.lineCurrentAmps ?: 0.0, 0.1)
+        assertEquals(85.5, res.telemetry.phaseACurrentAmps ?: 0.0, 0.1)
+        assertEquals(-11.5, res.telemetry.weakFieldCurrentAmps ?: 0.0, 0.05)
+    }
+
+    @Test
+    fun arbiterFillsCurrentReadoutWhenControllerConnected() {
+        val ctrl = ExternalControllerTelemetry(
+            lineCurrentAmps = 18.5,
+            phaseACurrentAmps = 42.0,
+            weakFieldCurrentAmps = -9.5
+        )
+        val history = mutableListOf<Double>()
+        val res = TelemetrySourceArbiter.merge(
+            baseGpsSnapshot = TelemetrySnapshot(showCurrentReadout = true),
+            nowUptimeSec = 10.0,
+            preferNinebotBLE = false,
+            ninebotConnected = false,
+            ninebotTelemetry = VehicleBLETelemetry(),
+            ninebotSpeedHz = 0.0,
+            ninebotRangeMode = NinebotRangeMode.STANDARD,
+            controllerEnabled = true,
+            useControllerSpeed = false,
+            controllerConnected = true,
+            controllerTelemetry = ctrl,
+            controllerSpeedHz = 5.0,
+            speedHistory = history,
+            lastHistoryUptimeSec = 0.0
+        )
+        assertTrue(res.snapshot.showCurrentReadout)
+        assertEquals(18.5, res.snapshot.controllerCurrents.busAmps ?: 0.0, 0.01)
+        assertEquals(42.0, res.snapshot.controllerCurrents.phaseAmps ?: 0.0, 0.01)
+        assertEquals(-9.5, res.snapshot.controllerCurrents.weakFieldAmps ?: 0.0, 0.01)
+        assertTrue(res.snapshot.controllerCurrents.hasAnyValue)
+
+        val offline = TelemetrySourceArbiter.merge(
+            baseGpsSnapshot = TelemetrySnapshot(showCurrentReadout = true),
+            nowUptimeSec = 11.0,
+            preferNinebotBLE = false,
+            ninebotConnected = false,
+            ninebotTelemetry = VehicleBLETelemetry(),
+            ninebotSpeedHz = 0.0,
+            ninebotRangeMode = NinebotRangeMode.STANDARD,
+            controllerEnabled = true,
+            useControllerSpeed = false,
+            controllerConnected = false,
+            controllerTelemetry = ctrl,
+            controllerSpeedHz = 0.0,
+            speedHistory = mutableListOf(),
+            lastHistoryUptimeSec = 0.0
+        )
+        assertFalse(offline.snapshot.controllerCurrents.hasAnyValue)
+    }
+
+    @Test
+    fun clearLiveReadingsRemovesWeakFieldCurrent() {
+        val cleared = ExternalControllerTelemetry(
+            lineCurrentAmps = 10.0,
+            phaseACurrentAmps = 20.0,
+            weakFieldCurrentAmps = -7.0
+        ).clearLiveReadings()
+        assertNull(cleared.weakFieldCurrentAmps)
+        assertNull(cleared.lineCurrentAmps)
+        assertNull(cleared.phaseACurrentAmps)
+    }
+
+    @Test
+    fun currentTextFormatting() {
+        val reading = ControllerCurrentReading(busAmps = -0.01, phaseAmps = 37.16, weakFieldAmps = null)
+        assertEquals("0.0A", reading.busText)
+        assertEquals("37.2A", reading.phaseText)
+        assertEquals("--", reading.weakFieldText)
+        assertEquals("--", ControllerCurrentReading.format(null))
+    }
+}

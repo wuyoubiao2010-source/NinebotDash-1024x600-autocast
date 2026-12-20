@@ -286,6 +286,10 @@ struct ExternalControllerSettingsView: View {
                             let mos = t.controllerTempC.map { "\($0)°C" } ?? "--"
                             Text("转速 \(rpm) | MOS \(mos)；母线电流 \(bus) | 相线电流 \(phase)")
                         }
+                        if cfg.kind.isAPTVariant {
+                            let weak = t.weakFieldCurrentAmps.map { String(format: "%+.1f A", $0) } ?? "--"
+                            Text("弱磁电流 \(weak)（d 轴实际值，负值=弱磁）")
+                        }
                         if cfg.kind == .aptAuto, speed != nil, let label = t.detectedProtocolLabel {
                             Text("实时协议 \(label)")
                         }

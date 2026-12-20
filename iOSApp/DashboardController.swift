@@ -526,6 +526,7 @@ private final class RenderPipeline {
                 lastHistoryUptime: &lastBLEHistoryAt
             )
             snap = arb.snapshot
+            snap.showCurrentReadout = showCurrentReadout
             rawBLESpeedForDiag = arb.rawDirectSpeedForDiag
             compensatedSpeedForDiag = arb.compensatedDirectSpeedForDiag
             bleSpeedAgeSec = arb.directSpeedAgeSec
@@ -1146,6 +1147,7 @@ private final class RenderPipeline {
                 lastHistoryUptime: &tempHistoryAt
             )
             snap = arb.snapshot
+            snap.showCurrentReadout = showCurrentReadout
             let bmsDevName: String? = {
                 if case .connected(let name) = bmsStateSnapshot { return name }
                 return curBmsCfg.deviceNameHint.isEmpty ? nil : curBmsCfg.deviceNameHint
@@ -2340,6 +2342,16 @@ final class DashboardController: ObservableObject {
         ))
     }
 
+    // MARK: - External controller current readout
+    /// Draws bus / phase / weak-field current from the connected controller on every theme.
+    @Published var showCurrentReadout: Bool = false {
+        didSet {
+            guard oldValue != showCurrentReadout else { return }
+            UserDefaults.standard.set(showCurrentReadout, forKey: "nd_show_current_readout")
+            appendLog("控制器电流显示已\(showCurrentReadout ? "开启" : "关闭")", category: "SYS")
+        }
+    }
+
     // MARK: - Braking side light bar settings
     /// Left/right blinking bars shown only while the braking beep is sounding.
     @Published var brakeBarEnabled: Bool = false {
@@ -2995,6 +3007,9 @@ final class DashboardController: ObservableObject {
         }
         if d.object(forKey: "nd_brake_beep_hold_sec") != nil {
             brakeBeepHoldSec = d.double(forKey: "nd_brake_beep_hold_sec")
+        }
+        if d.object(forKey: "nd_show_current_readout") != nil {
+            showCurrentReadout = d.bool(forKey: "nd_show_current_readout")
         }
         if d.object(forKey: "nd_brake_bar_enabled") != nil {
             brakeBarEnabled = d.bool(forKey: "nd_brake_bar_enabled")

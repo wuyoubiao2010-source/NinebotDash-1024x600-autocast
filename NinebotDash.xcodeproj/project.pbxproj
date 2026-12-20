@@ -101,6 +101,7 @@
 		BB87C4D68DDDA3740212D91A /* SixStarsTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 780DCDA027D1AE0986C7A62F /* SixStarsTheme.swift */; };
 		303D58C7BBC7ED0E786238A3 /* Studio4580012345Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33C5789066E95996E8B986F /* Studio4580012345Theme.swift */; };
 		F47E5AE6C3032CF79F1EEA9B /* WindlineTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */; };
+		A0FD39B3CDD8FBBB0B4C9CF4 /* ControllerCurrentReadout.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD2C9D7C5F6AB8BDF9B01C2 /* ControllerCurrentReadout.swift */; };
 		1A8FE7D0C8517FB8C1D0C544 /* CyberSportTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ED7DB15D19CA74C86361639 /* CyberSportTheme.swift */; };
 		C92F29BB7BC8A711019FA878 /* DashCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2491ACEBEA236A43FCAB3DE8 /* DashCanvas.swift */; };
 		4BAC09980D0C5A14191C613E /* DaylightCleanTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E66087741876E486DA29F46 /* DaylightCleanTheme.swift */; };
@@ -370,6 +371,7 @@
 		093FFAE6C9D8504D018ACE42 /* PocketArcadeTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PocketArcadeTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/PocketArcadeTheme.swift"; sourceTree = "<group>"; };
 		780DCDA027D1AE0986C7A62F /* SixStarsTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SixStarsTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/SixStarsTheme.swift"; sourceTree = "<group>"; };
 		C33C5789066E95996E8B986F /* Studio4580012345Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Studio4580012345Theme.swift"; path = "Sources/NinebotDashCore/Themes/Community/Studio4580012345Theme.swift"; sourceTree = "<group>"; };
+		CAD2C9D7C5F6AB8BDF9B01C2 /* ControllerCurrentReadout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ControllerCurrentReadout.swift"; path = "Sources/NinebotDashCore/Themes/ControllerCurrentReadout.swift"; sourceTree = "<group>"; };
 		227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindlineTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/WindlineTheme.swift"; sourceTree = "<group>"; };
 		4ED7DB15D19CA74C86361639 /* CyberSportTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CyberSportTheme.swift"; path = "Sources/NinebotDashCore/Themes/CyberSportTheme.swift"; sourceTree = "<group>"; };
 		2491ACEBEA236A43FCAB3DE8 /* DashCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DashCanvas.swift"; path = "Sources/NinebotDashCore/Themes/DashCanvas.swift"; sourceTree = "<group>"; };
@@ -643,6 +645,7 @@
 				6227E4CE1F04C9F0FE387E65 /* NitroBoostEngine.swift */,
 				ED5B0C4AD25488F5A07D0E9E /* SpeedFusionEngine.swift */,
 				36B9C9286C26D77A4F8DEB2E /* TelemetryModels.swift */,
+				CAD2C9D7C5F6AB8BDF9B01C2 /* ControllerCurrentReadout.swift */,
 				A0A1867D1569CDE0B3D61704 /* ThemeFavorites.swift */,
 				8DC62A2C5B198036F9015E19 /* ApexDialTheme.swift */,
 				C528A72D23F86217ED5ED5FE /* AuroraChordTheme.swift */,
@@ -1137,6 +1140,7 @@
 				BB87C4D68DDDA3740212D91A /* SixStarsTheme.swift in Sources */,
 				303D58C7BBC7ED0E786238A3 /* Studio4580012345Theme.swift in Sources */,
 				F47E5AE6C3032CF79F1EEA9B /* WindlineTheme.swift in Sources */,
+				A0FD39B3CDD8FBBB0B4C9CF4 /* ControllerCurrentReadout.swift in Sources */,
 				1A8FE7D0C8517FB8C1D0C544 /* CyberSportTheme.swift in Sources */,
 				C92F29BB7BC8A711019FA878 /* DashCanvas.swift in Sources */,
 				4BAC09980D0C5A14191C613E /* DaylightCleanTheme.swift in Sources */,
