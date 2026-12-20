@@ -2488,6 +2488,33 @@ private struct SettingsSheet: View {
                                 Text("左上").tag(2)
                                 Text("右上").tag(3)
                             }
+                            Text("位置微调（相对四角，可上下左右无级移动）")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            HStack {
+                                Text("左右")
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetX }, set: { controller.currentReadoutConfig.offsetX = $0 }), in: -0.45...0.45)
+                                Text(String(format: "%+.0f%%", controller.currentReadoutConfig.offsetX * 100))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("上下")
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetY }, set: { controller.currentReadoutConfig.offsetY = $0 }), in: -0.45...0.45)
+                                Text(String(format: "%+.0f%%", controller.currentReadoutConfig.offsetY * 100))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("文字大小")
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.textScale }, set: { controller.currentReadoutConfig.textScale = $0 }), in: 0.7...2.0)
+                                Text(String(format: "%.2f×", controller.currentReadoutConfig.textScale))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
                             HStack {
                                 Text("卡片大小")
                                 Slider(value: Binding(get: { controller.currentReadoutConfig.scale }, set: { controller.currentReadoutConfig.scale = $0 }), in: 0.6...2.0)

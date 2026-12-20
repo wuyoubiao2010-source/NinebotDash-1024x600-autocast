@@ -790,7 +790,10 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             showPhase = if (prefs.contains("nd_current_show_phase")) prefs.getBoolean("nd_current_show_phase", true) else true,
             showWeakField = if (prefs.contains("nd_current_show_weak")) prefs.getBoolean("nd_current_show_weak", true) else true,
             corner = prefs.getInt("nd_current_corner", 0).coerceIn(0, ControllerCurrentReadoutConfig.CORNER_COUNT - 1),
+            offsetX = if (prefs.contains("nd_current_offset_x")) prefs.getFloat("nd_current_offset_x", 0f).toDouble().coerceIn(-ControllerCurrentReadoutConfig.MAX_OFFSET, ControllerCurrentReadoutConfig.MAX_OFFSET) else 0.0,
+            offsetY = if (prefs.contains("nd_current_offset_y")) prefs.getFloat("nd_current_offset_y", 0f).toDouble().coerceIn(-ControllerCurrentReadoutConfig.MAX_OFFSET, ControllerCurrentReadoutConfig.MAX_OFFSET) else 0.0,
             scale = if (prefs.contains("nd_current_scale")) prefs.getFloat("nd_current_scale", 1f).toDouble() else 1.0,
+            textScale = if (prefs.contains("nd_current_text_scale")) prefs.getFloat("nd_current_text_scale", 1f).toDouble() else 1.0,
             opacity = if (prefs.contains("nd_current_opacity")) prefs.getFloat("nd_current_opacity", 0.8f).toDouble() else 0.80
         )
         val httpPreviewEnabled = prefs.getBoolean("nd_http_preview_enabled", false)
@@ -2194,18 +2197,26 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         appendLog("控制器电流显示已${if (enabled) "开启" else "关闭"}", "SYS")
     }
 
-    /** V1.9.0: update the full current-card presentation config and persist each field. */
+    /** V1.9.1: update the full current-card presentation config and persist each field. */
     fun setCurrentReadoutConfig(config: ControllerCurrentReadoutConfig) {
         if (_uiState.value.currentReadoutConfig == config) return
+        val safe = config.copy(
+            corner = config.corner.coerceIn(0, ControllerCurrentReadoutConfig.CORNER_COUNT - 1),
+            offsetX = config.offsetX.coerceIn(-ControllerCurrentReadoutConfig.MAX_OFFSET, ControllerCurrentReadoutConfig.MAX_OFFSET),
+            offsetY = config.offsetY.coerceIn(-ControllerCurrentReadoutConfig.MAX_OFFSET, ControllerCurrentReadoutConfig.MAX_OFFSET)
+        )
         prefs.edit()
-            .putBoolean("nd_current_show_bus", config.showBus)
-            .putBoolean("nd_current_show_phase", config.showPhase)
-            .putBoolean("nd_current_show_weak", config.showWeakField)
-            .putInt("nd_current_corner", config.corner.coerceIn(0, ControllerCurrentReadoutConfig.CORNER_COUNT - 1))
-            .putFloat("nd_current_scale", config.scale.toFloat())
-            .putFloat("nd_current_opacity", config.opacity.toFloat())
+            .putBoolean("nd_current_show_bus", safe.showBus)
+            .putBoolean("nd_current_show_phase", safe.showPhase)
+            .putBoolean("nd_current_show_weak", safe.showWeakField)
+            .putInt("nd_current_corner", safe.corner)
+            .putFloat("nd_current_offset_x", safe.offsetX.toFloat())
+            .putFloat("nd_current_offset_y", safe.offsetY.toFloat())
+            .putFloat("nd_current_scale", safe.scale.toFloat())
+            .putFloat("nd_current_text_scale", safe.textScale.toFloat())
+            .putFloat("nd_current_opacity", safe.opacity.toFloat())
             .apply()
-        _uiState.update { it.copy(currentReadoutConfig = config) }
+        _uiState.update { it.copy(currentReadoutConfig = safe) }
     }
 
     /** V1.8.6 cast power-saving master switch: lowers GPS/IMU sensor rates. */

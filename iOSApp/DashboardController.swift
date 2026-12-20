@@ -2371,7 +2371,10 @@ final class DashboardController: ObservableObject {
             d.set(currentReadoutConfig.showPhase, forKey: "nd_current_show_phase")
             d.set(currentReadoutConfig.showWeakField, forKey: "nd_current_show_weak")
             d.set(currentReadoutConfig.corner, forKey: "nd_current_corner")
+            d.set(currentReadoutConfig.offsetX, forKey: "nd_current_offset_x")
+            d.set(currentReadoutConfig.offsetY, forKey: "nd_current_offset_y")
             d.set(currentReadoutConfig.scale, forKey: "nd_current_scale")
+            d.set(currentReadoutConfig.textScale, forKey: "nd_current_text_scale")
             d.set(currentReadoutConfig.opacity, forKey: "nd_current_opacity")
             pipeline.update(currentReadoutConfig: currentReadoutConfig)
         }
@@ -3040,7 +3043,10 @@ final class DashboardController: ObservableObject {
             || d.object(forKey: "nd_current_show_phase") != nil
             || d.object(forKey: "nd_current_show_weak") != nil
             || d.object(forKey: "nd_current_corner") != nil
+            || d.object(forKey: "nd_current_offset_x") != nil
+            || d.object(forKey: "nd_current_offset_y") != nil
             || d.object(forKey: "nd_current_scale") != nil
+            || d.object(forKey: "nd_current_text_scale") != nil
             || d.object(forKey: "nd_current_opacity") != nil {
             var cfg = ControllerCurrentReadoutConfig.default
             if d.object(forKey: "nd_current_show_bus") != nil { cfg.showBus = d.bool(forKey: "nd_current_show_bus") }
@@ -3049,7 +3055,14 @@ final class DashboardController: ObservableObject {
             if d.object(forKey: "nd_current_corner") != nil {
                 cfg.corner = max(0, min(ControllerCurrentReadoutConfig.cornerCount - 1, d.integer(forKey: "nd_current_corner")))
             }
+            if d.object(forKey: "nd_current_offset_x") != nil {
+                cfg.offsetX = max(-ControllerCurrentReadoutConfig.maxOffset, min(ControllerCurrentReadoutConfig.maxOffset, d.double(forKey: "nd_current_offset_x")))
+            }
+            if d.object(forKey: "nd_current_offset_y") != nil {
+                cfg.offsetY = max(-ControllerCurrentReadoutConfig.maxOffset, min(ControllerCurrentReadoutConfig.maxOffset, d.double(forKey: "nd_current_offset_y")))
+            }
             if d.object(forKey: "nd_current_scale") != nil { cfg.scale = d.double(forKey: "nd_current_scale") }
+            if d.object(forKey: "nd_current_text_scale") != nil { cfg.textScale = d.double(forKey: "nd_current_text_scale") }
             if d.object(forKey: "nd_current_opacity") != nil { cfg.opacity = d.double(forKey: "nd_current_opacity") }
             currentReadoutConfig = cfg
         }

@@ -21,8 +21,9 @@ import com.zyfzsi.ninebotdash.renderer.*
 // Auto-synced to Android Kotlin via `Tools/sync_themes.py`.
 // Drawn by BOTH renderers right after the active theme, so every theme gets the same
 // electrical readout (bus / phase / weak-field) without touching theme files.
-// Visibility, fields, corner, scale and opacity are all driven by the snapshot config;
-// the drawing itself is stateless. `--` stands for a field the protocol does not report.
+// Visibility, fields, corner, fine offset, scale, text scale and opacity are all driven
+// by the snapshot config; the drawing itself is stateless. `--` stands for a field the
+// protocol does not report.
 
 /// Compact translucent card showing user-selected controller currents.
 fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
@@ -52,8 +53,13 @@ fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
 
     val sp = canvas.screen
     val scale = dClamp(cfg.scale, 0.6, 2.0)
-    val h = dClamp(sp.height * 0.17, 44.0, 76.0) * scale
-    val w = dMax(dClamp(sp.width * 0.36, 196.0, 308.0) * scale, nf * 66.0)
+    val textScale = dClamp(cfg.textScale, 0.7, 2.0)
+    val baseH = dClamp(sp.height * 0.17, 44.0, 76.0) * scale
+    // Text grows independently; the card grows so labels/values never clip.
+    val labelSize = dClamp(baseH * 0.25, 11.0, 17.0) * textScale
+    val valueSize = dClamp(baseH * 0.34, 14.0, 23.0) * textScale
+    val h = dMax(baseH, valueSize * 2.4)
+    val w = dMax(dClamp(sp.width * 0.36, 196.0, 308.0) * scale, nf * dMax(66.0, valueSize * 3.0))
 
     // Corner: 0 lower-left, 1 lower-right, 2 upper-left, 3 upper-right.
     val pad = 10.0
@@ -65,12 +71,21 @@ fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
     if (cfg.corner == 2 || cfg.corner == 3) {
         y = sp.topInset + pad
     }
-    if (y < sp.topInset + 8.0) {
-        return
-    }
-    if (x + w > sp.width - sp.rightInset - 6.0) {
-        return
-    }
+
+    // Fine offset: continuous horizontal / vertical nudge from the corner anchor.
+    val maxOff = 0.45
+    val offX = dClamp(cfg.offsetX, -maxOff, maxOff) * sp.width
+    val offY = dClamp(cfg.offsetY, -maxOff, maxOff) * sp.height
+    x = x + offX
+    y = y + offY
+
+    // Clamp inside the safe area so a large nudge never pushes the card off screen.
+    val minX = sp.leftInset + 4.0
+    val maxX = sp.width - sp.rightInset - w - 4.0
+    x = dClamp(x, minX, dMax(minX, maxX))
+    val minY = sp.topInset + 4.0
+    val maxY = sp.height - sp.bottomInset - h - 4.0
+    y = dClamp(y, minY, dMax(minY, maxY))
 
     val alpha = dClamp(cfg.opacity, 0.15, 1.0)
     canvas.save()
@@ -81,8 +96,6 @@ fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
 
     val gap = dMax(8.0, h * 0.12)
     val colW = (w - gap * 2.0) / nf
-    val labelSize = dClamp(h * 0.25, 11.0, 17.0)
-    val valueSize = dClamp(h * 0.34, 14.0, 23.0)
     val labelY = y + h * 0.34
     val valueY = y + h * 0.76
     val dim = rgba(150.0, 172.0, 196.0, 0.92)

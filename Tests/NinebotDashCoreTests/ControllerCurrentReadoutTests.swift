@@ -140,20 +140,43 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertTrue(def.showPhase)
         XCTAssertTrue(def.showWeakField)
         XCTAssertEqual(def.corner, 0)
+        XCTAssertEqual(def.offsetX, 0.0)
+        XCTAssertEqual(def.offsetY, 0.0)
         XCTAssertEqual(def.scale, 1.0)
+        XCTAssertEqual(def.textScale, 1.0)
         XCTAssertEqual(def.opacity, 0.80)
         XCTAssertEqual(ControllerCurrentReadoutConfig.cornerCount, 4)
+        XCTAssertEqual(ControllerCurrentReadoutConfig.maxOffset, 0.45)
 
         var cfg = ControllerCurrentReadoutConfig.default
         cfg.showBus = false
         cfg.showWeakField = false
         cfg.corner = 3
+        cfg.offsetX = -0.25
+        cfg.offsetY = 0.35
         cfg.scale = 1.5
+        cfg.textScale = 1.6
         cfg.opacity = 0.4
         XCTAssertFalse(cfg.showBus)
         XCTAssertTrue(cfg.showPhase)
         XCTAssertFalse(cfg.showWeakField)
         XCTAssertEqual(cfg.corner, 3)
+        XCTAssertEqual(cfg.offsetX, -0.25)
+        XCTAssertEqual(cfg.offsetY, 0.35)
+        XCTAssertEqual(cfg.textScale, 1.6)
+    }
+
+    func testFineOffsetAndTextScaleSurviveSnapshotCopy() {
+        var cfg = ControllerCurrentReadoutConfig.default
+        cfg.offsetX = 0.4
+        cfg.offsetY = -0.3
+        cfg.textScale = 1.8
+        var snap = TelemetrySnapshot(showCurrentReadout: true, currentReadoutConfig: cfg)
+        snap.maxScaleKmh = 25.0
+        let derived = snap.withDashboardSpeedLimit()
+        XCTAssertEqual(derived.currentReadoutConfig.offsetX, 0.4)
+        XCTAssertEqual(derived.currentReadoutConfig.offsetY, -0.3)
+        XCTAssertEqual(derived.currentReadoutConfig.textScale, 1.8)
     }
 
     func testSelectedFieldValueFlags() {

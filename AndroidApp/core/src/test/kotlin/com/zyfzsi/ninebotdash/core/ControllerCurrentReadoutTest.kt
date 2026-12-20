@@ -134,15 +134,32 @@ class ControllerCurrentReadoutTest {
         assertTrue(def.showPhase)
         assertTrue(def.showWeakField)
         assertEquals(0, def.corner)
+        assertEquals(0.0, def.offsetX, 0.0)
+        assertEquals(0.0, def.offsetY, 0.0)
         assertEquals(1.0, def.scale, 0.0)
+        assertEquals(1.0, def.textScale, 0.0)
         assertEquals(0.80, def.opacity, 0.0)
         assertEquals(4, ControllerCurrentReadoutConfig.CORNER_COUNT)
+        assertEquals(0.45, ControllerCurrentReadoutConfig.MAX_OFFSET, 0.0)
 
-        val cfg = def.copy(showBus = false, showWeakField = false, corner = 3, scale = 1.5, opacity = 0.4)
+        val cfg = def.copy(showBus = false, showWeakField = false, corner = 3, offsetX = -0.25, offsetY = 0.35, scale = 1.5, textScale = 1.6, opacity = 0.4)
         assertFalse(cfg.showBus)
         assertTrue(cfg.showPhase)
         assertFalse(cfg.showWeakField)
         assertEquals(3, cfg.corner)
+        assertEquals(-0.25, cfg.offsetX, 0.0)
+        assertEquals(0.35, cfg.offsetY, 0.0)
+        assertEquals(1.6, cfg.textScale, 0.0)
+    }
+
+    @Test
+    fun fineOffsetAndTextScaleSurviveSnapshotCopy() {
+        val cfg = ControllerCurrentReadoutConfig(offsetX = 0.4, offsetY = -0.3, textScale = 1.8)
+        val snap = TelemetrySnapshot(showCurrentReadout = true, currentReadoutConfig = cfg)
+        val copy = snap.copy(wallpaper = snap.wallpaper.copy(hasWallpaper = false))
+        assertEquals(0.4, copy.currentReadoutConfig.offsetX, 0.0)
+        assertEquals(-0.3, copy.currentReadoutConfig.offsetY, 0.0)
+        assertEquals(1.8, copy.currentReadoutConfig.textScale, 0.0)
     }
 
     @Test

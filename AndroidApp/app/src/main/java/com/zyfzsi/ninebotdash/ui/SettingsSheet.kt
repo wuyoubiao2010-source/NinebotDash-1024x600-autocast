@@ -393,6 +393,40 @@ fun SettingsSheet(
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
+                            "位置微调（相对四角，可上下左右无级移动）",
+                            color = DashColors.TextSecondary, fontSize = 11.sp
+                        )
+                        Text(
+                            "左右  ${String.format(Locale.US, "%+.0f", cfg.offsetX * 100)}%",
+                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = cfg.offsetX.toFloat(),
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetX = it.toDouble())) },
+                            valueRange = -0.45f..0.45f,
+                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        )
+                        Text(
+                            "上下  ${String.format(Locale.US, "%+.0f", cfg.offsetY * 100)}%",
+                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = cfg.offsetY.toFloat(),
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetY = it.toDouble())) },
+                            valueRange = -0.45f..0.45f,
+                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        )
+                        Text(
+                            "文字大小  ${String.format(Locale.US, "%.2f", cfg.textScale)}×",
+                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = cfg.textScale.toFloat(),
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(textScale = it.toDouble())) },
+                            valueRange = 0.7f..2.0f,
+                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        )
+                        Text(
                             "卡片大小  ${String.format(Locale.US, "%.2f", cfg.scale)}×",
                             color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                         )

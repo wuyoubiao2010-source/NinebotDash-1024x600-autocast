@@ -624,7 +624,13 @@ public struct ControllerCurrentReadoutConfig: Equatable, Sendable {
     public var showPhase: Bool
     public var showWeakField: Bool
     public var corner: Int
+    /// Fine position tuning relative to the corner anchor, in screen fractions (-0.45...0.45).
+    /// Negative X moves left, positive X moves right; negative Y moves up, positive Y moves down.
+    public var offsetX: Double
+    public var offsetY: Double
     public var scale: Double
+    /// Text size multiplier for labels and values (0.7...2.0). Card grows to fit.
+    public var textScale: Double
     public var opacity: Double
 
     public init(
@@ -632,19 +638,27 @@ public struct ControllerCurrentReadoutConfig: Equatable, Sendable {
         showPhase: Bool = true,
         showWeakField: Bool = true,
         corner: Int = 0,
+        offsetX: Double = 0.0,
+        offsetY: Double = 0.0,
         scale: Double = 1.0,
+        textScale: Double = 1.0,
         opacity: Double = 0.80
     ) {
         self.showBus = showBus
         self.showPhase = showPhase
         self.showWeakField = showWeakField
         self.corner = corner
+        self.offsetX = offsetX
+        self.offsetY = offsetY
         self.scale = scale
+        self.textScale = textScale
         self.opacity = opacity
     }
 
     public static let `default` = ControllerCurrentReadoutConfig()
     public static let cornerCount = 4
+    /// Maximum absolute fine offset as a fraction of the screen width/height.
+    public static let maxOffset = 0.45
 }
 
 /// Applies the 25 km/h display setting to a single speed reading.

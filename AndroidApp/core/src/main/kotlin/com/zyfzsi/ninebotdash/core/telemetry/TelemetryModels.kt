@@ -408,12 +408,16 @@ data class ControllerCurrentReadoutConfig(
     val showPhase: Boolean = true,
     val showWeakField: Boolean = true,
     val corner: Int = 0,
+    val offsetX: Double = 0.0,
+    val offsetY: Double = 0.0,
     val scale: Double = 1.0,
+    val textScale: Double = 1.0,
     val opacity: Double = 0.80
 ) {
     companion object {
         val DEFAULT = ControllerCurrentReadoutConfig()
         const val CORNER_COUNT = 4
+        const val MAX_OFFSET = 0.45
     }
 }
 
