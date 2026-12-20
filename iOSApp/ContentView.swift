@@ -2525,7 +2525,7 @@ private struct SettingsSheet: View {
                             }
                             HStack {
                                 Text("透明度")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.opacity }, set: { controller.currentReadoutConfig.opacity = $0 }), in: 0.15...1.0)
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.opacity }, set: { controller.currentReadoutConfig.opacity = $0 }), in: 0.0...1.0)
                                 Text(String(format: "%.0f%%", controller.currentReadoutConfig.opacity * 100))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)

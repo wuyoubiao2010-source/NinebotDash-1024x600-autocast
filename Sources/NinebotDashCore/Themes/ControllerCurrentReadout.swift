@@ -74,7 +74,7 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
     let maxY = sp.height - sp.bottomInset - h - 4.0
     y = dClamp(y, minY, dMax(minY, maxY))
 
-    let alpha = dClamp(cfg.opacity, 0.15, 1.0)
+    let alpha = dClamp(cfg.opacity, 0.0, 1.0)
     canvas.save()
     canvas.clipOutKeepouts()
 
@@ -85,8 +85,8 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
     let colW = (w - gap * 2.0) / nf
     let labelY = y + h * 0.34
     let valueY = y + h * 0.76
-    let dim = rgba(150.0, 172.0, 196.0, 0.92)
-    let bright = rgba(235.0, 248.0, 255.0, 1.0)
+    let dim = rgba(150.0, 172.0, 196.0, 0.92 * alpha)
+    let bright = rgba(235.0, 248.0, 255.0, alpha)
 
     var ci = 0.0
     if cfg.showBus {

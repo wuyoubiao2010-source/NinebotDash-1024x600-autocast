@@ -87,7 +87,7 @@ fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
     val maxY = sp.height - sp.bottomInset - h - 4.0
     y = dClamp(y, minY, dMax(minY, maxY))
 
-    val alpha = dClamp(cfg.opacity, 0.15, 1.0)
+    val alpha = dClamp(cfg.opacity, 0.0, 1.0)
     canvas.save()
     canvas.clipOutKeepouts()
 
@@ -98,8 +98,8 @@ fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
     val colW = (w - gap * 2.0) / nf
     val labelY = y + h * 0.34
     val valueY = y + h * 0.76
-    val dim = rgba(150.0, 172.0, 196.0, 0.92)
-    val bright = rgba(235.0, 248.0, 255.0, 1.0)
+    val dim = rgba(150.0, 172.0, 196.0, 0.92 * alpha)
+    val bright = rgba(235.0, 248.0, 255.0, alpha)
 
     var ci = 0.0
     if (cfg.showBus) {

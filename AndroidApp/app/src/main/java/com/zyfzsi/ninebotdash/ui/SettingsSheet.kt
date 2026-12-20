@@ -443,7 +443,7 @@ fun SettingsSheet(
                         Slider(
                             value = cfg.opacity.toFloat(),
                             onValueChange = { onCurrentReadoutConfigChange(cfg.copy(opacity = it.toDouble())) },
-                            valueRange = 0.15f..1.0f,
+                            valueRange = 0.0f..1.0f,
                             colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
                         )
                     }
