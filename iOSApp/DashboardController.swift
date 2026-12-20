@@ -97,6 +97,8 @@ private final class RenderPipeline {
     /// Whether the braking beep is currently sounding (drives the blinking side light bars).
     private var brakeSoundActive: Bool = false
     private var brakeLightBarConfig = BrakeLightBarConfig()
+    /// Mirrors DashboardController.showCurrentReadout for frame generation.
+    private var showCurrentReadout: Bool = false
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
     private let batteryResolver = BatteryTelemetryResolver()
     private let streamer: NinebotStreamer
@@ -243,6 +245,7 @@ private final class RenderPipeline {
         motorWhineConfig: MotorWhineConfig? = nil,
         brakeBeepConfig: BrakeBeepConfig? = nil,
         brakeLightBarConfig: BrakeLightBarConfig? = nil,
+        showCurrentReadout: Bool? = nil,
         phoneDashboardProfile: DashScreenProfile? = nil,
         clearPhoneDashboardProfile: Bool = false
     ) {
@@ -285,6 +288,7 @@ private final class RenderPipeline {
             if let motorWhineConfig { self.motorWhineConfig = motorWhineConfig }
             if let brakeBeepConfig { self.brakeBeepConfig = brakeBeepConfig }
             if let brakeLightBarConfig { self.brakeLightBarConfig = brakeLightBarConfig }
+            if let showCurrentReadout { self.showCurrentReadout = showCurrentReadout }
         }
         if weatherAlertEnabled == false {
             weatherService.clear()
@@ -2348,6 +2352,7 @@ final class DashboardController: ObservableObject {
         didSet {
             guard oldValue != showCurrentReadout else { return }
             UserDefaults.standard.set(showCurrentReadout, forKey: "nd_show_current_readout")
+            pipeline.update(showCurrentReadout: showCurrentReadout)
             appendLog("控制器电流显示已\(showCurrentReadout ? "开启" : "关闭")", category: "SYS")
         }
     }
