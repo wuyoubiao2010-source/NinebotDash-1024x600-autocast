@@ -49,10 +49,10 @@ final class ControllerCurrentReadoutTests: XCTestCase {
             motorTempC: 55,
             iqAct: 40
         )
-        // Legacy idAct occupies off+25/26 as signed 16-bit little endian, 0.1 A per unit.
-        let idRaw = UInt16(bitPattern: Int16(-95))
-        frame[25] = UInt8(idRaw & 0xFF)
-        frame[26] = UInt8(idRaw >> 8)
+        // Legacy idAct occupies off+25/26 as sign-magnitude little endian, 0.1 A per unit.
+        // Byte 25 = magnitude (95 -> 9.5 A), byte 26 = 0x80 marks negative (field weakening).
+        frame[25] = 95
+        frame[26] = 0x80
 
         let driver = APTControllerDriver(kind: .aptLegacy)
         var telemetry = ExternalControllerTelemetry()
