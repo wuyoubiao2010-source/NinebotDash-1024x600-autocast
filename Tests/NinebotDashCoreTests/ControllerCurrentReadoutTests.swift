@@ -210,4 +210,29 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertEqual(effective.currentReadoutConfig.corner, 2)
         XCTAssertFalse(effective.currentReadoutConfig.showPhase)
     }
+
+    // MARK: - V1.9.6 battery SOC derived range
+
+    func testEstimatedRangeFromXiaohaSoc() {
+        let bat = ResolvedBatteryState(percent: 86, sourceKind: .xiaohaBLE)
+        XCTAssertEqual(bat.estimatedRangeKm, 43.0) // 86 * 0.5
+        XCTAssertEqual(ResolvedBatteryState.kmPerBatteryPercent, 0.5)
+    }
+
+    func testEstimatedRangeFromBmsSoc() {
+        let bat = ResolvedBatteryState(percent: 100, sourceKind: .smartBMS)
+        XCTAssertEqual(bat.estimatedRangeKm, 50.0)
+    }
+
+    func testEstimatedRangeExcludesNonPackSources() {
+        XCTAssertNil(ResolvedBatteryState(percent: 90, sourceKind: .vehicleBLE).estimatedRangeKm)
+        XCTAssertNil(ResolvedBatteryState(percent: 90, sourceKind: .voltageEstimated).estimatedRangeKm)
+        XCTAssertNil(ResolvedBatteryState(percent: 90, sourceKind: .demo).estimatedRangeKm)
+        XCTAssertNil(ResolvedBatteryState(percent: 90, sourceKind: .none).estimatedRangeKm)
+    }
+
+    func testEstimatedRangeRejectsZeroAndMissingSoc() {
+        XCTAssertNil(ResolvedBatteryState(percent: 0, sourceKind: .xiaohaBLE).estimatedRangeKm)
+        XCTAssertNil(ResolvedBatteryState(percent: nil, sourceKind: .smartBMS).estimatedRangeKm)
+    }
 }

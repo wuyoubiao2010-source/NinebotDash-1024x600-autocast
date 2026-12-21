@@ -3828,12 +3828,15 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             )
         }
 
+        // V1.9.6: derive range from real battery pack SOC (BMS / Xiaoha, 0.5 km per 1%);
+        // keep factory Ninebot BLE register range as fallback when no such readout exists.
         snap = snap.copy(
             vehicleBatteryPercent = resolvedBat.percent,
             vehicleBatteryVoltage = resolvedBat.voltageVolts,
             batterySourceKind = resolvedBat.sourceKind,
             batteryNominalVoltage = resolvedBat.nominalVoltage,
-            batteryIsEstimated = resolvedBat.isEstimated
+            batteryIsEstimated = resolvedBat.isEstimated,
+            vehicleRangeKm = resolvedBat.estimatedRangeKm ?: snap.vehicleRangeKm
         )
 
         val nbConnForNitro = !state.isDemoMode && bleClient.state.isConnected
@@ -5222,6 +5225,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             batterySourceKind = resolvedBat.sourceKind,
             batteryNominalVoltage = resolvedBat.nominalVoltage,
             batteryIsEstimated = resolvedBat.isEstimated,
+            // V1.9.6: BMS / Xiaoha SOC-derived range (0.5 km per 1%); BLE register fallback.
+            vehicleRangeKm = resolvedBat.estimatedRangeKm ?: snap.vehicleRangeKm,
             dashboardConnected = stats.isConnected,
             bleConnected = if (state.isDemoMode) false else bleClient.state.isConnected
         )

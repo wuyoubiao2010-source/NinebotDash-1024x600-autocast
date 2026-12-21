@@ -207,6 +207,19 @@ public struct ResolvedBatteryState: Sendable, Equatable {
         percent != nil || voltageVolts != nil
     }
 
+    /// V1.9.6: estimated remaining range derived from a real battery pack's SOC.
+    /// Rule: every 1% of state-of-charge equals `kmPerBatteryPercent` km (0.5 km).
+    /// Only BMS / Xiaoha broadcast battery sources feed this estimate. The factory
+    /// Ninebot BLE range register is kept as-is (fallback), and voltage-estimated
+    /// SOC is intentionally excluded because it is not a measured pack reading.
+    public static let kmPerBatteryPercent: Double = 0.5
+
+    public var estimatedRangeKm: Double? {
+        guard sourceKind == .smartBMS || sourceKind == .xiaohaBLE,
+              let p = percent, p > 0 else { return nil }
+        return Double(p) * Self.kmPerBatteryPercent
+    }
+
     /// Concise human-readable status summary for mobile app UI and diagnostic logs.
     public var summaryText: String {
         let pctPart: String? = percent.map { isEstimated ? "~\($0)%" : "\($0)%" }

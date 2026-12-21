@@ -589,6 +589,13 @@ private final class RenderPipeline {
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
 
+        // V1.9.6: derive remaining range from the real battery pack SOC reported by
+        // BMS / Xiaoha broadcast (0.5 km per 1%). Keep the factory Ninebot BLE
+        // register range as fallback when no such pack readout is available.
+        if let derived = resolvedBat.estimatedRangeKm {
+            snap.vehicleRangeKm = derived
+        }
+
         // Step dual-mode Nitro Boost engine (factory DIS 0x01:0x5E or cross-power algorithmic boost)
         let nbConnForNitro = !curDemo && bleClient.state.isConnected
         let freshNbForNitro = nbConnForNitro ? bleClient.telemetry.freshReadings(at: now) : VehicleBLETelemetry()
@@ -1186,6 +1193,10 @@ private final class RenderPipeline {
         snap.batterySourceKind = resolvedBat.sourceKind
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
+        // V1.9.6: BMS / Xiaoha SOC-derived range (0.5 km per 1%); BLE register fallback.
+        if let derived = resolvedBat.estimatedRangeKm {
+            snap.vehicleRangeKm = derived
+        }
         if !curDemo {
             let navStatusNow = navEngine.currentStatus
             let navSessionActive = navStatusNow == .planning

@@ -5,6 +5,8 @@
 
 package com.zyfzsi.ninebotdash.core
 
+import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
+import com.zyfzsi.ninebotdash.core.battery.ResolvedBatteryState
 import com.zyfzsi.ninebotdash.core.ble.VehicleBLETelemetry
 import com.zyfzsi.ninebotdash.core.controller.APTControllerDriver
 import com.zyfzsi.ninebotdash.core.controller.ExternalControllerConfig
@@ -188,5 +190,34 @@ class ControllerCurrentReadoutTest {
         assertEquals(cfg, copy.currentReadoutConfig)
         assertEquals(2, copy.currentReadoutConfig.corner)
         assertFalse(copy.currentReadoutConfig.showPhase)
+    }
+
+    // MARK: - V1.9.6 battery SOC derived range
+
+    @Test
+    fun estimatedRangeFromXiaohaSoc() {
+        val bat = ResolvedBatteryState(percent = 86, sourceKind = BatterySourceKind.XIAOHA_BLE)
+        assertEquals(43.0, bat.estimatedRangeKm!!, 0.0) // 86 * 0.5
+        assertEquals(0.5, ResolvedBatteryState.KM_PER_BATTERY_PERCENT, 0.0)
+    }
+
+    @Test
+    fun estimatedRangeFromBmsSoc() {
+        val bat = ResolvedBatteryState(percent = 100, sourceKind = BatterySourceKind.SMART_BMS)
+        assertEquals(50.0, bat.estimatedRangeKm!!, 0.0)
+    }
+
+    @Test
+    fun estimatedRangeExcludesNonPackSources() {
+        assertNull(ResolvedBatteryState(percent = 90, sourceKind = BatterySourceKind.VEHICLE_BLE).estimatedRangeKm)
+        assertNull(ResolvedBatteryState(percent = 90, sourceKind = BatterySourceKind.VOLTAGE_ESTIMATED).estimatedRangeKm)
+        assertNull(ResolvedBatteryState(percent = 90, sourceKind = BatterySourceKind.DEMO).estimatedRangeKm)
+        assertNull(ResolvedBatteryState(percent = 90, sourceKind = BatterySourceKind.NONE).estimatedRangeKm)
+    }
+
+    @Test
+    fun estimatedRangeRejectsZeroAndMissingSoc() {
+        assertNull(ResolvedBatteryState(percent = 0, sourceKind = BatterySourceKind.XIAOHA_BLE).estimatedRangeKm)
+        assertNull(ResolvedBatteryState(percent = null, sourceKind = BatterySourceKind.SMART_BMS).estimatedRangeKm)
     }
 }

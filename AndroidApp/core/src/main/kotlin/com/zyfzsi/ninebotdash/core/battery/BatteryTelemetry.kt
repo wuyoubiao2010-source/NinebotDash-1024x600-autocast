@@ -99,6 +99,21 @@ data class ResolvedBatteryState(
 ) {
     val hasAnyData: Boolean get() = percent != null || voltageVolts != null
 
+    /** V1.9.6: estimated range from a real battery pack SOC (every 1% = 0.5 km).
+     * Only BMS / Xiaoha sources feed the estimate; factory BLE register range is
+     * kept as fallback, and voltage-estimated SOC is excluded. */
+    val estimatedRangeKm: Double?
+        get() = if ((sourceKind == BatterySourceKind.SMART_BMS ||
+                     sourceKind == BatterySourceKind.XIAOHA_BLE) &&
+                    percent != null && percent!! > 0)
+            percent!! * KM_PER_BATTERY_PERCENT
+        else
+            null
+
+    companion object {
+        const val KM_PER_BATTERY_PERCENT: Double = 0.5
+    }
+
     val summaryText: String
         get() {
             val pctPart = percent?.let { if (isEstimated) "~$it%" else "$it%" }
