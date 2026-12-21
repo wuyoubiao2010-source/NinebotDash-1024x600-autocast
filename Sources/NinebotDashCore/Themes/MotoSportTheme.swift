@@ -1202,10 +1202,11 @@ private func drawMotoFullWidthBottomSpeedBand(
     // 5. Original Curved Quadratic-Bezier White Rising Spine + Glowing Crimson Redline Spine
     let whiteSpine = DashPath()
     whiteSpine.moveTo(lowStartX, lowTrackY)
-    whiteSpine.lineTo(kneeStartX - mWx(m, 8.0), lowTrackY)
-    whiteSpine.quadTo(kneeStartX, lowTrackY, kneeStartX + mWx(m, 6.0), lowTrackY - mHy(m, 12.0))
-    whiteSpine.lineTo(kneeEndX - mWx(m, 8.0), highTrackY + mHy(m, 12.0))
-    whiteSpine.quadTo(kneeEndX, highTrackY, kneeEndX + mWx(m, 8.0), highTrackY)
+    // V1.9.10: straighten the 10-20 ramp. The two rounded quadTo transitions made
+    // the middle of the slope look bent. Use a single straight diagonal from the
+    // low shelf to the high plateau, parallel to the slate ribbon edge.
+    whiteSpine.lineTo(kneeStartX, lowTrackY)
+    whiteSpine.lineTo(kneeEndX, highTrackY)
     whiteSpine.lineTo(orangeStartX - mWx(m, 3.0), highTrackY)
     canvas.strokePath(path: whiteSpine, color: pal.white, lineWidth: mLine(m, 5.0), cap: DashLineCap.butt, join: DashLineJoin.round, dash: nil)
 
