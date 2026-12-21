@@ -623,55 +623,94 @@ fun BatterySettingsSheet(
                 }
             }
 
-            // V1.9.7 续航计算设置
+            // V1.9.11 续航计算设置（动态续航 / 理论续航 二选一）
             DashCard {
                 Text("续航计算", color = DashColors.Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
+                // 动态续航（与理论续航互斥）
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("自定义续航计算", color = Color.White, fontSize = 13.5.sp)
-                        Text("关闭时每 1% 电量续航 2 km（如 86% → 172 km）", color = DashColors.TextSecondary, fontSize = 11.sp)
+                        Text("动态续航", color = Color.White, fontSize = 13.5.sp)
+                        Text("按最近 2 公里实际电耗动态计算", color = DashColors.TextSecondary, fontSize = 11.sp)
                     }
                     Switch(
-                        checked = cfg.customRangeRateEnabled,
-                        onCheckedChange = { onUpdateSettings(cfg.copy(customRangeRateEnabled = it), false) }
+                        checked = cfg.dynamicRangeEnabled,
+                        onCheckedChange = {
+                            onUpdateSettings(
+                                if (it) cfg.copy(dynamicRangeEnabled = true, customRangeRateEnabled = false)
+                                else cfg.copy(dynamicRangeEnabled = false),
+                                false
+                            )
+                        }
                     )
                 }
-                if (cfg.customRangeRateEnabled) {
+                if (cfg.dynamicRangeEnabled) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("以最近行驶 2 公里除以所消耗的百分比电量得出每 1% 电量续航系数，再乘以当前剩余电量得到剩余续航。仪表续航字段显示为「动态续航」。", color = DashColors.TextSecondary, fontSize = 11.sp)
+                }
+
+                Spacer(Modifier.height(10.dp))
+                // 理论续航（与动态续航互斥）
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("理论续航", color = Color.White, fontSize = 13.5.sp)
+                        Text("按固定 / 自定义系数计算", color = DashColors.TextSecondary, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = !cfg.dynamicRangeEnabled,
+                        onCheckedChange = { onUpdateSettings(cfg.copy(dynamicRangeEnabled = !it), false) }
+                    )
+                }
+                if (!cfg.dynamicRangeEnabled) {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("每 1% 电量续航", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        androidx.compose.material3.OutlinedTextField(
-                            value = rangeRateDraft,
-                            onValueChange = { rangeRateDraft = it },
-                            modifier = Modifier.width(90.dp),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            label = { Text("km", fontSize = 11.sp) },
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                color = Color.White,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp
-                            ),
-                            colors = dashTextFieldColors()
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("自定义续航系数", color = Color.White, fontSize = 13.sp)
+                            Text("关闭时每 1% 电量续航 2 km（如 86% → 172 km）", color = DashColors.TextSecondary, fontSize = 10.5.sp)
+                        }
+                        Switch(
+                            checked = cfg.customRangeRateEnabled,
+                            onCheckedChange = { onUpdateSettings(cfg.copy(customRangeRateEnabled = it), false) }
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Button(onClick = {
-                            val v = rangeRateDraft.trim().toDoubleOrNull()
-                            if (v != null && v >= 0.1 && v <= 20.0) {
-                                val clamped = v.coerceIn(0.1, 20.0)
-                                rangeRateDraft = if (abs(clamped - clamped.toInt()) < 0.05) clamped.toInt().toString()
-                                                 else String.format(Locale.US, "%.1f", clamped)
-                                onUpdateSettings(cfg.copy(rangeKmPerPercent = clamped), false)
-                            } else {
-                                rangeRateDraft = if (abs(cfg.rangeKmPerPercent - cfg.rangeKmPerPercent.toInt()) < 0.05)
-                                    cfg.rangeKmPerPercent.toInt().toString()
-                                else String.format(Locale.US, "%.1f", cfg.rangeKmPerPercent)
-                            }
-                        }) { Text("应用") }
+                    }
+                    if (cfg.customRangeRateEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text("每 1% 电量续航", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.OutlinedTextField(
+                                value = rangeRateDraft,
+                                onValueChange = { rangeRateDraft = it },
+                                modifier = Modifier.width(90.dp),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                label = { Text("km", fontSize = 11.sp) },
+                                textStyle = androidx.compose.ui.text.TextStyle(
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp
+                                ),
+                                colors = dashTextFieldColors()
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Button(onClick = {
+                                val v = rangeRateDraft.trim().toDoubleOrNull()
+                                if (v != null && v >= 0.1 && v <= 20.0) {
+                                    val clamped = v.coerceIn(0.1, 20.0)
+                                    rangeRateDraft = if (abs(clamped - clamped.toInt()) < 0.05) clamped.toInt().toString()
+                                                     else String.format(Locale.US, "%.1f", clamped)
+                                    onUpdateSettings(cfg.copy(rangeKmPerPercent = clamped), false)
+                                } else {
+                                    rangeRateDraft = if (abs(cfg.rangeKmPerPercent - cfg.rangeKmPerPercent.toInt()) < 0.05)
+                                        cfg.rangeKmPerPercent.toInt().toString()
+                                    else String.format(Locale.US, "%.1f", cfg.rangeKmPerPercent)
+                                }
+                            }) { Text("应用") }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("输入值代表每百分之一电量可行驶的公里数（0.1~20），点击「应用」后仪表续航按此计算。", color = DashColors.TextSecondary, fontSize = 11.sp)
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("输入值代表每百分之一电量可行驶的公里数（0.1~20），点击「应用」后仪表续航按此计算。续航仅取 BMS / 小哈广播的真实电量，无此读数时回退原厂蓝牙续航。", color = DashColors.TextSecondary, fontSize = 11.sp)
+                    Text("理论续航仅取 BMS / 小哈广播的真实电量，无此读数时回退原厂蓝牙续航；仪表续航字段显示为「理论续航」。", color = DashColors.TextSecondary, fontSize = 11.sp)
                 }
             }
             Spacer(Modifier.height(24.dp))

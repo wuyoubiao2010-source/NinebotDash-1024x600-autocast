@@ -690,7 +690,7 @@ private fun drawGearShiftLowerDeck(canvas: DashCanvas, ctx: DashThemeContext, st
                 val _opt5 = s.vehicleRangeKm
                 if (_opt5 != null) {
                     val rng = _opt5
-                    canvas.drawText( text = "续航 ${fmt1(dMax(0.0, rng))} km", x = rightR.maxX, y = row1Y, size = mSp(m, 16.5), weight = DashFontWeight.BOLD, color = withAlpha(pal.textSecondary, hudAlpha), align = DashTextAlign.RIGHT, monoDigits = true )
+                    canvas.drawText( text = "${s.rangeModeLabel} ${fmt1(dMax(0.0, rng))} km", x = rightR.maxX, y = row1Y, size = mSp(m, 16.5), weight = DashFontWeight.BOLD, color = withAlpha(pal.textSecondary, hudAlpha), align = DashTextAlign.RIGHT, monoDigits = true )
                 }
             }
         } else {

@@ -1258,7 +1258,7 @@ private func drawPureMapBottomTelemetry(
 
         let rightText: String
         if let rng = s.vehicleRangeKm {
-            rightText = "续航 \(fmt1(dMax(0.0, rng)))km"
+            rightText = "\(s.rangeModeLabel) \(fmt1(dMax(0.0, rng)))km"
         } else {
             rightText = "里程 \(fmt1(dMax(0.0, s.displayedTripDistanceKm)))km"
         }

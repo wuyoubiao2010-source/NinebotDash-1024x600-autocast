@@ -21,6 +21,7 @@ import com.zyfzsi.ninebotdash.core.battery.BatterySettingsConfig
 import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
 import com.zyfzsi.ninebotdash.core.battery.BatteryTelemetryResolver
 import com.zyfzsi.ninebotdash.core.battery.BatteryVoltagePlatform
+import com.zyfzsi.ninebotdash.core.battery.DynamicRangeEstimator
 import com.zyfzsi.ninebotdash.core.battery.ResolvedBatteryState
 import com.zyfzsi.ninebotdash.core.battery.XiaohaBatteryReading
 import com.zyfzsi.ninebotdash.core.ble.AccessoryScanResults
@@ -558,6 +559,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     private var lastAppliedGearPollingMode: NinebotGearPollingMode? = null
     private val bleSpeedHistory = ArrayList<Double>(64)
     private var lastBleHistoryUptime = 0.0
+    // V1.9.11: shared dynamic-range sampling window (recent km vs. SOC drop).
+    private val dynamicRangeEstimator = DynamicRangeEstimator()
     @Volatile
     private var lastRenderedSnapshot: TelemetrySnapshot? = null
     @Volatile
@@ -992,6 +995,25 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         prefs.edit().putString("nd_smart_bms_config", j.toString()).apply()
     }
 
+    /** V1.9.11: derive remaining range for the active mode, falling back to BLE register. */
+    private fun derivedRangeKm(
+        resolvedBat: ResolvedBatteryState,
+        cfg: BatterySettingsConfig,
+        distanceKm: Double
+    ): Double? {
+        if (resolvedBat.sourceKind != BatterySourceKind.SMART_BMS &&
+            resolvedBat.sourceKind != BatterySourceKind.XIAOHA_BLE) return null
+        val pct = resolvedBat.percent ?: return null
+        if (pct <= 0) return null
+        return if (cfg.dynamicRangeEnabled) {
+            dynamicRangeEstimator.record(distanceKm, pct.toDouble())
+            val coef = dynamicRangeEstimator.kmPerPercent(distanceKm, pct.toDouble()) ?: return null
+            pct * coef
+        } else {
+            resolvedBat.estimatedRangeKm(cfg.effectiveRangeKmPerPercent)
+        }
+    }
+
     private fun loadStoredBatterySettings(): BatterySettingsConfig = BatterySettingsConfig(
         xiaohaEnabled = prefs.getBoolean("nd_bat_xiaoha_enabled", false),
         xiaohaBoundPrefix = prefs.getString("nd_bat_xiaoha_prefix", null),
@@ -1003,7 +1025,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         forceVoltageSimulation = prefs.getBoolean("nd_bat_force_volt_sim", false),
         preferIntegratedSOC = prefs.getBoolean("nd_bat_prefer_integrated_soc", false),
         customRangeRateEnabled = prefs.getBoolean("nd_bat_custom_range_rate", false),
-        rangeKmPerPercent = prefs.getFloat("nd_bat_range_km_per_pct", 2f).toDouble()
+        rangeKmPerPercent = prefs.getFloat("nd_bat_range_km_per_pct", 2f).toDouble(),
+        dynamicRangeEnabled = prefs.getBoolean("nd_bat_dynamic_range", false)
     ).normalized()
 
     private fun observeP2pState() {
@@ -3491,6 +3514,9 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val clearXiaoha = (prev.xiaohaEnabled && !cfg.xiaohaEnabled) ||
             prev.xiaohaBoundPrefix != cfg.xiaohaBoundPrefix ||
             prev.xiaohaBoundDeviceID != cfg.xiaohaBoundDeviceID
+        if (prev.dynamicRangeEnabled != cfg.dynamicRangeEnabled) {
+            dynamicRangeEstimator.reset()
+        }
 
         prefs.edit()
             .putBoolean("nd_bat_xiaoha_enabled", cfg.xiaohaEnabled)
@@ -3504,6 +3530,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             .putBoolean("nd_bat_prefer_integrated_soc", cfg.preferIntegratedSOC)
             .putBoolean("nd_bat_custom_range_rate", cfg.customRangeRateEnabled)
             .putFloat("nd_bat_range_km_per_pct", cfg.rangeKmPerPercent.toFloat())
+            .putBoolean("nd_bat_dynamic_range", cfg.dynamicRangeEnabled)
             .apply()
 
         if (clearXiaoha) {
@@ -3841,8 +3868,9 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             batterySourceKind = resolvedBat.sourceKind,
             batteryNominalVoltage = resolvedBat.nominalVoltage,
             batteryIsEstimated = resolvedBat.isEstimated,
-            vehicleRangeKm = resolvedBat.estimatedRangeKm(state.batterySettings.effectiveRangeKmPerPercent)
-                ?: snap.vehicleRangeKm
+            vehicleRangeKm = derivedRangeKm(resolvedBat, state.batterySettings, snap.displayedTripDistanceKm)
+                ?: snap.vehicleRangeKm,
+            rangeModeLabel = state.batterySettings.rangeModeLabel
         )
 
         val nbConnForNitro = !state.isDemoMode && bleClient.state.isConnected
@@ -5231,9 +5259,10 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             batterySourceKind = resolvedBat.sourceKind,
             batteryNominalVoltage = resolvedBat.nominalVoltage,
             batteryIsEstimated = resolvedBat.isEstimated,
-            // V1.9.7: BMS / Xiaoha SOC-derived range (configurable km per 1%); BLE fallback.
-            vehicleRangeKm = resolvedBat.estimatedRangeKm(state.batterySettings.effectiveRangeKmPerPercent)
+            // V1.9.11: theoretical rate or dynamic (recent 2 km) range; BLE fallback.
+            vehicleRangeKm = derivedRangeKm(resolvedBat, state.batterySettings, snap.displayedTripDistanceKm)
                 ?: snap.vehicleRangeKm,
+            rangeModeLabel = state.batterySettings.rangeModeLabel,
             dashboardConnected = stats.isConnected,
             bleConnected = if (state.isDemoMode) false else bleClient.state.isConnected
         )

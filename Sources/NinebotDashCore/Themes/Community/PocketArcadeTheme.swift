@@ -470,7 +470,7 @@ private func pocketVehicleReadings(_ canvas: DashCanvas, _ bounds: DashRect, _ c
     }
     let range = ctx.s.vehicleRangeKm ?? -1.0
     if range >= 0.0 && range < 6553.5 {
-        canvas.drawText(text: "续航", x: body.midX, y: box.y + box.height * 0.74, size: box.height * 0.18,
+        canvas.drawText(text: ctx.s.rangeModeLabel, x: body.midX, y: box.y + box.height * 0.74, size: box.height * 0.18,
                         weight: DashFontWeight.semibold, color: muted, align: DashTextAlign.center)
         pocketLabel(canvas, "\(fmt0(range)) KM", pocketBox(box, 0.34, 0.63, 0.62, 0.22), muted)
     }

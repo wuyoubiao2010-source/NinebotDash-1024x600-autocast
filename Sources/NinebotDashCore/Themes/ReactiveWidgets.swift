@@ -69,9 +69,9 @@ public func formatSingleMetric(
         }
     } else if kind == MetricKind.vehicleRange {
         if let rng = s.vehicleRangeKm {
-            return ResolvedMetricSlot(kind: kind, label: "续航", value: fmt1(dMax(0.0, rng)), unit: "km", color: pal.textPrimary, isPlaceholder: false)
+            return ResolvedMetricSlot(kind: kind, label: s.rangeModeLabel, value: fmt1(dMax(0.0, rng)), unit: "km", color: pal.textPrimary, isPlaceholder: false)
         } else {
-            return ResolvedMetricSlot(kind: kind, label: "续航", value: "--", unit: "", color: pal.textMuted, isPlaceholder: true)
+            return ResolvedMetricSlot(kind: kind, label: s.rangeModeLabel, value: "--", unit: "", color: pal.textMuted, isPlaceholder: true)
         }
     } else if kind == MetricKind.peakPower {
         let pk = dMax(s.peakPowerWatts, dMax(0.0, s.vehiclePowerWatts ?? 0.0))

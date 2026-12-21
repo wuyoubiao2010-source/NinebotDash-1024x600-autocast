@@ -694,6 +694,8 @@ public struct TelemetrySnapshot: Sendable {
     public var batteryNominalVoltage: Int?
     public var batteryIsEstimated: Bool
     public var vehicleRangeKm: Double?
+    /// V1.9.11: label for the range field ("动态续航" / "理论续航").
+    public var rangeModeLabel: String
     public var vehicleMainPowerOn: Bool?
     public var bleConnected: Bool
 
@@ -774,6 +776,7 @@ public struct TelemetrySnapshot: Sendable {
         batteryNominalVoltage: Int? = nil,
         batteryIsEstimated: Bool = false,
         vehicleRangeKm: Double? = nil,
+        rangeModeLabel: String = "理论续航",
         vehicleMainPowerOn: Bool? = nil,
         bleConnected: Bool = false,
         batteryLevel: Double = -1,
@@ -818,6 +821,7 @@ public struct TelemetrySnapshot: Sendable {
         self.batteryNominalVoltage = batteryNominalVoltage
         self.batteryIsEstimated = batteryIsEstimated
         self.vehicleRangeKm = vehicleRangeKm
+        self.rangeModeLabel = rangeModeLabel
         self.vehicleMainPowerOn = vehicleMainPowerOn
         self.bleConnected = bleConnected
         self.batteryLevel = batteryLevel

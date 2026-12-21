@@ -497,7 +497,7 @@ private fun drawAuroraCleanLowerDeck(canvas: DashCanvas, ctx: DashThemeContext, 
     val _opt1 = s.vehicleRangeKm
     if (_opt1 != null) {
         val rng = _opt1
-        drawAuroraCleanStat( canvas = canvas, x = leftR.maxX, y = row1Y, label = "续航", value = fmt1(dMax(0.0, rng)), unit = "km", valPt = valPt, subPt = subPt, valColor = pal.textPrimary, pal = pal, m = m, rightAligned = true )
+        drawAuroraCleanStat( canvas = canvas, x = leftR.maxX, y = row1Y, label = s.rangeModeLabel, value = fmt1(dMax(0.0, rng)), unit = "km", valPt = valPt, subPt = subPt, valColor = pal.textPrimary, pal = pal, m = m, rightAligned = true )
     } else {
         drawAuroraCleanStat( canvas = canvas, x = leftR.maxX, y = row1Y, label = "极速", value = fmt1(dMax(0.0, s.maxSpeedKmh)), unit = "km/h", valPt = valPt, subPt = subPt, valColor = pal.accentWarn, pal = pal, m = m, rightAligned = true )
     }

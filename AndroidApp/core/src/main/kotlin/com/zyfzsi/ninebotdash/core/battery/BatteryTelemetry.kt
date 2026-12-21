@@ -57,12 +57,18 @@ data class BatterySettingsConfig(
     val batteryCapacityAh: Double = 32.0,
     val forceVoltageSimulation: Boolean = false,
     val preferIntegratedSOC: Boolean = false,
-    /** V1.9.7: when off, fixed 2.0 km per 1%; when on, use [rangeKmPerPercent]. */
+    /** V1.9.7: theoretical range rate. When off, fixed 2.0 km per 1%; when on, use [rangeKmPerPercent]. */
     val customRangeRateEnabled: Boolean = false,
-    val rangeKmPerPercent: Double = DEFAULT_RANGE_KM_PER_PERCENT
+    val rangeKmPerPercent: Double = DEFAULT_RANGE_KM_PER_PERCENT,
+    /** V1.9.11: dynamic vs theoretical range mode (mutually exclusive). */
+    val dynamicRangeEnabled: Boolean = false
 ) {
     val effectiveRangeKmPerPercent: Double
         get() = if (customRangeRateEnabled) rangeKmPerPercent else DEFAULT_RANGE_KM_PER_PERCENT
+
+    /** Screen label for the range field reflecting the active mode. */
+    val rangeModeLabel: String
+        get() = if (dynamicRangeEnabled) "动态续航" else "理论续航"
 
     fun normalized(): BatterySettingsConfig = copy(
         xiaohaBoundPrefix = xiaohaBoundPrefix?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
@@ -165,4 +171,62 @@ data class ResolvedBatteryState(
                 }
             }
         }
+}
+
+/** V1.9.11 dynamic-range sampling estimator. Mirrors the Swift implementation. */
+data class DynamicRangeSample(val distanceKm: Double, val percent: Double) {
+    init {
+        require(distanceKm >= 0.0) { "distanceKm must be >= 0" }
+    }
+}
+
+class DynamicRangeEstimator(
+    var windowKm: Double = 2.0,
+    val maxSamples: Int = 512
+) {
+    private val samples = ArrayDeque<DynamicRangeSample>()
+
+    init {
+        require(windowKm in 0.2..20.0) { "windowKm must be in 0.2..20" }
+        require(maxSamples >= 16) { "maxSamples must be >= 16" }
+    }
+
+    /** Records a (distance, SOC) sample. Returns false when ignored. */
+    fun record(distanceKm: Double, percent: Double): Boolean {
+        if (distanceKm < 0.0 || percent <= 0.0 || percent > 100.0) return false
+        val last = samples.lastOrNull()
+        if (last != null) {
+            if (distanceKm < last.distanceKm - 0.5) {
+                samples.clear()
+            } else if (kotlin.math.abs(distanceKm - last.distanceKm) < 0.01 &&
+                kotlin.math.abs(percent - last.percent) < 0.01
+            ) {
+                return false
+            }
+        }
+        samples.addLast(DynamicRangeSample(distanceKm, percent))
+        while (samples.size > maxSamples) samples.removeFirst()
+        return true
+    }
+
+    /** Coefficient in km per 1% SOC from the most recent [windowKm] of driving. */
+    fun kmPerPercent(currentDistanceKm: Double, currentPercent: Double): Double? {
+        if (currentPercent <= 0.0 || samples.size < 2) return null
+        val target = currentDistanceKm - windowKm
+        var anchor: DynamicRangeSample? = null
+        for (s in samples) if (s.distanceKm <= target) anchor = s
+        if (anchor == null) {
+            val first = samples.firstOrNull()
+            if (first != null && first.distanceKm < currentDistanceKm) anchor = first
+        }
+        val a = anchor ?: return null
+        val driven = currentDistanceKm - a.distanceKm
+        val consumed = a.percent - currentPercent
+        if (driven < 0.2 || consumed < 0.2) return null
+        val rate = driven / consumed
+        if (!rate.isFinite() || rate <= 0.0) return null
+        return rate.coerceIn(0.1, 20.0)
+    }
+
+    fun reset() { samples.clear() }
 }

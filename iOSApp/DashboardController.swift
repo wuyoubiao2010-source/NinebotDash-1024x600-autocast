@@ -137,6 +137,8 @@ private final class RenderPipeline {
     private var batteryLevel: Double = 0.85
     private var isCharging: Bool = false
     private var batterySettings: BatterySettingsConfig = .default
+    /// V1.9.11: shared dynamic-range sampling window (recent km vs. SOC drop).
+    private var dynamicRangeEstimator = DynamicRangeEstimator()
     private var xiaohaReading: XiaohaBatteryReading?
     private var amapKey: String = ""
     private var darkMapBackdropEnabled: Bool = true
@@ -401,6 +403,32 @@ private final class RenderPipeline {
         t.resume()
     }
 
+    /// V1.9.11: apply remaining-range computation for the active mode.
+    /// - Dynamic: sample (distance, SOC) and derive km/1% from the recent 2 km.
+    /// - Theoretical: SOC × configured (or default) rate.
+    /// Factory BLE register range is preserved as a fallback when no value is derived.
+    private func applyRemainingRange(
+        to snap: inout TelemetrySnapshot,
+        resolvedBat: ResolvedBatteryState,
+        config: BatterySettingsConfig,
+        distanceKm: Double
+    ) {
+        snap.rangeModeLabel = config.rangeModeLabel
+        guard resolvedBat.sourceKind == .smartBMS || resolvedBat.sourceKind == .xiaohaBLE,
+              let pct = resolvedBat.percent, pct > 0 else { return }
+
+        if config.dynamicRangeEnabled {
+            dynamicRangeEstimator.record(distanceKm: distanceKm, percent: Double(pct))
+            if let coef = dynamicRangeEstimator.kmPerPercent(
+                currentDistanceKm: distanceKm, currentPercent: Double(pct)
+            ) {
+                snap.vehicleRangeKm = Double(pct) * coef
+            }
+        } else if let derived = resolvedBat.estimatedRangeKm(kmPerPercent: config.effectiveRangeKmPerPercent) {
+            snap.vehicleRangeKm = derived
+        }
+    }
+
     private func tickOnQueue() {
         let now = ProcessInfo.processInfo.systemUptime
         let dt = now - lastTickUptime
@@ -589,12 +617,9 @@ private final class RenderPipeline {
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
 
-        // V1.9.7: derive remaining range from the real battery pack SOC reported by
-        // BMS / Xiaoha broadcast. Rate = 2.0 km per 1% by default, or the user's
-        // custom value when enabled. Keep factory BLE register range as fallback.
-        if let derived = resolvedBat.estimatedRangeKm(kmPerPercent: curBatCfg.effectiveRangeKmPerPercent) {
-            snap.vehicleRangeKm = derived
-        }
+        // V1.9.11: theoretical rate or dynamic (recent 2 km) range from real BMS/Xiaoha SOC.
+        applyRemainingRange(to: &snap, resolvedBat: resolvedBat, config: curBatCfg,
+                            distanceKm: snap.displayedTripDistanceKm)
 
         // Step dual-mode Nitro Boost engine (factory DIS 0x01:0x5E or cross-power algorithmic boost)
         let nbConnForNitro = !curDemo && bleClient.state.isConnected
@@ -1193,10 +1218,9 @@ private final class RenderPipeline {
         snap.batterySourceKind = resolvedBat.sourceKind
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
-        // V1.9.7: BMS / Xiaoha SOC-derived range (configurable km per 1%); BLE fallback.
-        if let derived = resolvedBat.estimatedRangeKm(kmPerPercent: curBatCfg.effectiveRangeKmPerPercent) {
-            snap.vehicleRangeKm = derived
-        }
+        // V1.9.11: theoretical rate or dynamic (recent 2 km) range from real BMS/Xiaoha SOC.
+        applyRemainingRange(to: &snap, resolvedBat: resolvedBat, config: curBatCfg,
+                            distanceKm: snap.displayedTripDistanceKm)
         if !curDemo {
             let navStatusNow = navEngine.currentStatus
             let navSessionActive = navStatusNow == .planning
@@ -4089,13 +4113,18 @@ final class DashboardController: ObservableObject {
             forceVoltageSimulation: updated.forceVoltageSimulation,
             preferIntegratedSOC: updated.preferIntegratedSOC,
             customRangeRateEnabled: updated.customRangeRateEnabled,
-            rangeKmPerPercent: updated.rangeKmPerPercent
+            rangeKmPerPercent: updated.rangeKmPerPercent,
+            dynamicRangeEnabled: updated.dynamicRangeEnabled
         )
+        let rangeModeChanged = batterySettings.dynamicRangeEnabled != clamped.dynamicRangeEnabled
         let xiaohaTurnedOff = batterySettings.xiaohaEnabled && !clamped.xiaohaEnabled
         let bindingChanged = batterySettings.xiaohaBoundPrefix != clamped.xiaohaBoundPrefix
             || batterySettings.xiaohaBoundDeviceID != clamped.xiaohaBoundDeviceID
 
         batterySettings = clamped
+        if rangeModeChanged {
+            dynamicRangeEstimator.reset()
+        }
         if let data = try? JSONEncoder().encode(clamped) {
             UserDefaults.standard.set(data, forKey: "nd_battery_settings")
         }

@@ -7,6 +7,7 @@ package com.zyfzsi.ninebotdash.core
 
 import com.zyfzsi.ninebotdash.core.battery.BatterySettingsConfig
 import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
+import com.zyfzsi.ninebotdash.core.battery.DynamicRangeEstimator
 import com.zyfzsi.ninebotdash.core.battery.ResolvedBatteryState
 import com.zyfzsi.ninebotdash.core.ble.VehicleBLETelemetry
 import com.zyfzsi.ninebotdash.core.controller.APTControllerDriver
@@ -21,6 +22,7 @@ import com.zyfzsi.ninebotdash.core.telemetry.NinebotRangeMode
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -235,5 +237,49 @@ class ControllerCurrentReadoutTest {
     fun estimatedRangeRejectsZeroAndMissingSoc() {
         assertNull(ResolvedBatteryState(percent = 0, sourceKind = BatterySourceKind.XIAOHA_BLE).estimatedRangeKm)
         assertNull(ResolvedBatteryState(percent = null, sourceKind = BatterySourceKind.SMART_BMS).estimatedRangeKm)
+    }
+
+    // MARK: - V1.9.11 dynamic range mode + estimator
+
+    @Test
+    fun rangeModeLabelReflectsMutuallyExclusiveChoice() {
+        assertEquals("理论续航", BatterySettingsConfig(dynamicRangeEnabled = false).rangeModeLabel)
+        assertEquals("动态续航", BatterySettingsConfig(dynamicRangeEnabled = true).rangeModeLabel)
+    }
+
+    @Test
+    fun dynamicRangeEstimatorUsesRecentTwoKm() {
+        val est = DynamicRangeEstimator(windowKm = 2.0)
+        est.record(0.0, 100.0)
+        est.record(1.0, 99.0)
+        est.record(2.0, 98.0)
+        est.record(5.0, 95.0)
+        est.record(8.0, 92.0)
+        est.record(10.0, 90.0)
+        val coef = est.kmPerPercent(10.0, 90.0)
+        assertNotNull(coef)
+        assertEquals(1.0, coef!!, 0.001) // most recent 2 km consumed 2%
+        assertEquals(90.0, 90.0 * coef, 0.001)
+    }
+
+    @Test
+    fun dynamicRangeEstimatorResetsOnMileageRollback() {
+        val est = DynamicRangeEstimator(windowKm = 2.0)
+        est.record(10.0, 90.0)
+        est.record(12.0, 88.0)
+        est.record(0.5, 70.0)
+        // Only the post-reset sample remains -> not enough data to derive a coefficient.
+        assertNull(est.kmPerPercent(0.5, 70.0))
+    }
+
+    @Test
+    fun dynamicRangeEstimatorRejectsChargeAndShortData() {
+        val est = DynamicRangeEstimator(windowKm = 2.0)
+        est.record(0.0, 50.0)
+        est.record(3.0, 60.0)
+        assertNull(est.kmPerPercent(3.0, 60.0))
+        val short = DynamicRangeEstimator(windowKm = 2.0)
+        short.record(0.0, 50.0)
+        assertNull(short.kmPerPercent(0.1, 50.0))
     }
 }

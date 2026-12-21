@@ -632,40 +632,73 @@ struct BatterySettingsView: View {
         }
     }
 
-    // MARK: - V1.9.7 续航计算设置
+    // MARK: - V1.9.11 续航计算设置（动态续航 / 理论续航 二选一）
 
     private var rangeEstimationSection: some View {
         Section {
-            Toggle("自定义续航计算", isOn: Binding(
-                get: { controller.batterySettings.customRangeRateEnabled },
+            // 动态续航开关；与理论续航互斥。
+            Toggle("动态续航", isOn: Binding(
+                get: { controller.batterySettings.dynamicRangeEnabled },
                 set: { enabled in
-                    commitRangeRateDraftIfValid()
                     var next = controller.batterySettings
-                    next.customRangeRateEnabled = enabled
+                    next.dynamicRangeEnabled = enabled
+                    if enabled {
+                        // 二选一：打开动态续航时关闭理论续航自定义速率。
+                        next.customRangeRateEnabled = false
+                    }
                     controller.updateBatterySettings(next)
                 }
             ))
-            if controller.batterySettings.customRangeRateEnabled {
-                HStack(spacing: 10) {
-                    Text("每 1% 电量续航")
-                        .font(.subheadline)
-                    Spacer()
-                    TextField("", text: $rangeRateDraft)
-                        .font(.body.monospacedDigit())
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 70)
-                        .onSubmit { commitRangeRateDraftIfValid() }
-                    Text("km")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text("输入值代表每百分之一电量可行驶的公里数（范围 0.1~20），保存后仪表右下角续航按此计算。")
+            if controller.batterySettings.dynamicRangeEnabled {
+                Text("按最近行驶 2 公里的实际电耗自动计算：以这段距离除以所消耗的百分比电量得出每 1% 电量续航系数，再乘以当前剩余电量得到剩余续航。仪表续航字段显示为「动态续航」。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-            } else {
-                Text("当前使用默认值：每 1% 电量续航 2 km（例如 86% → 172 km）。续航仅取 BMS / 小哈广播的真实电量计算，无此读数时回退原厂蓝牙续航。")
+            }
+
+            // 理论续航开关；与动态续航互斥。
+            Toggle("理论续航", isOn: Binding(
+                get: { !controller.batterySettings.dynamicRangeEnabled },
+                set: { enabled in
+                    var next = controller.batterySettings
+                    next.dynamicRangeEnabled = !enabled
+                    controller.updateBatterySettings(next)
+                }
+            ))
+            if !controller.batterySettings.dynamicRangeEnabled {
+                Toggle("自定义续航系数", isOn: Binding(
+                    get: { controller.batterySettings.customRangeRateEnabled },
+                    set: { enabled in
+                        commitRangeRateDraftIfValid()
+                        var next = controller.batterySettings
+                        next.customRangeRateEnabled = enabled
+                        controller.updateBatterySettings(next)
+                    }
+                ))
+                if controller.batterySettings.customRangeRateEnabled {
+                    HStack(spacing: 10) {
+                        Text("每 1% 电量续航")
+                            .font(.subheadline)
+                        Spacer()
+                        TextField("", text: $rangeRateDraft)
+                            .font(.body.monospacedDigit())
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 70)
+                            .onSubmit { commitRangeRateDraftIfValid() }
+                        Text("km")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("输入值代表每百分之一电量可行驶的公里数（范围 0.1~20）。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("理论续航默认：每 1% 电量续航 2 km（例如 86% → 172 km）。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Text("理论续航仅取 BMS / 小哈广播的真实电量计算，无此读数时回退原厂蓝牙续航；仪表续航字段显示为「理论续航」。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

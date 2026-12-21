@@ -1007,7 +1007,7 @@ private func drawAuroraCleanLowerDeck(
             canvas: canvas,
             x: leftR.maxX,
             y: row1Y,
-            label: "续航",
+            label: s.rangeModeLabel,
             value: fmt1(dMax(0.0, rng)),
             unit: "km",
             valPt: valPt,

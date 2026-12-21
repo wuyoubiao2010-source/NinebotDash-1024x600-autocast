@@ -872,7 +872,7 @@ struct ContentView: View {
                     MetricTile(label: "车速", value: d.speedKmh.map { String(format: "%.1f", dashboardDisplaySpeedKmh($0, maxScaleKmh: controller.maxScaleKmh)) } ?? "--", unit: "km/h", accent: DS.accentText)
                     MetricTile(label: "功率", value: power.value, unit: power.unit)
                     MetricTile(label: controller.resolvedBattery.isEstimated ? "电量(估)" : "电量", value: battery.value, unit: battery.unit, accent: DS.green)
-                    MetricTile(label: "续航", value: rangeVal.map { String(format: "%.1f", $0) } ?? "--", unit: "km")
+                    MetricTile(label: controller.batterySettings.rangeModeLabel, value: rangeVal.map { String(format: "%.1f", $0) } ?? "--", unit: "km")
                 }
                 if d.tirePressure.hasSamples || d.tripDistanceKm != nil || d.tripDurationSec != nil {
                     HStack(spacing: 8) {

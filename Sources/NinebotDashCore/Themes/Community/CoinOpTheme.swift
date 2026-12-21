@@ -594,7 +594,7 @@ public func drawCoinOpTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveF
                     weight: DashFontWeight.bold, color: coinWhite, align: DashTextAlign.center, monoDigits: true)
     let range = s.vehicleRangeKm ?? -1.0
     if range >= 0.0 && range < 6553.5 {
-        canvas.drawText(text: "续航  \(fmt0(range)) km", x: safe.maxX - safe.width * 0.005, y: safe.midY, size: dMin(mSp(ctx.metrics, 23.0), safe.width * 0.036),
+        canvas.drawText(text: "\(s.rangeModeLabel)  \(fmt0(range)) km", x: safe.maxX - safe.width * 0.005, y: safe.midY, size: dMin(mSp(ctx.metrics, 23.0), safe.width * 0.036),
                         weight: DashFontWeight.semibold, color: coinSoftWhite, align: DashTextAlign.right, monoDigits: true)
     }
 

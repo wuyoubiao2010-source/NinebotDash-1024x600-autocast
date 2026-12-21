@@ -758,7 +758,7 @@ private fun drawPureMapBottomTelemetry(canvas: DashCanvas, ctx: DashThemeContext
         val _opt10 = s.vehicleRangeKm
         if (_opt10 != null) {
             val rng = _opt10
-            rightText = "续航 ${fmt1(dMax(0.0, rng))}km"
+            rightText = "${s.rangeModeLabel} ${fmt1(dMax(0.0, rng))}km"
         } else {
             rightText = "里程 ${fmt1(dMax(0.0, s.displayedTripDistanceKm))}km"
         }

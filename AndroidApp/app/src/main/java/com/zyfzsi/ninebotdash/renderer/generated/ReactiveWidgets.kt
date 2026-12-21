@@ -76,9 +76,9 @@ fun formatSingleMetric(kind: MetricKind, ctx: DashThemeContext, pal: DashThemePa
         val _opt4 = s.vehicleRangeKm
         if (_opt4 != null) {
             val rng = _opt4
-            return ResolvedMetricSlot(kind = kind, label = "续航", value = fmt1(dMax(0.0, rng)), unit = "km", color = pal.textPrimary, isPlaceholder = false)
+            return ResolvedMetricSlot(kind = kind, label = s.rangeModeLabel, value = fmt1(dMax(0.0, rng)), unit = "km", color = pal.textPrimary, isPlaceholder = false)
         } else {
-            return ResolvedMetricSlot(kind = kind, label = "续航", value = "--", unit = "", color = pal.textMuted, isPlaceholder = true)
+            return ResolvedMetricSlot(kind = kind, label = s.rangeModeLabel, value = "--", unit = "", color = pal.textMuted, isPlaceholder = true)
         }
     } else if (kind == MetricKind.PEAK_POWER) {
         val pk = dMax(s.peakPowerWatts, dMax(0.0, s.vehiclePowerWatts ?: 0.0))

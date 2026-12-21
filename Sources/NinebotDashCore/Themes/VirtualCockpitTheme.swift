@@ -788,7 +788,7 @@ private func drawCockpitLowerStacks(
 
     // Row 2: Range <-> Speed Scale (zero forbidden Altitude!)
     if let rng = s.vehicleRangeKm {
-        canvas.drawText(text: "续航", x: rMinX, y: r2Y, size: mSp(m, 13.0), weight: DashFontWeight.bold, color: rgba(242.0, 104.0, 118.0), align: DashTextAlign.left)
+        canvas.drawText(text: s.rangeModeLabel, x: rMinX, y: r2Y, size: mSp(m, 13.0), weight: DashFontWeight.bold, color: rgba(242.0, 104.0, 118.0), align: DashTextAlign.left)
         canvas.drawText(text: "\(fmt1(rng)) km", x: rMaxX, y: r2Y, size: mSp(m, 19.5), weight: DashFontWeight.heavy, color: rgba(255.0, 96.0, 112.0), align: DashTextAlign.right, monoDigits: true)
     } else {
         canvas.drawText(text: "量程", x: rMinX, y: r2Y, size: mSp(m, 13.0), weight: DashFontWeight.bold, color: pal.textMuted, align: DashTextAlign.left)

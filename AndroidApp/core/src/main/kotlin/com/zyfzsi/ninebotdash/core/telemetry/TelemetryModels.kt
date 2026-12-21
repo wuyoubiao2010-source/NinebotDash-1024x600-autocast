@@ -450,6 +450,8 @@ data class TelemetrySnapshot(
     val batteryNominalVoltage: Int? = null,
     val batteryIsEstimated: Boolean = false,
     val vehicleRangeKm: Double? = null,
+    /** V1.9.11: label for the range field ("动态续航" / "理论续航"). */
+    val rangeModeLabel: String = "理论续航",
     val vehicleMainPowerOn: Boolean? = null,
     val bleConnected: Boolean = false,
     val batteryLevel: Double = -1.0,

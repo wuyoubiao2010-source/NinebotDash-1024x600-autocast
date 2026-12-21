@@ -81,17 +81,27 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
     public var batteryCapacityAh: Double
     public var forceVoltageSimulation: Bool
     public var preferIntegratedSOC: Bool
-    /// V1.9.7: custom remaining-range rate. When off, a fixed 2.0 km per 1% is used;
-    /// when on, `rangeKmPerPercent` (user input) is used instead.
+    /// V1.9.7: custom remaining-range rate (theoretical range). When off, a fixed
+    /// 2.0 km per 1% is used; when on, `rangeKmPerPercent` (user input) is used.
     public var customRangeRateEnabled: Bool
     public var rangeKmPerPercent: Double
+    /// V1.9.11: range mode selector. When true, remaining range is computed
+    /// dynamically from the most recent 2 km of real driving vs. battery drop;
+    /// when false, the theoretical rate (`effectiveRangeKmPerPercent`) is used.
+    /// Dynamic and theoretical are mutually exclusive.
+    public var dynamicRangeEnabled: Bool
 
     /// Default km of range per 1% SOC (used when custom rate is off).
     public static let defaultRangeKmPerPercent: Double = 2.0
 
-    /// Effective km per 1% SOC honoring the toggle.
+    /// Effective km per 1% SOC honoring the toggle (theoretical mode).
     public var effectiveRangeKmPerPercent: Double {
         customRangeRateEnabled ? rangeKmPerPercent : Self.defaultRangeKmPerPercent
+    }
+
+    /// Screen label for the range field reflecting the active mode.
+    public var rangeModeLabel: String {
+        dynamicRangeEnabled ? "动态续航" : "理论续航"
     }
 
     public init(
@@ -105,7 +115,8 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
         forceVoltageSimulation: Bool = false,
         preferIntegratedSOC: Bool = false,
         customRangeRateEnabled: Bool = false,
-        rangeKmPerPercent: Double = 2.0
+        rangeKmPerPercent: Double = 2.0,
+        dynamicRangeEnabled: Bool = false
     ) {
         self.xiaohaEnabled = xiaohaEnabled
         self.xiaohaBoundPrefix = xiaohaBoundPrefix?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
@@ -118,13 +129,14 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
         self.preferIntegratedSOC = preferIntegratedSOC
         self.customRangeRateEnabled = customRangeRateEnabled
         self.rangeKmPerPercent = min(max(rangeKmPerPercent, 0.1), 20.0)
+        self.dynamicRangeEnabled = dynamicRangeEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
         case xiaohaEnabled, xiaohaBoundPrefix, xiaohaBoundDeviceID, xiaohaScanIntervalSec,
              voltagePlatform, batteryChemistry, batteryCapacityAh,
              forceVoltageSimulation, preferIntegratedSOC,
-             customRangeRateEnabled, rangeKmPerPercent
+             customRangeRateEnabled, rangeKmPerPercent, dynamicRangeEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -140,7 +152,8 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
             forceVoltageSimulation: try c.decodeIfPresent(Bool.self, forKey: .forceVoltageSimulation) ?? false,
             preferIntegratedSOC: try c.decodeIfPresent(Bool.self, forKey: .preferIntegratedSOC) ?? false,
             customRangeRateEnabled: try c.decodeIfPresent(Bool.self, forKey: .customRangeRateEnabled) ?? false,
-            rangeKmPerPercent: try c.decodeIfPresent(Double.self, forKey: .rangeKmPerPercent) ?? 2.0
+            rangeKmPerPercent: try c.decodeIfPresent(Double.self, forKey: .rangeKmPerPercent) ?? 2.0,
+            dynamicRangeEnabled: try c.decodeIfPresent(Bool.self, forKey: .dynamicRangeEnabled) ?? false
         )
     }
 
@@ -275,6 +288,74 @@ public struct ResolvedBatteryState: Sendable, Equatable {
             return voltPart.map { "电压 \($0)" } ?? "无电量"
         }
     }
+}
+
+/// V1.9.11 dynamic-range sampling estimator.
+///
+/// Computes a `km per 1%` coefficient from the most recent real driving distance
+/// and the matching battery-percent drop, then derives remaining range from the
+/// current SOC. Samples are pure value types so the logic is fully unit-testable.
+public struct DynamicRangeSample: Sendable, Equatable, Codable {
+    public let distanceKm: Double
+    public let percent: Double
+
+    public init(distanceKm: Double, percent: Double) {
+        self.distanceKm = max(0.0, distanceKm)
+        self.percent = min(max(percent, 0.0), 100.0)
+    }
+}
+
+public struct DynamicRangeEstimator: Sendable, Equatable {
+    /// Real driving distance window (km) used for the coefficient (default 2 km).
+    public var windowKm: Double
+    public private(set) var samples: [DynamicRangeSample]
+    public let maxSamples: Int
+
+    public init(windowKm: Double = 2.0, maxSamples: Int = 512) {
+        self.windowKm = min(max(windowKm, 0.2), 20.0)
+        self.maxSamples = max(16, maxSamples)
+        self.samples = []
+    }
+
+    /// Records a (distance, SOC) sample. Returns false when ignored.
+    /// A mileage rollback (trip reset / vehicle swap) clears the window.
+    @discardableResult
+    public mutating func record(distanceKm: Double, percent: Double) -> Bool {
+        guard distanceKm >= 0.0, percent > 0.0, percent <= 100.0 else { return false }
+        if let last = samples.last {
+            if distanceKm < last.distanceKm - 0.5 {
+                samples.removeAll()
+            } else if abs(distanceKm - last.distanceKm) < 0.01 && abs(percent - last.percent) < 0.01 {
+                return false
+            }
+        }
+        samples.append(DynamicRangeSample(distanceKm: distanceKm, percent: percent))
+        if samples.count > maxSamples {
+            samples.removeFirst(samples.count - maxSamples)
+        }
+        return true
+    }
+
+    /// Coefficient in km per 1% SOC from the most recent `windowKm` of driving.
+    /// Returns nil when there is not enough distance / battery drop to be reliable.
+    public func kmPerPercent(currentDistanceKm: Double, currentPercent: Double) -> Double? {
+        guard currentPercent > 0.0, samples.count >= 2 else { return nil }
+        let target = currentDistanceKm - windowKm
+        var anchor: DynamicRangeSample? = nil
+        for s in samples where s.distanceKm <= target { anchor = s }
+        if anchor == nil, let first = samples.first, first.distanceKm < currentDistanceKm {
+            anchor = first
+        }
+        guard let a = anchor else { return nil }
+        let driven = currentDistanceKm - a.distanceKm
+        let consumed = a.percent - currentPercent
+        guard driven >= 0.2, consumed >= 0.2 else { return nil }
+        let rate = driven / consumed
+        guard rate.isFinite, rate > 0.0 else { return nil }
+        return min(max(rate, 0.1), 20.0)
+    }
+
+    public mutating func reset() { samples.removeAll() }
 }
 
 private extension String {

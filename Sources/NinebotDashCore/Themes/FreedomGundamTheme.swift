@@ -1336,7 +1336,7 @@ private func fgDrawMinimalBottomStrip(
         let auxX = batX + mWx(m, strLen(batStr) >= 8 ? 128.0 : 76.0)
         var auxText = ""
         if let rng = s.vehicleRangeKm {
-            auxText = "续航 \(fmt0(dMax(0.0, rng))) km"
+            auxText = "\(s.rangeModeLabel) \(fmt0(dMax(0.0, rng))) km"
         } else {
             auxText = "极速 \(fmt0(dMax(0.0, s.maxSpeedKmh)))"
         }

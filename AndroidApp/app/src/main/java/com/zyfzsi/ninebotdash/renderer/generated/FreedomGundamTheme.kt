@@ -872,7 +872,7 @@ private fun fgDrawMinimalBottomStrip(canvas: DashCanvas, rect: DashRect, ctx: Da
         val _opt5 = s.vehicleRangeKm
         if (_opt5 != null) {
             val rng = _opt5
-            auxText = "续航 ${fmt0(dMax(0.0, rng))} km"
+            auxText = "${s.rangeModeLabel} ${fmt0(dMax(0.0, rng))} km"
         } else {
             auxText = "极速 ${fmt0(dMax(0.0, s.maxSpeedKmh))}"
         }

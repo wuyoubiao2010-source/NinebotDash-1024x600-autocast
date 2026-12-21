@@ -1361,7 +1361,7 @@ private func drawGearShiftLowerDeck(
             } else {
                 if let rng = s.vehicleRangeKm {
                     canvas.drawText(
-                        text: "续航 \(fmt1(dMax(0.0, rng))) km",
+                        text: "\(s.rangeModeLabel) \(fmt1(dMax(0.0, rng))) km",
                         x: rightR.maxX,
                         y: row1Y,
                         size: mSp(m, 16.5),

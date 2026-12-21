@@ -631,7 +631,7 @@ private fun drawCockpitLowerStacks(canvas: DashCanvas, mainCx: Double, mainOuter
     val _opt5 = s.vehicleRangeKm
     if (_opt5 != null) {
         val rng = _opt5
-        canvas.drawText(text = "续航", x = rMinX, y = r2Y, size = mSp(m, 13.0), weight = DashFontWeight.BOLD, color = rgba(242.0, 104.0, 118.0), align = DashTextAlign.LEFT)
+        canvas.drawText(text = s.rangeModeLabel, x = rMinX, y = r2Y, size = mSp(m, 13.0), weight = DashFontWeight.BOLD, color = rgba(242.0, 104.0, 118.0), align = DashTextAlign.LEFT)
         canvas.drawText(text = "${fmt1(rng)} km", x = rMaxX, y = r2Y, size = mSp(m, 19.5), weight = DashFontWeight.HEAVY, color = rgba(255.0, 96.0, 112.0), align = DashTextAlign.RIGHT, monoDigits = true)
     } else {
         canvas.drawText(text = "量程", x = rMinX, y = r2Y, size = mSp(m, 13.0), weight = DashFontWeight.BOLD, color = pal.textMuted, align = DashTextAlign.LEFT)

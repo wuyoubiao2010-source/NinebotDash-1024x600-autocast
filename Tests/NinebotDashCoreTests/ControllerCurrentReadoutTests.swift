@@ -250,4 +250,49 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertNil(ResolvedBatteryState(percent: 0, sourceKind: .xiaohaBLE).estimatedRangeKm)
         XCTAssertNil(ResolvedBatteryState(percent: nil, sourceKind: .smartBMS).estimatedRangeKm)
     }
+
+    // MARK: - V1.9.11 dynamic range mode + estimator
+
+    func testRangeModeLabelReflectsMutuallyExclusiveChoice() {
+        let theoretical = BatterySettingsConfig(dynamicRangeEnabled: false)
+        XCTAssertEqual(theoretical.rangeModeLabel, "理论续航")
+        let dynamic = BatterySettingsConfig(dynamicRangeEnabled: true)
+        XCTAssertEqual(dynamic.rangeModeLabel, "动态续航")
+    }
+
+    func testDynamicRangeEstimatorUsesRecentTwoKm() {
+        var est = DynamicRangeEstimator(windowKm: 2.0)
+        // Drove from 0 km @ 100% to 10 km @ 90% over the samples.
+        est.record(distanceKm: 0.0, percent: 100.0)
+        est.record(distanceKm: 1.0, percent: 99.0)
+        est.record(distanceKm: 2.0, percent: 98.0)
+        est.record(distanceKm: 5.0, percent: 95.0)
+        est.record(distanceKm: 8.0, percent: 92.0)
+        est.record(distanceKm: 10.0, percent: 90.0)
+        // Most recent 2 km: 8->10 km consumed 2%, so coefficient = 1.0 km/1%.
+        let coef = est.kmPerPercent(currentDistanceKm: 10.0, currentPercent: 90.0)
+        XCTAssertNotNil(coef)
+        XCTAssertEqual(coef!, 1.0, accuracy: 0.001)
+        // Remaining range = 90% * 1.0 = 90 km
+        XCTAssertEqual(90.0 * coef!, 90.0, accuracy: 0.001)
+    }
+
+    func testDynamicRangeEstimatorResetsOnMileageRollback() {
+        var est = DynamicRangeEstimator(windowKm: 2.0)
+        est.record(distanceKm: 10.0, percent: 90.0)
+        est.record(distanceKm: 12.0, percent: 88.0)
+        est.record(distanceKm: 0.5, percent: 70.0) // trip reset / new vehicle
+        XCTAssertEqual(est.samples.count, 1)
+        XCTAssertNil(est.kmPerPercent(currentDistanceKm: 0.5, currentPercent: 70.0))
+    }
+
+    func testDynamicRangeEstimatorRejectsChargeAndShortData() {
+        var est = DynamicRangeEstimator(windowKm: 2.0)
+        est.record(distanceKm: 0.0, percent: 50.0)
+        est.record(distanceKm: 3.0, percent: 60.0) // charging, SOC rose
+        XCTAssertNil(est.kmPerPercent(currentDistanceKm: 3.0, currentPercent: 60.0))
+        var short = DynamicRangeEstimator(windowKm: 2.0)
+        short.record(distanceKm: 0.0, percent: 50.0)
+        XCTAssertNil(short.kmPerPercent(currentDistanceKm: 0.1, currentPercent: 50.0))
+    }
 }

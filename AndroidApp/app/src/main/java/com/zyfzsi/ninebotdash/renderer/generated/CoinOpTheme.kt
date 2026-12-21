@@ -458,7 +458,7 @@ fun drawCoinOpTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveFX: React
     canvas.drawText(text = distance, x = safe.midX, y = safe.midY, size = tripSize, weight = DashFontWeight.BOLD, color = coinWhite, align = DashTextAlign.CENTER, monoDigits = true)
     val range = s.vehicleRangeKm ?: -1.0
     if (range >= 0.0 && range < 6553.5) {
-        canvas.drawText(text = "续航  ${fmt0(range)} km", x = safe.maxX - safe.width * 0.005, y = safe.midY, size = dMin(mSp(ctx.metrics, 23.0), safe.width * 0.036), weight = DashFontWeight.SEMIBOLD, color = coinSoftWhite, align = DashTextAlign.RIGHT, monoDigits = true)
+        canvas.drawText(text = "${s.rangeModeLabel}  ${fmt0(range)} km", x = safe.maxX - safe.width * 0.005, y = safe.midY, size = dMin(mSp(ctx.metrics, 23.0), safe.width * 0.036), weight = DashFontWeight.SEMIBOLD, color = coinSoftWhite, align = DashTextAlign.RIGHT, monoDigits = true)
     }
 
     // A lower native window on the navigation side raises the score. Keep the
