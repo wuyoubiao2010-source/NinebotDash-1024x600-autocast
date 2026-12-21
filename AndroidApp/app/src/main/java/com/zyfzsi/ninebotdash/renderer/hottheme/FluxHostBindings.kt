@@ -970,6 +970,7 @@ object FluxHostBindings {
             "batteryNominalVoltage" -> obj.batteryNominalVoltage?.let { FluxValue.IntVal(it) } ?: FluxValue.Null
             "batteryIsEstimated" -> FluxValue.BoolVal(obj.batteryIsEstimated)
             "vehicleRangeKm" -> obj.vehicleRangeKm?.let { FluxValue.DoubleVal(it) } ?: FluxValue.Null
+            "rangeModeLabel" -> FluxValue.StringVal(obj.rangeModeLabel)
             "vehicleMainPowerOn" -> obj.vehicleMainPowerOn?.let { FluxValue.BoolVal(it) } ?: FluxValue.Null
             "bleConnected" -> FluxValue.BoolVal(obj.bleConnected)
             "batteryLevel" -> FluxValue.DoubleVal(obj.batteryLevel)

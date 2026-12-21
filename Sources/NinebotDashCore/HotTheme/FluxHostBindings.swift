@@ -1277,6 +1277,7 @@ public enum FluxHostBindings {
             case "batteryNominalVoltage": return s.batteryNominalVoltage.map { .int($0) } ?? .null
             case "batteryIsEstimated": return .bool(s.batteryIsEstimated)
             case "vehicleRangeKm": return s.vehicleRangeKm.map { .double($0) } ?? .null
+            case "rangeModeLabel": return .string(s.rangeModeLabel)
             case "vehicleMainPowerOn": return s.vehicleMainPowerOn.map { .bool($0) } ?? .null
             case "bleConnected": return .bool(s.bleConnected)
             case "batteryLevel": return .double(s.batteryLevel)
