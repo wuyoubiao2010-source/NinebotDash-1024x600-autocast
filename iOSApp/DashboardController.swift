@@ -4128,7 +4128,7 @@ final class DashboardController: ObservableObject {
 
         batterySettings = clamped
         if rangeModeChanged {
-            previewStore.resetDynamicRangeEstimator()
+            pipeline.resetDynamicRangeEstimator()
         }
         if let data = try? JSONEncoder().encode(clamped) {
             UserDefaults.standard.set(data, forKey: "nd_battery_settings")
