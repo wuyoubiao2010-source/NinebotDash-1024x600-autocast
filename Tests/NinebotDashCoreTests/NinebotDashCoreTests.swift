@@ -8816,14 +8816,16 @@ final class NinebotDashCoreTests: XCTestCase {
 
         snapshot.vehicleRangeKm = nil
         let missingInBLE = renderedTexts(snapshot)
-        XCTAssertTrue(missingInBLE.contains("续航 --"))
+        // V1.9.11: range field label follows the active mode ("理论续航" by default).
+        let rangePlaceholder = "\(snapshot.rangeModeLabel) --"
+        XCTAssertTrue(missingInBLE.contains(rangePlaceholder))
         XCTAssertFalse(missingInBLE.contains("均速"))
 
         snapshot.bleConnected = false
         snapshot.telemetrySource = .gpsIMU
         let gpsOnly = renderedTexts(snapshot)
         XCTAssertTrue(gpsOnly.contains("均速 24.5 km/h"))
-        XCTAssertFalse(gpsOnly.contains("续航 --"))
+        XCTAssertFalse(gpsOnly.contains(rangePlaceholder))
     }
 
     func testSportsThemesDrawCurrentSpeedBesideKmh() {
