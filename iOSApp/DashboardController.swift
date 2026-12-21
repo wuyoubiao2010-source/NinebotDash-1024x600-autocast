@@ -139,6 +139,8 @@ private final class RenderPipeline {
     private var batterySettings: BatterySettingsConfig = .default
     /// V1.9.11: shared dynamic-range sampling window (recent km vs. SOC drop).
     private var dynamicRangeEstimator = DynamicRangeEstimator()
+    /// V1.9.13: energy-integral range estimator from real motor power (Wh/km).
+    private var energyRangeEstimator = EnergyRangeEstimator()
     private var xiaohaReading: XiaohaBatteryReading?
     private var amapKey: String = ""
     private var darkMapBackdropEnabled: Bool = true
@@ -403,26 +405,49 @@ private final class RenderPipeline {
         t.resume()
     }
 
-    /// V1.9.11: clear the dynamic-range sampling window (called on mode switch).
+    /// V1.9.13: clear both dynamic-range sampling windows (called on mode switch).
     func resetDynamicRangeEstimator() {
         dynamicRangeEstimator.reset()
+        energyRangeEstimator.reset()
     }
 
-    /// V1.9.11: apply remaining-range computation for the active mode.
-    /// - Dynamic: sample (distance, SOC) and derive km/1% from the recent 2 km.
+    /// V1.9.13: apply remaining-range computation for the active mode.
+    /// - Dynamic: integrate REAL motor power into Wh/km energy rate, then
+    ///   remaining km = (SOC% × nominalV × Ah) / Wh-per-km. Falls back to the
+    ///   recent-km / SOC-drop estimator when no power reading is available.
     /// - Theoretical: SOC × configured (or default) rate.
-    /// Factory BLE register range is preserved as a fallback when no value is derived.
+    /// Factory BLE register range is preserved as a fallback when nothing is derived.
     private func applyRemainingRange(
         to snap: inout TelemetrySnapshot,
         resolvedBat: ResolvedBatteryState,
         config: BatterySettingsConfig,
-        distanceKm: Double
+        distanceKm: Double,
+        powerWatts: Double?,
+        dtSeconds: Double
     ) {
         snap.rangeModeLabel = config.rangeModeLabel
         guard resolvedBat.sourceKind == .smartBMS || resolvedBat.sourceKind == .xiaohaBLE,
               let pct = resolvedBat.percent, pct > 0 else { return }
 
         if config.dynamicRangeEnabled {
+            // Integrate real power on the main tick path (dt > 0). On-demand
+            // snapshots pass dt = 0 and skip integration but still read the
+            // accumulated window below.
+            if dtSeconds > 0, energyRangeEstimator.integrate(powerWatts: powerWatts, dtSeconds: dtSeconds) {
+                energyRangeEstimator.record(distanceKm: distanceKm)
+            }
+            // Preferred: energy-integral model whenever the window has enough data,
+            // independent of whether this particular call integrated power.
+            if let whPerKm = energyRangeEstimator.whPerKm(currentDistanceKm: distanceKm),
+               let remainWh = EnergyRangeEstimator.remainingWh(
+                   percent: pct, nominalVoltage: resolvedBat.nominalVoltage,
+                   capacityAh: config.batteryCapacityAh
+               ),
+               let km = EnergyRangeEstimator.rangeKm(remainingWh: remainWh, whPerKm: whPerKm) {
+                snap.vehicleRangeKm = km
+                return
+            }
+            // Fallback: recent distance / SOC drop (no real power available yet).
             dynamicRangeEstimator.record(distanceKm: distanceKm, percent: Double(pct))
             if let coef = dynamicRangeEstimator.kmPerPercent(
                 currentDistanceKm: distanceKm, currentPercent: Double(pct)
@@ -622,9 +647,10 @@ private final class RenderPipeline {
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
 
-        // V1.9.11: theoretical rate or dynamic (recent 2 km) range from real BMS/Xiaoha SOC.
+        // V1.9.13: theoretical rate or energy-integral dynamic range from real BMS/Xiaoha SOC.
         applyRemainingRange(to: &snap, resolvedBat: resolvedBat, config: curBatCfg,
-                            distanceKm: snap.displayedTripDistanceKm)
+                            distanceKm: snap.displayedTripDistanceKm,
+                            powerWatts: snap.vehiclePowerWatts, dtSeconds: dt)
 
         // Step dual-mode Nitro Boost engine (factory DIS 0x01:0x5E or cross-power algorithmic boost)
         let nbConnForNitro = !curDemo && bleClient.state.isConnected
@@ -1223,9 +1249,10 @@ private final class RenderPipeline {
         snap.batterySourceKind = resolvedBat.sourceKind
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
-        // V1.9.11: theoretical rate or dynamic (recent 2 km) range from real BMS/Xiaoha SOC.
+        // V1.9.13: on-demand snapshot only reads accumulated energy samples (dt=0, no integration).
         applyRemainingRange(to: &snap, resolvedBat: resolvedBat, config: curBatCfg,
-                            distanceKm: snap.displayedTripDistanceKm)
+                            distanceKm: snap.displayedTripDistanceKm,
+                            powerWatts: nil, dtSeconds: 0)
         if !curDemo {
             let navStatusNow = navEngine.currentStatus
             let navSessionActive = navStatusNow == .planning

@@ -22,6 +22,7 @@ import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
 import com.zyfzsi.ninebotdash.core.battery.BatteryTelemetryResolver
 import com.zyfzsi.ninebotdash.core.battery.BatteryVoltagePlatform
 import com.zyfzsi.ninebotdash.core.battery.DynamicRangeEstimator
+import com.zyfzsi.ninebotdash.core.battery.EnergyRangeEstimator
 import com.zyfzsi.ninebotdash.core.battery.ResolvedBatteryState
 import com.zyfzsi.ninebotdash.core.battery.XiaohaBatteryReading
 import com.zyfzsi.ninebotdash.core.ble.AccessoryScanResults
@@ -561,6 +562,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     private var lastBleHistoryUptime = 0.0
     // V1.9.11: shared dynamic-range sampling window (recent km vs. SOC drop).
     private val dynamicRangeEstimator = DynamicRangeEstimator()
+    // V1.9.13: energy-integral range estimator from real motor power (Wh/km).
+    private val energyRangeEstimator = EnergyRangeEstimator()
     @Volatile
     private var lastRenderedSnapshot: TelemetrySnapshot? = null
     @Volatile
@@ -995,17 +998,33 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         prefs.edit().putString("nd_smart_bms_config", j.toString()).apply()
     }
 
-    /** V1.9.11: derive remaining range for the active mode, falling back to BLE register. */
+    /** V1.9.13: derive remaining range for the active mode, falling back to BLE register. */
     private fun derivedRangeKm(
         resolvedBat: ResolvedBatteryState,
         cfg: BatterySettingsConfig,
-        distanceKm: Double
+        distanceKm: Double,
+        powerWatts: Double?,
+        dtSeconds: Double
     ): Double? {
         if (resolvedBat.sourceKind != BatterySourceKind.SMART_BMS &&
             resolvedBat.sourceKind != BatterySourceKind.XIAOHA_BLE) return null
         val pct = resolvedBat.percent ?: return null
         if (pct <= 0) return null
         return if (cfg.dynamicRangeEnabled) {
+            // Integrate real power on the main tick path (dt > 0). On-demand
+            // snapshots pass dt = 0 and skip integration but still read the window.
+            if (dtSeconds > 0.0 && energyRangeEstimator.integrate(powerWatts, dtSeconds)) {
+                energyRangeEstimator.record(distanceKm)
+            }
+            // Preferred: energy-integral model whenever the window has enough data,
+            // independent of whether this particular call integrated power.
+            val whPerKm = energyRangeEstimator.whPerKm(distanceKm)
+            val remainWh = EnergyRangeEstimator.remainingWh(pct, resolvedBat.nominalVoltage, cfg.batteryCapacityAh)
+            if (whPerKm != null && remainWh != null) {
+                val km = EnergyRangeEstimator.rangeKm(remainWh, whPerKm)
+                if (km != null) return km
+            }
+            // Fallback: recent distance / SOC drop (no real power available yet).
             dynamicRangeEstimator.record(distanceKm, pct.toDouble())
             val coef = dynamicRangeEstimator.kmPerPercent(distanceKm, pct.toDouble()) ?: return null
             pct * coef
@@ -3516,6 +3535,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             prev.xiaohaBoundDeviceID != cfg.xiaohaBoundDeviceID
         if (prev.dynamicRangeEnabled != cfg.dynamicRangeEnabled) {
             dynamicRangeEstimator.reset()
+            energyRangeEstimator.reset()
         }
 
         prefs.edit()
@@ -3868,8 +3888,10 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             batterySourceKind = resolvedBat.sourceKind,
             batteryNominalVoltage = resolvedBat.nominalVoltage,
             batteryIsEstimated = resolvedBat.isEstimated,
-            vehicleRangeKm = derivedRangeKm(resolvedBat, state.batterySettings, snap.displayedTripDistanceKm)
-                ?: snap.vehicleRangeKm,
+            vehicleRangeKm = derivedRangeKm(
+                resolvedBat, state.batterySettings, snap.displayedTripDistanceKm,
+                snap.vehiclePowerWatts, dt
+            ) ?: snap.vehicleRangeKm,
             rangeModeLabel = state.batterySettings.rangeModeLabel
         )
 
@@ -5259,9 +5281,10 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             batterySourceKind = resolvedBat.sourceKind,
             batteryNominalVoltage = resolvedBat.nominalVoltage,
             batteryIsEstimated = resolvedBat.isEstimated,
-            // V1.9.11: theoretical rate or dynamic (recent 2 km) range; BLE fallback.
-            vehicleRangeKm = derivedRangeKm(resolvedBat, state.batterySettings, snap.displayedTripDistanceKm)
-                ?: snap.vehicleRangeKm,
+            // V1.9.13: render snapshot reads accumulated energy samples (no integration).
+            vehicleRangeKm = derivedRangeKm(
+                resolvedBat, state.batterySettings, snap.displayedTripDistanceKm, null, 0.0
+            ) ?: snap.vehicleRangeKm,
             rangeModeLabel = state.batterySettings.rangeModeLabel,
             dashboardConnected = stats.isConnected,
             bleConnected = if (state.isDemoMode) false else bleClient.state.isConnected

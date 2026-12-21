@@ -230,3 +230,103 @@ class DynamicRangeEstimator(
 
     fun reset() { samples.clear() }
 }
+
+/** V1.9.13: one (odometer km, cumulative Wh) energy sample. */
+data class EnergyRangeSample(val distanceKm: Double, val cumulativeWh: Double) {
+    init {
+        require(distanceKm >= 0.0) { "distanceKm must be >= 0" }
+    }
+}
+
+/**
+ * V1.9.13: precise dynamic range from REAL motor power instead of inferring
+ * consumption from a distance / SOC-percent ratio. Mirrors the Swift implementation.
+ *
+ * 1. Integrate live power over time: Wh += P * dt / 3600 (discharge / 0.94, regen * 0.80).
+ * 2. Record (odometer km, cumulative Wh) samples in a rolling window (default 2 km).
+ * 3. Energy rate = dWh / dkm over the window (Wh per km).
+ * 4. Remaining Wh = SOC% * nominalVoltage * capacityAh.
+ * 5. Remaining km = remaining Wh / energy rate.
+ */
+class EnergyRangeEstimator(
+    var windowKm: Double = 2.0,
+    val maxSamples: Int = 512
+) {
+    private val samples = ArrayDeque<EnergyRangeSample>()
+    var cumulativeWh: Double = 0.0
+        private set
+
+    companion object {
+        const val DISCHARGE_EFFICIENCY: Double = 0.94
+        const val REGEN_EFFICIENCY: Double = 0.80
+
+        /** Remaining usable pack energy in Wh from a measured SOC percentage. */
+        fun remainingWh(percent: Int, nominalVoltage: Int?, capacityAh: Double): Double? {
+            if (percent <= 0 || nominalVoltage == null || nominalVoltage < 24) return null
+            val cap = capacityAh.coerceIn(5.0, 300.0)
+            return percent / 100.0 * nominalVoltage * cap
+        }
+
+        /** Remaining range (km) from remaining energy and measured energy rate. */
+        fun rangeKm(remainingWh: Double, whPerKm: Double): Double? {
+            if (whPerKm <= 0.0 || remainingWh <= 0.0) return null
+            val km = remainingWh / whPerKm
+            if (!km.isFinite() || km <= 0.0) return null
+            return km.coerceIn(0.0, 2000.0)
+        }
+    }
+
+    init {
+        require(windowKm in 0.2..20.0) { "windowKm must be in 0.2..20" }
+        require(maxSamples >= 16) { "maxSamples must be >= 16" }
+    }
+
+    /** Integrate a real power reading over [dtSeconds]. */
+    fun integrate(powerWatts: Double?, dtSeconds: Double): Boolean {
+        if (powerWatts == null || dtSeconds <= 0.0 || dtSeconds > 30.0 || !powerWatts.isFinite()) return false
+        val effective = if (powerWatts >= 0) powerWatts / DISCHARGE_EFFICIENCY
+                        else powerWatts * REGEN_EFFICIENCY
+        cumulativeWh = maxOf(0.0, cumulativeWh + effective * dtSeconds / 3600.0)
+        return true
+    }
+
+    /** Record an odometer anchor. A mileage rollback clears the window. */
+    fun record(distanceKm: Double): Boolean {
+        if (distanceKm < 0.0) return false
+        val last = samples.lastOrNull()
+        if (last != null) {
+            if (distanceKm < last.distanceKm - 0.5) {
+                reset()
+            } else if (kotlin.math.abs(distanceKm - last.distanceKm) < 0.01) {
+                return false
+            }
+        }
+        samples.addLast(EnergyRangeSample(distanceKm, cumulativeWh))
+        while (samples.size > maxSamples) samples.removeFirst()
+        return true
+    }
+
+    /** Real energy rate (Wh per km) over the most recent [windowKm]. */
+    fun whPerKm(currentDistanceKm: Double): Double? {
+        if (currentDistanceKm <= 0.0 || samples.size < 2) return null
+        val target = currentDistanceKm - windowKm
+        var anchor: EnergyRangeSample? = null
+        for (s in samples) if (s.distanceKm <= target) anchor = s
+        if (anchor == null) {
+            val first = samples.firstOrNull()
+            if (first != null && first.distanceKm < currentDistanceKm) anchor = first
+        }
+        val a = anchor ?: return null
+        val driven = currentDistanceKm - a.distanceKm
+        val usedWh = cumulativeWh - a.cumulativeWh
+        if (driven < 0.2 || usedWh <= 0.0) return null
+        val rate = usedWh / driven
+        if (!rate.isFinite() || rate <= 0.0) return null
+        return rate.coerceIn(20.0, 800.0)
+    }
+
+    fun reset() {
+        samples.clear()
+        cumulativeWh = 0.0
+    }
+}

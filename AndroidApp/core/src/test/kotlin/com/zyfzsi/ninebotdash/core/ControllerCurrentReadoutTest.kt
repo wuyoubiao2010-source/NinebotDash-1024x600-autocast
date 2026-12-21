@@ -8,6 +8,7 @@ package com.zyfzsi.ninebotdash.core
 import com.zyfzsi.ninebotdash.core.battery.BatterySettingsConfig
 import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
 import com.zyfzsi.ninebotdash.core.battery.DynamicRangeEstimator
+import com.zyfzsi.ninebotdash.core.battery.EnergyRangeEstimator
 import com.zyfzsi.ninebotdash.core.battery.ResolvedBatteryState
 import com.zyfzsi.ninebotdash.core.ble.VehicleBLETelemetry
 import com.zyfzsi.ninebotdash.core.controller.APTControllerDriver
@@ -281,5 +282,54 @@ class ControllerCurrentReadoutTest {
         val short = DynamicRangeEstimator(windowKm = 2.0)
         short.record(0.0, 50.0)
         assertNull(short.kmPerPercent(0.1, 50.0))
+    }
+
+    // MARK: - V1.9.13 energy-integral range estimator
+
+    @Test
+    fun energyEstimatorIntegratesRealPowerIntoWhPerKm() {
+        val est = EnergyRangeEstimator(windowKm = 2.0)
+        var t = 0.0
+        var km = 0.0
+        while (km < 2.0) {
+            est.integrate(1000.0, 1.0)
+            est.record(km)
+            t += 1.0
+            km = t / 3600.0 * 20.0
+        }
+        est.integrate(1000.0, 1.0)
+        est.record(2.0)
+        val rate = est.whPerKm(2.0)
+        assertNotNull(rate)
+        assertEquals(53.19, rate!!, 6.0) // ~53 Wh/km at 1000 W / 20 km/h
+    }
+
+    @Test
+    fun energyEstimatorRemainingRangeUsesPackEnergy() {
+        val wh = EnergyRangeEstimator.remainingWh(90, 72, 32.0)
+        assertNotNull(wh)
+        assertEquals(2073.6, wh!!, 0.01) // 0.9 * 72 * 32
+        val km = EnergyRangeEstimator.rangeKm(wh, 50.0)
+        assertNotNull(km)
+        assertEquals(41.47, km!!, 0.1)
+        assertNull(EnergyRangeEstimator.remainingWh(0, 72, 32.0))
+        assertNull(EnergyRangeEstimator.remainingWh(90, null, 32.0))
+        assertNull(EnergyRangeEstimator.rangeKm(100.0, 0.0))
+    }
+
+    @Test
+    fun energyEstimatorRegenAndRollbackAndInsufficientData() {
+        val est = EnergyRangeEstimator(windowKm = 2.0)
+        est.integrate(1000.0, 20.0)
+        val afterDrive = est.cumulativeWh
+        assertTrue(afterDrive > 0.0)
+        est.integrate(-1000.0, 20.0) // regen credits back at 0.80
+        assertTrue(est.cumulativeWh < afterDrive)
+        assertTrue(est.cumulativeWh >= 0.0)
+        assertNull(est.whPerKm(1.0)) // < 2 samples
+        est.record(10.0)
+        est.record(12.0)
+        est.record(0.5)
+        assertNull(est.whPerKm(0.5))
     }
 }

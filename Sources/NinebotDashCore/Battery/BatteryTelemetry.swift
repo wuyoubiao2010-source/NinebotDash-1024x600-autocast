@@ -358,6 +358,122 @@ public struct DynamicRangeEstimator: Sendable, Equatable {
     public mutating func reset() { samples.removeAll() }
 }
 
+// MARK: - V1.9.13 Energy-integral range estimator
+
+/// One energy sample: odometer anchor plus the cumulative net energy consumed
+/// up to that point. Values are pure data so the estimator is fully testable.
+public struct EnergyRangeSample: Sendable, Equatable, Codable {
+    public let distanceKm: Double
+    public let cumulativeWh: Double
+
+    public init(distanceKm: Double, cumulativeWh: Double) {
+        self.distanceKm = max(0.0, distanceKm)
+        self.cumulativeWh = max(0.0, cumulativeWh)
+    }
+}
+
+/// V1.9.13: precise dynamic range from REAL motor power instead of inferring
+/// consumption from a distance / SOC-percent ratio.
+///
+/// Method:
+///  1. Integrate live power over time into net energy: `Wh += P * dt / 3600`.
+///     Discharge is divided by efficiency (0.94) and regen credited back at 0.80,
+///     mirroring `VoltageBatteryEstimator`'s energy model so SOC and Wh stay consistent.
+///  2. Record (odometer km, cumulative Wh) samples; keep a rolling window (default 2 km).
+///  3. Energy rate = ΔWh / Δkm over the window → Wh per km (real-world consumption).
+///  4. Remaining Wh = SOC% × nominalVoltage × capacityAh (pack energy model).
+///  5. Remaining km = remaining Wh / energy rate.
+///
+/// Falls back to the caller's distance/SOC estimator when power is unavailable or
+/// the window has insufficient data.
+public struct EnergyRangeEstimator: Sendable, Equatable {
+    /// Driving window (km) used to compute the Wh/km energy rate (default 2 km).
+    public var windowKm: Double
+    public private(set) var samples: [EnergyRangeSample]
+    public private(set) var cumulativeWh: Double
+    public let maxSamples: Int
+
+    /// Discharge conversion efficiency; pack draws more chemical Wh than motor Wh.
+    public static let dischargeEfficiency: Double = 0.94
+    /// Regen recovery efficiency; only part of braking energy returns to the pack.
+    public static let regenEfficiency: Double = 0.80
+
+    public init(windowKm: Double = 2.0, maxSamples: Int = 512) {
+        self.windowKm = min(max(windowKm, 0.2), 20.0)
+        self.maxSamples = max(16, maxSamples)
+        self.samples = []
+        self.cumulativeWh = 0.0
+    }
+
+    /// Integrate a real power reading over `dtSeconds`. Only positive dt is accepted.
+    /// Positive power = discharge (÷ efficiency); negative = regen (× recovery).
+    @discardableResult
+    public mutating func integrate(powerWatts: Double?, dtSeconds: Double) -> Bool {
+        guard let p = powerWatts, dtSeconds > 0, dtSeconds <= 30.0, p.isFinite else { return false }
+        let effective = p >= 0 ? (p / Self.dischargeEfficiency) : (p * Self.regenEfficiency)
+        cumulativeWh = max(0.0, cumulativeWh + effective * dtSeconds / 3600.0)
+        return true
+    }
+
+    /// Record an odometer anchor at the current cumulative energy. A mileage
+    /// rollback (trip reset / vehicle swap) clears the whole window.
+    @discardableResult
+    public mutating func record(distanceKm: Double) -> Bool {
+        guard distanceKm >= 0.0 else { return false }
+        if let last = samples.last {
+            if distanceKm < last.distanceKm - 0.5 {
+                reset()
+            } else if abs(distanceKm - last.distanceKm) < 0.01 {
+                return false
+            }
+        }
+        samples.append(EnergyRangeSample(distanceKm: distanceKm, cumulativeWh: cumulativeWh))
+        if samples.count > maxSamples {
+            samples.removeFirst(samples.count - maxSamples)
+        }
+        return true
+    }
+
+    /// Real energy rate (Wh per km) over the most recent `windowKm` of driving.
+    /// Returns nil when there is not enough distance / energy to be reliable.
+    public func whPerKm(currentDistanceKm: Double) -> Double? {
+        guard currentDistanceKm > 0.0, samples.count >= 2 else { return nil }
+        let target = currentDistanceKm - windowKm
+        var anchor: EnergyRangeSample? = nil
+        for s in samples where s.distanceKm <= target { anchor = s }
+        if anchor == nil, let first = samples.first, first.distanceKm < currentDistanceKm {
+            anchor = first
+        }
+        guard let a = anchor else { return nil }
+        let driven = currentDistanceKm - a.distanceKm
+        let usedWh = cumulativeWh - a.cumulativeWh
+        guard driven >= 0.2, usedWh > 0.0 else { return nil }
+        let rate = usedWh / driven
+        guard rate.isFinite, rate > 0.0 else { return nil }
+        return min(max(rate, 20.0), 800.0) // plausible e-bike range: 20~800 Wh/km
+    }
+
+    /// Remaining usable pack energy in Wh from a measured SOC percentage.
+    public static func remainingWh(percent: Int, nominalVoltage: Int?, capacityAh: Double) -> Double? {
+        guard percent > 0, let v = nominalVoltage, v >= 24 else { return nil }
+        let cap = min(max(capacityAh, 5.0), 300.0)
+        return Double(percent) / 100.0 * Double(v) * cap
+    }
+
+    /// Remaining range (km) from remaining energy and the measured energy rate.
+    public static func rangeKm(remainingWh: Double, whPerKm: Double) -> Double? {
+        guard whPerKm > 0.0, remainingWh > 0.0 else { return nil }
+        let km = remainingWh / whPerKm
+        guard km.isFinite, km > 0.0 else { return nil }
+        return min(max(km, 0.0), 2000.0)
+    }
+
+    public mutating func reset() {
+        samples.removeAll()
+        cumulativeWh = 0.0
+    }
+}
+
 private extension String {
     var nilIfEmpty: String? {
         isEmpty ? nil : self

@@ -295,4 +295,59 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         short.record(distanceKm: 0.0, percent: 50.0)
         XCTAssertNil(short.kmPerPercent(currentDistanceKm: 0.1, currentPercent: 50.0))
     }
+
+    // MARK: - V1.9.13 energy-integral range estimator
+
+    func testEnergyEstimatorIntegratesRealPowerIntoWhPerKm() {
+        var est = EnergyRangeEstimator(windowKm: 2.0)
+        // Cruise at 1000 W electrical for 2 km. At 20 km/h that is 360 s.
+        // Energy drawn = 1000/0.94 * 360/3600 = 106.38... Wh over 2 km.
+        var t = 0.0
+        var km = 0.0
+        while km < 2.0 {
+            est.integrate(powerWatts: 1000.0, dtSeconds: 1.0)
+            est.record(distanceKm: km)
+            t += 1.0
+            km = t / 3600.0 * 20.0
+        }
+        est.integrate(powerWatts: 1000.0, dtSeconds: 1.0)
+        est.record(distanceKm: 2.0)
+        let rate = est.whPerKm(currentDistanceKm: 2.0)
+        XCTAssertNotNil(rate)
+        // 1000/0.94 Wh per (20 km/h) hour => ~53.19 Wh/km
+        XCTAssertEqual(rate!, 53.19, accuracy: 6.0)
+    }
+
+    func testEnergyEstimatorRemainingRangeUsesPackEnergy() {
+        // 90% of a 72V 32Ah pack => 0.9 * 72 * 32 = 2073.6 Wh.
+        let wh = EnergyRangeEstimator.remainingWh(percent: 90, nominalVoltage: 72, capacityAh: 32)
+        XCTAssertNotNil(wh)
+        XCTAssertEqual(wh!, 2073.6, accuracy: 0.01)
+        // At 50 Wh/km => ~41.47 km.
+        let km = EnergyRangeEstimator.rangeKm(remainingWh: wh!, whPerKm: 50.0)
+        XCTAssertNotNil(km)
+        XCTAssertEqual(km!, 41.47, accuracy: 0.1)
+        XCTAssertNil(EnergyRangeEstimator.remainingWh(percent: 0, nominalVoltage: 72, capacityAh: 32))
+        XCTAssertNil(EnergyRangeEstimator.remainingWh(percent: 90, nominalVoltage: nil, capacityAh: 32))
+        XCTAssertNil(EnergyRangeEstimator.rangeKm(remainingWh: 100, whPerKm: 0))
+    }
+
+    func testEnergyEstimatorRegenAndRollbackAndInsufficientData() {
+        var est = EnergyRangeEstimator(windowKm: 2.0)
+        // Discharge then regen: regen credits back at 0.80, never negative net.
+        est.integrate(powerWatts: 1000.0, dtSeconds: 20.0) // +5.9 Wh
+        let afterDrive = est.cumulativeWh
+        XCTAssertGreaterThan(afterDrive, 0.0)
+        est.integrate(powerWatts: -1000.0, dtSeconds: 20.0) // -4.4 Wh (0.80 credit)
+        XCTAssertLessThan(est.cumulativeWh, afterDrive)
+        XCTAssertGreaterThanOrEqual(est.cumulativeWh, 0.0)
+        // Insufficient data (< 2 samples) -> nil rate.
+        XCTAssertNil(est.whPerKm(currentDistanceKm: 1.0))
+        // Mileage rollback clears the window.
+        est.record(distanceKm: 10.0)
+        est.record(distanceKm: 12.0)
+        est.record(distanceKm: 0.5)
+        XCTAssertEqual(est.samples.count, 1)
+        XCTAssertEqual(est.cumulativeWh, 0.0)
+    }
 }
