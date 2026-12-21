@@ -207,8 +207,9 @@ private fun drawMotoHeader(canvas: DashCanvas, heroRect: DashRect, leftWingAlpha
             val rng = _opt1
             canvas.drawText( text = "${fmt0(rng)}", x = x1 - mWx(m, 32.0), y = row1Y, size = mSp(m, 23.0), weight = DashFontWeight.HEAVY, color = withAlpha(pal.lime, cruiseHeaderAlpha), align = DashTextAlign.RIGHT, monoDigits = true, skew = 0.08 )
             canvas.drawText( text = "km", x = x1, y = row1Y + mHy(m, 2.0), size = mSp(m, 13.0), weight = DashFontWeight.BOLD, color = withAlpha(pal.label, cruiseHeaderAlpha), align = DashTextAlign.RIGHT )
-            val subTxt = if (bat.voltageText != null) "续航 · ${bat.voltageText ?: ""}" else "预估剩余续航"
-            canvas.drawText( text = subTxt, x = x1, y = row2Y, size = mSp(m, 13.5), weight = DashFontWeight.BOLD, color = withAlpha(pal.cyan, cruiseHeaderAlpha), align = DashTextAlign.RIGHT, monoDigits = true )
+            // V1.9.8: right header shows voltage only, in blue, at the same size as the old range line.
+            val subTxt = bat.voltageText ?: ""
+            canvas.drawText( text = subTxt, x = x1, y = row2Y, size = mSp(m, 13.5), weight = DashFontWeight.BOLD, color = withAlpha(rgba(56.0, 150.0, 255.0), cruiseHeaderAlpha), align = DashTextAlign.RIGHT, monoDigits = true )
         } else {
             val vMain = bat.voltageText ?: bat.percentText
             canvas.drawText( text = vMain, x = x1, y = row1Y, size = mSp(m, 21.0), weight = DashFontWeight.HEAVY, color = withAlpha(pal.cyan, cruiseHeaderAlpha), align = DashTextAlign.RIGHT, monoDigits = true )

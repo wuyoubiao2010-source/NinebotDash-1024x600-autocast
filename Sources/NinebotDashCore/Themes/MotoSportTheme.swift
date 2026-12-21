@@ -355,10 +355,11 @@ private func drawMotoHeader(
                 size: mSp(m, 13.0), weight: DashFontWeight.bold, color: withAlpha(pal.label, cruiseHeaderAlpha),
                 align: DashTextAlign.right
             )
-            let subTxt = bat.voltageText != nil ? "续航 · \(bat.voltageText ?? "")" : "预估剩余续航"
+            // V1.9.8: right header shows voltage only, in blue, at the same size as the old range line.
+            let subTxt = bat.voltageText ?? ""
             canvas.drawText(
                 text: subTxt, x: x1, y: row2Y,
-                size: mSp(m, 13.5), weight: DashFontWeight.bold, color: withAlpha(pal.cyan, cruiseHeaderAlpha),
+                size: mSp(m, 13.5), weight: DashFontWeight.bold, color: withAlpha(rgba(56.0, 150.0, 255.0), cruiseHeaderAlpha),
                 align: DashTextAlign.right, monoDigits: true
             )
         } else {
