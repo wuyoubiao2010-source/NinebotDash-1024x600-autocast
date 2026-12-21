@@ -1202,12 +1202,23 @@ private func drawMotoFullWidthBottomSpeedBand(
     // 5. Original Curved Quadratic-Bezier White Rising Spine + Glowing Crimson Redline Spine
     let whiteSpine = DashPath()
     whiteSpine.moveTo(lowStartX, lowTrackY)
-    // V1.9.11: round both corners of the 10-20 ramp with quadTo arcs, while the
-    // middle slope between the two fillets stays a single straight diagonal.
-    whiteSpine.lineTo(kneeStartX - mWx(m, 8.0), lowTrackY)
-    whiteSpine.quadTo(kneeStartX, lowTrackY, kneeStartX + mWx(m, 6.0), lowTrackY - mHy(m, 12.0))
-    whiteSpine.lineTo(kneeEndX - mWx(m, 8.0), highTrackY + mHy(m, 12.0))
-    whiteSpine.quadTo(kneeEndX, highTrackY, kneeEndX + mWx(m, 8.0), highTrackY)
+    // V1.9.12: round both corners of the 10-20 ramp with tangent-continuous
+    // quadTo arcs. Each arc's control point sits at the sharp knee, and its end
+    // point lies 20% along the ramp, so the arc exits exactly along the ramp
+    // direction. The middle B->C segment is therefore one truly straight line
+    // parallel to the ribbon edge, with no visible bend at either joint.
+    let kneeDx = kneeEndX - kneeStartX
+    let kneeDy = highTrackY - lowTrackY
+    let kneeFrac = 0.20
+    let filletInX = kneeStartX + kneeDx * kneeFrac
+    let filletInY = lowTrackY + kneeDy * kneeFrac
+    let filletOutX = kneeEndX - kneeDx * kneeFrac
+    let filletOutY = highTrackY - kneeDy * kneeFrac
+    let filletFlat = mWx(m, 8.0)
+    whiteSpine.lineTo(kneeStartX - filletFlat, lowTrackY)
+    whiteSpine.quadTo(kneeStartX, lowTrackY, filletInX, filletInY)
+    whiteSpine.lineTo(filletOutX, filletOutY)
+    whiteSpine.quadTo(kneeEndX, highTrackY, kneeEndX + filletFlat, highTrackY)
     whiteSpine.lineTo(orangeStartX - mWx(m, 3.0), highTrackY)
     canvas.strokePath(path: whiteSpine, color: pal.white, lineWidth: mLine(m, 5.0), cap: DashLineCap.butt, join: DashLineJoin.round, dash: nil)
 
