@@ -403,6 +403,11 @@ private final class RenderPipeline {
         t.resume()
     }
 
+    /// V1.9.11: clear the dynamic-range sampling window (called on mode switch).
+    func resetDynamicRangeEstimator() {
+        dynamicRangeEstimator.reset()
+    }
+
     /// V1.9.11: apply remaining-range computation for the active mode.
     /// - Dynamic: sample (distance, SOC) and derive km/1% from the recent 2 km.
     /// - Theoretical: SOC × configured (or default) rate.
@@ -4123,7 +4128,7 @@ final class DashboardController: ObservableObject {
 
         batterySettings = clamped
         if rangeModeChanged {
-            dynamicRangeEstimator.reset()
+            previewStore.resetDynamicRangeEstimator()
         }
         if let data = try? JSONEncoder().encode(clamped) {
             UserDefaults.standard.set(data, forKey: "nd_battery_settings")
