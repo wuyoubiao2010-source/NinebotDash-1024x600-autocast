@@ -344,34 +344,12 @@ private func drawMotoHeader(
     let cruiseHeaderAlpha = bat.hasData ? leftWingAlpha : 0.0
 
     if cruiseHeaderAlpha > 0.02 {
-        if let rng = s.vehicleRangeKm {
+        // V1.9.9: range readout removed. Voltage takes over the range slot (row1Y),
+        // prefixed with "电压", in blue. Row2 is left empty. No voltage -> no text.
+        if let vt = bat.voltageText {
             canvas.drawText(
-                text: "\(fmt0(rng))", x: x1 - mWx(m, 32.0), y: row1Y,
-                size: mSp(m, 23.0), weight: DashFontWeight.heavy, color: withAlpha(pal.lime, cruiseHeaderAlpha),
-                align: DashTextAlign.right, monoDigits: true, skew: 0.08
-            )
-            canvas.drawText(
-                text: "km", x: x1, y: row1Y + mHy(m, 2.0),
-                size: mSp(m, 13.0), weight: DashFontWeight.bold, color: withAlpha(pal.label, cruiseHeaderAlpha),
-                align: DashTextAlign.right
-            )
-            // V1.9.8: right header shows voltage only, in blue, at the same size as the old range line.
-            let subTxt = bat.voltageText ?? ""
-            canvas.drawText(
-                text: subTxt, x: x1, y: row2Y,
-                size: mSp(m, 13.5), weight: DashFontWeight.bold, color: withAlpha(rgba(56.0, 150.0, 255.0), cruiseHeaderAlpha),
-                align: DashTextAlign.right, monoDigits: true
-            )
-        } else {
-            let vMain = bat.voltageText ?? bat.percentText
-            canvas.drawText(
-                text: vMain, x: x1, y: row1Y,
-                size: mSp(m, 21.0), weight: DashFontWeight.heavy, color: withAlpha(pal.cyan, cruiseHeaderAlpha),
-                align: DashTextAlign.right, monoDigits: true
-            )
-            canvas.drawText(
-                text: "极速 \(fmt1(s.maxSpeedKmh)) km/h", x: x1, y: row2Y,
-                size: mSp(m, 13.5), weight: DashFontWeight.bold, color: withAlpha(pal.orange, cruiseHeaderAlpha),
+                text: "电压 \(vt)", x: x1, y: row1Y,
+                size: mSp(m, 21.0), weight: DashFontWeight.heavy, color: withAlpha(rgba(56.0, 150.0, 255.0), cruiseHeaderAlpha),
                 align: DashTextAlign.right, monoDigits: true
             )
         }

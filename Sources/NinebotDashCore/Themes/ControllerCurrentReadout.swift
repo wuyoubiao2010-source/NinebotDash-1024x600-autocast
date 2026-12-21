@@ -63,6 +63,11 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
     let padX = valueSize * 0.55
     let padY = valueSize * 0.40
     let colGap = valueSize * 0.65
+    // V1.9.9: blue stripe occupies barW at the card's left edge. Text used to start
+    // at x+padX, leaving a gap of (padX - barW) after the stripe. Halve that net gap
+    // so the bus label hugs the stripe, without changing the card width/right padding.
+    let barW = dMax(2.0, valueSize * 0.14)
+    let padLeft = barW + (padX - barW) * 0.5
     let rowGap = valueSize * 0.18
     // A value reads like "123.4A" (6 glyphs, ~0.55em each); label is 2 CJK glyphs.
     let colW = dMax(valueSize * 3.4, labelSize * 2.7)
@@ -106,7 +111,7 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
     canvas.clipOutKeepouts()
 
     canvas.fillRect(rect: DashRect(x: x, y: y, width: w, height: h), color: rgba(7.0, 13.0, 24.0, 0.80 * alpha))
-    canvas.fillRect(rect: DashRect(x: x, y: y, width: dMax(2.0, valueSize * 0.14), height: h), color: rgba(72.0, 196.0, 255.0, 0.95))
+    canvas.fillRect(rect: DashRect(x: x, y: y, width: barW, height: h), color: rgba(72.0, 196.0, 255.0, 0.95))
 
     // Baseline centering: drawText treats y as the vertical center (baseline = y + capHeight/2).
     let labelY = y + padY + labelSize * 0.5
@@ -116,19 +121,19 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
 
     var ci = 0.0
     if cfg.showBus {
-        let cx = x + padX + colW * (ci + 0.5) + colGap * ci
+        let cx = x + padLeft + colW * (ci + 0.5) + colGap * ci
         canvas.drawText(text: "母线", x: cx, y: labelY, size: labelSize, weight: DashFontWeight.medium, color: dim, align: DashTextAlign.center)
         canvas.drawText(text: c.busText, x: cx, y: valueY, size: valueSize, weight: DashFontWeight.bold, color: bright, align: DashTextAlign.center, monoDigits: true)
         ci = ci + 1.0
     }
     if cfg.showPhase {
-        let cx = x + padX + colW * (ci + 0.5) + colGap * ci
+        let cx = x + padLeft + colW * (ci + 0.5) + colGap * ci
         canvas.drawText(text: "相线", x: cx, y: labelY, size: labelSize, weight: DashFontWeight.medium, color: dim, align: DashTextAlign.center)
         canvas.drawText(text: c.phaseText, x: cx, y: valueY, size: valueSize, weight: DashFontWeight.bold, color: bright, align: DashTextAlign.center, monoDigits: true)
         ci = ci + 1.0
     }
     if cfg.showWeakField {
-        let cx = x + padX + colW * (ci + 0.5) + colGap * ci
+        let cx = x + padLeft + colW * (ci + 0.5) + colGap * ci
         canvas.drawText(text: "弱磁", x: cx, y: labelY, size: labelSize, weight: DashFontWeight.medium, color: dim, align: DashTextAlign.center)
         canvas.drawText(text: c.weakFieldText, x: cx, y: valueY, size: valueSize, weight: DashFontWeight.bold, color: bright, align: DashTextAlign.center, monoDigits: true)
         ci = ci + 1.0
