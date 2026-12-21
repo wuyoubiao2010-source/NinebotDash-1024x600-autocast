@@ -2488,12 +2488,12 @@ private struct SettingsSheet: View {
                                 Text("左上").tag(2)
                                 Text("右上").tag(3)
                             }
-                            Text("位置微调（相对四角，可上下左右无级移动）")
+                            Text("位置微调（无级上下左右，全屏范围自由摆放，不受四角限制）")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             HStack {
                                 Text("左右")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetX }, set: { controller.currentReadoutConfig.offsetX = $0 }), in: -0.45...0.45)
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetX }, set: { controller.currentReadoutConfig.offsetX = $0 }), in: -1.0...1.0)
                                 Text(String(format: "%+.0f%%", controller.currentReadoutConfig.offsetX * 100))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -2501,7 +2501,7 @@ private struct SettingsSheet: View {
                             }
                             HStack {
                                 Text("上下")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetY }, set: { controller.currentReadoutConfig.offsetY = $0 }), in: -0.45...0.45)
+                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetY }, set: { controller.currentReadoutConfig.offsetY = $0 }), in: -1.0...1.0)
                                 Text(String(format: "%+.0f%%", controller.currentReadoutConfig.offsetY * 100))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -2531,6 +2531,9 @@ private struct SettingsSheet: View {
                                     .foregroundStyle(.secondary)
                                     .frame(width: 38, alignment: .trailing)
                             }
+                            Text("仅调整背景深浅；文字与左侧蓝色竖条始终清晰，不随透明度变淡")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
                     }

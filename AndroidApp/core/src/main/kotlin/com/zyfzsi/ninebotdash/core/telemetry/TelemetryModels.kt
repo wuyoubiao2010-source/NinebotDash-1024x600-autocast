@@ -417,7 +417,7 @@ data class ControllerCurrentReadoutConfig(
     companion object {
         val DEFAULT = ControllerCurrentReadoutConfig()
         const val CORNER_COUNT = 4
-        const val MAX_OFFSET = 0.45
+        const val MAX_OFFSET = 1.0
     }
 }
 

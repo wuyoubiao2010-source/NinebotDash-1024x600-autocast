@@ -140,7 +140,7 @@ class ControllerCurrentReadoutTest {
         assertEquals(1.0, def.textScale, 0.0)
         assertEquals(0.80, def.opacity, 0.0)
         assertEquals(4, ControllerCurrentReadoutConfig.CORNER_COUNT)
-        assertEquals(0.45, ControllerCurrentReadoutConfig.MAX_OFFSET, 0.0)
+        assertEquals(1.0, ControllerCurrentReadoutConfig.MAX_OFFSET, 0.0)
 
         val cfg = def.copy(showBus = false, showWeakField = false, corner = 3, offsetX = -0.25, offsetY = 0.35, scale = 1.5, textScale = 1.6, opacity = 0.4)
         assertFalse(cfg.showBus)

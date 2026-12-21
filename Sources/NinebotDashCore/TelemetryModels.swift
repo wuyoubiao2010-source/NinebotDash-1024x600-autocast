@@ -624,7 +624,8 @@ public struct ControllerCurrentReadoutConfig: Equatable, Sendable {
     public var showPhase: Bool
     public var showWeakField: Bool
     public var corner: Int
-    /// Fine position tuning relative to the corner anchor, in screen fractions (-0.45...0.45).
+    /// Fine position tuning relative to the corner anchor, in screen fractions (-1.0...1.0).
+    /// Spans the whole screen: the card can be parked anywhere, edge to edge.
     /// Negative X moves left, positive X moves right; negative Y moves up, positive Y moves down.
     public var offsetX: Double
     public var offsetY: Double
@@ -658,7 +659,8 @@ public struct ControllerCurrentReadoutConfig: Equatable, Sendable {
     public static let `default` = ControllerCurrentReadoutConfig()
     public static let cornerCount = 4
     /// Maximum absolute fine offset as a fraction of the screen width/height.
-    public static let maxOffset = 0.45
+    /// 1.0 lets the nudge cover the entire screen, not just the corner region.
+    public static let maxOffset = 1.0
 }
 
 /// Applies the 25 km/h display setting to a single speed reading.

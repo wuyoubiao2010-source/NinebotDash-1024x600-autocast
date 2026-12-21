@@ -15,6 +15,11 @@ import Foundation
 // V1.9.3: the card frame is sized FROM the text metrics, not from fixed screen
 // fractions. Label/value font sizes drive every padding and gap, so the border hugs
 // the glyphs and grows/shrinks in lockstep with the text-size slider — no dead space.
+//
+// V1.9.4: the fine nudge spans the WHOLE screen (±100% width/height) instead of
+// being confined to the card's corner. Opacity now affects only the translucent
+// background plate; the blue accent stripe and every label/value stay fully opaque
+// so text and stripe remain crisp even at 0% background transparency.
 
 /// Compact translucent card showing user-selected controller currents.
 public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
@@ -72,14 +77,17 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
         y = sp.topInset + pad
     }
 
-    // Fine offset: continuous horizontal / vertical nudge from the corner anchor.
-    let maxOff = 0.45
+    // Fine offset: continuous horizontal / vertical nudge that spans the WHOLE
+    // screen. The slide range is no longer confined to the card's corner — the
+    // card can be parked anywhere on screen, edge to edge, corner to corner.
+    let maxOff = 1.0
     let offX = dClamp(cfg.offsetX, -maxOff, maxOff) * sp.width
     let offY = dClamp(cfg.offsetY, -maxOff, maxOff) * sp.height
     x = x + offX
     y = y + offY
 
-    // Clamp inside the safe area so a large nudge never pushes the card off screen.
+    // Keep the whole card on screen (anywhere in the safe area) so a full-range
+    // nudge never parks it completely off the visible canvas.
     let minX = sp.leftInset + 4.0
     let maxX = sp.width - sp.rightInset - w - 4.0
     x = dClamp(x, minX, dMax(minX, maxX))
@@ -87,18 +95,21 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
     let maxY = sp.height - sp.bottomInset - h - 4.0
     y = dClamp(y, minY, dMax(minY, maxY))
 
+    // Opacity governs ONLY the translucent background plate. The blue accent
+    // bar and all labels/values stay fully opaque at every opacity — so with a
+    // fully transparent background the text and stripe remain crisp and legible.
     let alpha = dClamp(cfg.opacity, 0.0, 1.0)
     canvas.save()
     canvas.clipOutKeepouts()
 
     canvas.fillRect(rect: DashRect(x: x, y: y, width: w, height: h), color: rgba(7.0, 13.0, 24.0, 0.80 * alpha))
-    canvas.fillRect(rect: DashRect(x: x, y: y, width: dMax(2.0, valueSize * 0.14), height: h), color: rgba(72.0, 196.0, 255.0, 0.95 * alpha))
+    canvas.fillRect(rect: DashRect(x: x, y: y, width: dMax(2.0, valueSize * 0.14), height: h), color: rgba(72.0, 196.0, 255.0, 0.95))
 
     // Baseline centering: drawText treats y as the vertical center (baseline = y + capHeight/2).
     let labelY = y + padY + labelSize * 0.5
     let valueY = y + padY + labelSize + rowGap + valueSize * 0.5
-    let dim = rgba(150.0, 172.0, 196.0, 0.92 * alpha)
-    let bright = rgba(235.0, 248.0, 255.0, alpha)
+    let dim = rgba(150.0, 172.0, 196.0, 0.92)
+    let bright = rgba(235.0, 248.0, 255.0, 1.0)
 
     var ci = 0.0
     if cfg.showBus {

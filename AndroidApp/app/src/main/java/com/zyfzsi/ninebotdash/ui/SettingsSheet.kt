@@ -393,7 +393,7 @@ fun SettingsSheet(
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "位置微调（相对四角，可上下左右无级移动）",
+                            "位置微调（无级上下左右，全屏范围自由摆放，不受四角限制）",
                             color = DashColors.TextSecondary, fontSize = 11.sp
                         )
                         Text(
@@ -403,7 +403,7 @@ fun SettingsSheet(
                         Slider(
                             value = cfg.offsetX.toFloat(),
                             onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetX = it.toDouble())) },
-                            valueRange = -0.45f..0.45f,
+                            valueRange = -1.0f..1.0f,
                             colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
                         )
                         Text(
@@ -413,7 +413,7 @@ fun SettingsSheet(
                         Slider(
                             value = cfg.offsetY.toFloat(),
                             onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetY = it.toDouble())) },
-                            valueRange = -0.45f..0.45f,
+                            valueRange = -1.0f..1.0f,
                             colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
                         )
                         Text(
@@ -445,6 +445,10 @@ fun SettingsSheet(
                             onValueChange = { onCurrentReadoutConfigChange(cfg.copy(opacity = it.toDouble())) },
                             valueRange = 0.0f..1.0f,
                             colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        )
+                        Text(
+                            "仅调整背景深浅；文字与左侧蓝色竖条始终清晰，不随透明度变淡",
+                            color = DashColors.TextSecondary, fontSize = 11.sp
                         )
                     }
                 }

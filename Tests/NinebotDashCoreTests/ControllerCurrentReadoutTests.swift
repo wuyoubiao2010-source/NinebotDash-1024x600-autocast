@@ -146,7 +146,7 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertEqual(def.textScale, 1.0)
         XCTAssertEqual(def.opacity, 0.80)
         XCTAssertEqual(ControllerCurrentReadoutConfig.cornerCount, 4)
-        XCTAssertEqual(ControllerCurrentReadoutConfig.maxOffset, 0.45)
+        XCTAssertEqual(ControllerCurrentReadoutConfig.maxOffset, 1.0)
 
         var cfg = ControllerCurrentReadoutConfig.default
         cfg.showBus = false
