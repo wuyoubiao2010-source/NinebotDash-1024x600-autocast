@@ -589,10 +589,10 @@ private final class RenderPipeline {
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
 
-        // V1.9.6: derive remaining range from the real battery pack SOC reported by
-        // BMS / Xiaoha broadcast (0.5 km per 1%). Keep the factory Ninebot BLE
-        // register range as fallback when no such pack readout is available.
-        if let derived = resolvedBat.estimatedRangeKm {
+        // V1.9.7: derive remaining range from the real battery pack SOC reported by
+        // BMS / Xiaoha broadcast. Rate = 2.0 km per 1% by default, or the user's
+        // custom value when enabled. Keep factory BLE register range as fallback.
+        if let derived = resolvedBat.estimatedRangeKm(kmPerPercent: curBatCfg.effectiveRangeKmPerPercent) {
             snap.vehicleRangeKm = derived
         }
 
@@ -1193,8 +1193,8 @@ private final class RenderPipeline {
         snap.batterySourceKind = resolvedBat.sourceKind
         snap.batteryNominalVoltage = resolvedBat.nominalVoltage
         snap.batteryIsEstimated = resolvedBat.isEstimated
-        // V1.9.6: BMS / Xiaoha SOC-derived range (0.5 km per 1%); BLE register fallback.
-        if let derived = resolvedBat.estimatedRangeKm {
+        // V1.9.7: BMS / Xiaoha SOC-derived range (configurable km per 1%); BLE fallback.
+        if let derived = resolvedBat.estimatedRangeKm(kmPerPercent: curBatCfg.effectiveRangeKmPerPercent) {
             snap.vehicleRangeKm = derived
         }
         if !curDemo {
@@ -4087,7 +4087,9 @@ final class DashboardController: ObservableObject {
             batteryChemistry: updated.batteryChemistry,
             batteryCapacityAh: updated.batteryCapacityAh,
             forceVoltageSimulation: updated.forceVoltageSimulation,
-            preferIntegratedSOC: updated.preferIntegratedSOC
+            preferIntegratedSOC: updated.preferIntegratedSOC,
+            customRangeRateEnabled: updated.customRangeRateEnabled,
+            rangeKmPerPercent: updated.rangeKmPerPercent
         )
         let xiaohaTurnedOff = batterySettings.xiaohaEnabled && !clamped.xiaohaEnabled
         let bindingChanged = batterySettings.xiaohaBoundPrefix != clamped.xiaohaBoundPrefix

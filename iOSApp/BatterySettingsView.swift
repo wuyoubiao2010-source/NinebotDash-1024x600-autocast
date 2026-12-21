@@ -23,6 +23,7 @@ struct BatterySettingsView: View {
 
     @State private var capacityDraft: String = ""
     @State private var lanbaoMatchCodeDraft: String = ""
+    @State private var rangeRateDraft: String = ""
     @State private var showBMSScanner = false
     @State private var showXiaohaScanner = false
 
@@ -54,6 +55,7 @@ struct BatterySettingsView: View {
             smartBMSSection
             xiaohaSection
             voltageSimulationSection
+            rangeEstimationSection
         }
         .navigationTitle("电量源与 BMS / 计量模块")
         .navigationBarTitleDisplayMode(.inline)
@@ -68,6 +70,7 @@ struct BatterySettingsView: View {
         .onAppear {
             capacityDraft = formatCapacity(controller.batterySettings.batteryCapacityAh)
             lanbaoMatchCodeDraft = controller.bmsConfig.lanbaoMatchCode
+            rangeRateDraft = formatRangeRate(controller.batterySettings.rangeKmPerPercent)
         }
         .onDisappear {
             commitPendingDrafts()
@@ -98,6 +101,7 @@ struct BatterySettingsView: View {
     private func commitPendingDrafts() {
         commitCapacityDraftIfValid()
         commitLanbaoMatchCodeIfChanged()
+        commitRangeRateDraftIfValid()
     }
 
     private var liveStatusSection: some View {
@@ -625,6 +629,70 @@ struct BatterySettingsView: View {
             Text("无原厂电量显示：实时电压估算电量")
         } footer: {
             Text("连接车机蓝牙后，若车辆无原厂电量显示（始终为 0%），会自动读取电池实时电压并在仪表显示；同时支持自动识别 48V / 60V / 72V 平台（亦可手动指定），结合电池容量智能估算平滑电量。若在上方 BMS 中开启「用 App 能量积分估算电量」，也会使用这里的平台、类型与容量参数。")
+        }
+    }
+
+    // MARK: - V1.9.7 续航计算设置
+
+    private var rangeEstimationSection: some View {
+        Section {
+            Toggle("自定义续航计算", isOn: Binding(
+                get: { controller.batterySettings.customRangeRateEnabled },
+                set: { enabled in
+                    commitRangeRateDraftIfValid()
+                    var next = controller.batterySettings
+                    next.customRangeRateEnabled = enabled
+                    controller.updateBatterySettings(next)
+                }
+            ))
+            if controller.batterySettings.customRangeRateEnabled {
+                HStack(spacing: 10) {
+                    Text("每 1% 电量续航")
+                        .font(.subheadline)
+                    Spacer()
+                    TextField("", text: $rangeRateDraft)
+                        .font(.body.monospacedDigit())
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 70)
+                        .onSubmit { commitRangeRateDraftIfValid() }
+                    Text("km")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("输入值代表每百分之一电量可行驶的公里数（范围 0.1~20），保存后仪表右下角续航按此计算。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("当前使用默认值：每 1% 电量续航 2 km（例如 86% → 172 km）。续航仅取 BMS / 小哈广播的真实电量计算，无此读数时回退原厂蓝牙续航。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("续航计算")
+        }
+    }
+
+    private func formatRangeRate(_ rate: Double) -> String {
+        if abs(rate.rounded() - rate) < 0.05 {
+            return "\(Int(rate.rounded()))"
+        }
+        return String(format: "%.1f", rate)
+    }
+
+    private func commitRangeRateDraftIfValid() {
+        let cleaned = rangeRateDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let val = Double(cleaned), val >= 0.1, val <= 20.0 else {
+            rangeRateDraft = formatRangeRate(controller.batterySettings.rangeKmPerPercent)
+            return
+        }
+        let clamped = min(max(val, 0.1), 20.0)
+        rangeRateDraft = formatRangeRate(clamped)
+        if abs(clamped - controller.batterySettings.rangeKmPerPercent) >= 0.01 {
+            var next = controller.batterySettings
+            next.rangeKmPerPercent = clamped
+            controller.updateBatterySettings(next)
         }
     }
 

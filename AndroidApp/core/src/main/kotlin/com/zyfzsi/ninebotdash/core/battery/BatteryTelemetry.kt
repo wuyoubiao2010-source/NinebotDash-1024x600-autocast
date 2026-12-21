@@ -56,16 +56,24 @@ data class BatterySettingsConfig(
     val batteryChemistry: BatteryChemistry = BatteryChemistry.TERNARY_LITHIUM,
     val batteryCapacityAh: Double = 32.0,
     val forceVoltageSimulation: Boolean = false,
-    val preferIntegratedSOC: Boolean = false
+    val preferIntegratedSOC: Boolean = false,
+    /** V1.9.7: when off, fixed 2.0 km per 1%; when on, use [rangeKmPerPercent]. */
+    val customRangeRateEnabled: Boolean = false,
+    val rangeKmPerPercent: Double = DEFAULT_RANGE_KM_PER_PERCENT
 ) {
+    val effectiveRangeKmPerPercent: Double
+        get() = if (customRangeRateEnabled) rangeKmPerPercent else DEFAULT_RANGE_KM_PER_PERCENT
+
     fun normalized(): BatterySettingsConfig = copy(
         xiaohaBoundPrefix = xiaohaBoundPrefix?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
         xiaohaBoundDeviceID = xiaohaBoundDeviceID?.trim()?.takeIf { it.isNotEmpty() },
         xiaohaScanIntervalSec = xiaohaScanIntervalSec.coerceIn(15.0, 60.0),
-        batteryCapacityAh = batteryCapacityAh.coerceIn(5.0, 300.0)
+        batteryCapacityAh = batteryCapacityAh.coerceIn(5.0, 300.0),
+        rangeKmPerPercent = rangeKmPerPercent.coerceIn(0.1, 20.0)
     )
 
     companion object {
+        const val DEFAULT_RANGE_KM_PER_PERCENT: Double = 2.0
         val DEFAULT = BatterySettingsConfig()
     }
 }
@@ -99,19 +107,23 @@ data class ResolvedBatteryState(
 ) {
     val hasAnyData: Boolean get() = percent != null || voltageVolts != null
 
-    /** V1.9.6: estimated range from a real battery pack SOC (every 1% = 0.5 km).
-     * Only BMS / Xiaoha sources feed the estimate; factory BLE register range is
-     * kept as fallback, and voltage-estimated SOC is excluded. */
-    val estimatedRangeKm: Double?
-        get() = if ((sourceKind == BatterySourceKind.SMART_BMS ||
-                     sourceKind == BatterySourceKind.XIAOHA_BLE) &&
-                    percent != null && percent!! > 0)
-            percent!! * KM_PER_BATTERY_PERCENT
+    /** V1.9.7: estimated range from a real battery pack SOC. Rate is configurable
+     * (default 2.0 km per 1%). Only BMS / Xiaoha sources feed the estimate; factory
+     * BLE register range is kept as fallback, voltage-estimated SOC is excluded. */
+    fun estimatedRangeKm(kmPerPercent: Double): Double? =
+        if ((sourceKind == BatterySourceKind.SMART_BMS ||
+             sourceKind == BatterySourceKind.XIAOHA_BLE) &&
+            percent != null && percent!! > 0)
+            percent!! * kmPerPercent
         else
             null
 
+    /** Convenience using the default rate (2.0 km per 1%). */
+    val estimatedRangeKm: Double?
+        get() = estimatedRangeKm(DEFAULT_KM_PER_BATTERY_PERCENT)
+
     companion object {
-        const val KM_PER_BATTERY_PERCENT: Double = 0.5
+        const val DEFAULT_KM_PER_BATTERY_PERCENT: Double = BatterySettingsConfig.DEFAULT_RANGE_KM_PER_PERCENT
     }
 
     val summaryText: String

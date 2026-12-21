@@ -211,17 +211,32 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertFalse(effective.currentReadoutConfig.showPhase)
     }
 
-    // MARK: - V1.9.6 battery SOC derived range
+    // MARK: - V1.9.7 battery SOC derived range (configurable rate)
 
-    func testEstimatedRangeFromXiaohaSoc() {
+    func testEstimatedRangeDefaultRate() {
         let bat = ResolvedBatteryState(percent: 86, sourceKind: .xiaohaBLE)
-        XCTAssertEqual(bat.estimatedRangeKm, 43.0) // 86 * 0.5
-        XCTAssertEqual(ResolvedBatteryState.kmPerBatteryPercent, 0.5)
+        XCTAssertEqual(bat.estimatedRangeKm, 172.0) // 86 * 2.0 default
+        XCTAssertEqual(BatterySettingsConfig.defaultRangeKmPerPercent, 2.0)
     }
 
-    func testEstimatedRangeFromBmsSoc() {
+    func testEstimatedRangeCustomRate() {
         let bat = ResolvedBatteryState(percent: 100, sourceKind: .smartBMS)
-        XCTAssertEqual(bat.estimatedRangeKm, 50.0)
+        XCTAssertEqual(bat.estimatedRangeKm(kmPerPercent: 1.5), 150.0)
+        XCTAssertEqual(bat.estimatedRangeKm(kmPerPercent: 0.5), 50.0)
+    }
+
+    func testEffectiveRangeRateHonorsToggle() {
+        let off = BatterySettingsConfig(customRangeRateEnabled: false, rangeKmPerPercent: 5.0)
+        XCTAssertEqual(off.effectiveRangeKmPerPercent, 2.0) // default when off
+        let on = BatterySettingsConfig(customRangeRateEnabled: true, rangeKmPerPercent: 5.0)
+        XCTAssertEqual(on.effectiveRangeKmPerPercent, 5.0)
+    }
+
+    func testRangeRateClamped() {
+        let low = BatterySettingsConfig(rangeKmPerPercent: -3.0)
+        XCTAssertEqual(low.rangeKmPerPercent, 0.1)
+        let high = BatterySettingsConfig(rangeKmPerPercent: 99.0)
+        XCTAssertEqual(high.rangeKmPerPercent, 20.0)
     }
 
     func testEstimatedRangeExcludesNonPackSources() {

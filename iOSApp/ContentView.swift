@@ -42,16 +42,18 @@ private struct NumericSliderRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text(title)
-                .frame(width: 48, alignment: .leading)
+                .font(.subheadline)
+                .lineLimit(1)
+                .frame(width: 66, alignment: .leading)
             Slider(value: value, in: range)
             TextField("", text: $draft)
                 .font(.caption2.monospacedDigit())
                 .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
                 .multilineTextAlignment(.trailing)
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 62)
+                .frame(width: 44)
                 .focused($editing)
                 .onAppear { draft = shownValue }
                 // Slider-driven changes refresh the field only while the user is NOT typing.

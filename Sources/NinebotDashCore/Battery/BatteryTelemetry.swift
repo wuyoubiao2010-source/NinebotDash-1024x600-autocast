@@ -81,6 +81,18 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
     public var batteryCapacityAh: Double
     public var forceVoltageSimulation: Bool
     public var preferIntegratedSOC: Bool
+    /// V1.9.7: custom remaining-range rate. When off, a fixed 2.0 km per 1% is used;
+    /// when on, `rangeKmPerPercent` (user input) is used instead.
+    public var customRangeRateEnabled: Bool
+    public var rangeKmPerPercent: Double
+
+    /// Default km of range per 1% SOC (used when custom rate is off).
+    public static let defaultRangeKmPerPercent: Double = 2.0
+
+    /// Effective km per 1% SOC honoring the toggle.
+    public var effectiveRangeKmPerPercent: Double {
+        customRangeRateEnabled ? rangeKmPerPercent : Self.defaultRangeKmPerPercent
+    }
 
     public init(
         xiaohaEnabled: Bool = false,
@@ -91,7 +103,9 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
         batteryChemistry: BatteryChemistry = .ternaryLithium,
         batteryCapacityAh: Double = 32.0,
         forceVoltageSimulation: Bool = false,
-        preferIntegratedSOC: Bool = false
+        preferIntegratedSOC: Bool = false,
+        customRangeRateEnabled: Bool = false,
+        rangeKmPerPercent: Double = 2.0
     ) {
         self.xiaohaEnabled = xiaohaEnabled
         self.xiaohaBoundPrefix = xiaohaBoundPrefix?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
@@ -102,12 +116,15 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
         self.batteryCapacityAh = min(max(batteryCapacityAh, 5.0), 300.0)
         self.forceVoltageSimulation = forceVoltageSimulation
         self.preferIntegratedSOC = preferIntegratedSOC
+        self.customRangeRateEnabled = customRangeRateEnabled
+        self.rangeKmPerPercent = min(max(rangeKmPerPercent, 0.1), 20.0)
     }
 
     private enum CodingKeys: String, CodingKey {
         case xiaohaEnabled, xiaohaBoundPrefix, xiaohaBoundDeviceID, xiaohaScanIntervalSec,
              voltagePlatform, batteryChemistry, batteryCapacityAh,
-             forceVoltageSimulation, preferIntegratedSOC
+             forceVoltageSimulation, preferIntegratedSOC,
+             customRangeRateEnabled, rangeKmPerPercent
     }
 
     public init(from decoder: Decoder) throws {
@@ -121,7 +138,9 @@ public struct BatterySettingsConfig: Codable, Sendable, Equatable {
             batteryChemistry: try c.decodeIfPresent(BatteryChemistry.self, forKey: .batteryChemistry) ?? .ternaryLithium,
             batteryCapacityAh: try c.decodeIfPresent(Double.self, forKey: .batteryCapacityAh) ?? 32.0,
             forceVoltageSimulation: try c.decodeIfPresent(Bool.self, forKey: .forceVoltageSimulation) ?? false,
-            preferIntegratedSOC: try c.decodeIfPresent(Bool.self, forKey: .preferIntegratedSOC) ?? false
+            preferIntegratedSOC: try c.decodeIfPresent(Bool.self, forKey: .preferIntegratedSOC) ?? false,
+            customRangeRateEnabled: try c.decodeIfPresent(Bool.self, forKey: .customRangeRateEnabled) ?? false,
+            rangeKmPerPercent: try c.decodeIfPresent(Double.self, forKey: .rangeKmPerPercent) ?? 2.0
         )
     }
 
@@ -207,17 +226,24 @@ public struct ResolvedBatteryState: Sendable, Equatable {
         percent != nil || voltageVolts != nil
     }
 
-    /// V1.9.6: estimated remaining range derived from a real battery pack's SOC.
-    /// Rule: every 1% of state-of-charge equals `kmPerBatteryPercent` km (0.5 km).
+    /// V1.9.7: estimated remaining range derived from a real battery pack's SOC.
+    /// Default rule: every 1% of state-of-charge equals 2.0 km. A custom km-per-1%
+    /// rate can be supplied by the caller (user-configurable in battery settings).
     /// Only BMS / Xiaoha broadcast battery sources feed this estimate. The factory
     /// Ninebot BLE range register is kept as-is (fallback), and voltage-estimated
     /// SOC is intentionally excluded because it is not a measured pack reading.
-    public static let kmPerBatteryPercent: Double = 0.5
+    public static let defaultKmPerBatteryPercent: Double = BatterySettingsConfig.defaultRangeKmPerPercent
 
-    public var estimatedRangeKm: Double? {
+    /// Uses the configurable rate from `BatterySettingsConfig.effectiveRangeKmPerPercent`.
+    public func estimatedRangeKm(kmPerPercent: Double) -> Double? {
         guard sourceKind == .smartBMS || sourceKind == .xiaohaBLE,
               let p = percent, p > 0 else { return nil }
-        return Double(p) * Self.kmPerBatteryPercent
+        return Double(p) * kmPerPercent
+    }
+
+    /// Convenience using the default rate (2.0 km per 1%).
+    public var estimatedRangeKm: Double? {
+        estimatedRangeKm(kmPerPercent: Self.defaultKmPerBatteryPercent)
     }
 
     /// Concise human-readable status summary for mobile app UI and diagnostic logs.

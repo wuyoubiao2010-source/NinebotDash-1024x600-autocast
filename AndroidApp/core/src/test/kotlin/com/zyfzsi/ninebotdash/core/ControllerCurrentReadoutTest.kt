@@ -5,6 +5,7 @@
 
 package com.zyfzsi.ninebotdash.core
 
+import com.zyfzsi.ninebotdash.core.battery.BatterySettingsConfig
 import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
 import com.zyfzsi.ninebotdash.core.battery.ResolvedBatteryState
 import com.zyfzsi.ninebotdash.core.ble.VehicleBLETelemetry
@@ -192,19 +193,34 @@ class ControllerCurrentReadoutTest {
         assertFalse(copy.currentReadoutConfig.showPhase)
     }
 
-    // MARK: - V1.9.6 battery SOC derived range
+    // MARK: - V1.9.7 battery SOC derived range (configurable rate)
 
     @Test
-    fun estimatedRangeFromXiaohaSoc() {
+    fun estimatedRangeDefaultRate() {
         val bat = ResolvedBatteryState(percent = 86, sourceKind = BatterySourceKind.XIAOHA_BLE)
-        assertEquals(43.0, bat.estimatedRangeKm!!, 0.0) // 86 * 0.5
-        assertEquals(0.5, ResolvedBatteryState.KM_PER_BATTERY_PERCENT, 0.0)
+        assertEquals(172.0, bat.estimatedRangeKm!!, 0.0) // 86 * 2.0 default
+        assertEquals(2.0, BatterySettingsConfig.DEFAULT_RANGE_KM_PER_PERCENT, 0.0)
     }
 
     @Test
-    fun estimatedRangeFromBmsSoc() {
+    fun estimatedRangeCustomRate() {
         val bat = ResolvedBatteryState(percent = 100, sourceKind = BatterySourceKind.SMART_BMS)
-        assertEquals(50.0, bat.estimatedRangeKm!!, 0.0)
+        assertEquals(150.0, bat.estimatedRangeKm(1.5)!!, 0.0)
+        assertEquals(50.0, bat.estimatedRangeKm(0.5)!!, 0.0)
+    }
+
+    @Test
+    fun effectiveRangeRateHonorsToggle() {
+        val off = BatterySettingsConfig(customRangeRateEnabled = false, rangeKmPerPercent = 5.0)
+        assertEquals(2.0, off.effectiveRangeKmPerPercent, 0.0) // default when off
+        val on = BatterySettingsConfig(customRangeRateEnabled = true, rangeKmPerPercent = 5.0)
+        assertEquals(5.0, on.effectiveRangeKmPerPercent, 0.0)
+    }
+
+    @Test
+    fun rangeRateClamped() {
+        assertEquals(0.1, BatterySettingsConfig(rangeKmPerPercent = -3.0).normalized().rangeKmPerPercent, 0.0)
+        assertEquals(20.0, BatterySettingsConfig(rangeKmPerPercent = 99.0).normalized().rangeKmPerPercent, 0.0)
     }
 
     @Test
