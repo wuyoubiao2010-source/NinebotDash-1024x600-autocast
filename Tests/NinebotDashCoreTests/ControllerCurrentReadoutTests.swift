@@ -179,6 +179,15 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertEqual(derived.currentReadoutConfig.textScale, 1.8)
     }
 
+    func testTextScaleSupportsNewUpperLimit() {
+        // V1.9.5: text size upper limit raised from 2.0x to 3.0x.
+        var cfg = ControllerCurrentReadoutConfig.default
+        cfg.textScale = 3.0
+        let derived = TelemetrySnapshot(showCurrentReadout: true, currentReadoutConfig: cfg)
+            .withDashboardSpeedLimit()
+        XCTAssertEqual(derived.currentReadoutConfig.textScale, 3.0)
+    }
+
     func testSelectedFieldValueFlags() {
         let reading = ControllerCurrentReading(busAmps: 10.0, phaseAmps: nil, weakFieldAmps: -3.0)
         XCTAssertTrue(reading.hasBusValue)

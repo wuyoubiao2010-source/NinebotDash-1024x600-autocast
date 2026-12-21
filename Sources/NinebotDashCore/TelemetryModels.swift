@@ -630,7 +630,7 @@ public struct ControllerCurrentReadoutConfig: Equatable, Sendable {
     public var offsetX: Double
     public var offsetY: Double
     public var scale: Double
-    /// Text size multiplier for labels and values (0.7...2.0). Card grows to fit.
+    /// Text size multiplier for labels and values (0.7...3.0). Card grows to fit.
     public var textScale: Double
     public var opacity: Double
 

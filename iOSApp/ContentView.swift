@@ -11,6 +11,63 @@ import UIKit
 import NinebotDashCore
 #endif
 
+// MARK: - Numeric slider with manual keyboard entry
+// A slider paired with an editable text field. Users can either drag the slider
+// or type an exact value; typed values are parsed and clamped to the given range.
+// `displayScale` converts the stored value to what the user sees (100 for %, 1 for ×).
+
+private struct NumericSliderRow: View {
+    let title: String
+    let range: ClosedRange<Double>
+    let value: Binding<Double>
+    let displayScale: Double
+    let suffix: String
+    let decimals: Int
+    var allowsNegative: Bool = false
+
+    @State private var draft: String = ""
+    @FocusState private var editing: Bool
+
+    private var shownValue: String {
+        String(format: "%.\(decimals)f%@", value.wrappedValue * displayScale, suffix)
+    }
+
+    private func apply(_ text: String) {
+        let cleaned = text.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: suffix, with: "")
+        guard let number = Double(cleaned), number.isFinite else { return }
+        if !allowsNegative && number < 0 { return }
+        let raw = number / displayScale
+        value.wrappedValue = min(max(raw, range.lowerBound), range.upperBound)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .frame(width: 48, alignment: .leading)
+            Slider(value: value, in: range)
+            TextField("", text: $draft)
+                .font(.caption2.monospacedDigit())
+                .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
+                .multilineTextAlignment(.trailing)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 62)
+                .focused($editing)
+                .onAppear { draft = shownValue }
+                // Slider-driven changes refresh the field only while the user is NOT typing.
+                .onChange(of: value.wrappedValue) { _ in
+                    if !editing { draft = shownValue }
+                }
+                // Enter / return commits and reformats.
+                .onSubmit { apply(draft); draft = shownValue; editing = false }
+                // When focus leaves, normalize whatever the user typed.
+                .onChange(of: editing) { nowEditing in
+                    if !nowEditing { apply(draft); draft = shownValue }
+                }
+        }
+    }
+}
+
 // MARK: - Phone panel design tokens
 
 enum DS {
@@ -2491,47 +2548,32 @@ private struct SettingsSheet: View {
                             Text("位置微调（无级上下左右，全屏范围自由摆放，不受四角限制）")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            HStack {
-                                Text("左右")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetX }, set: { controller.currentReadoutConfig.offsetX = $0 }), in: -1.0...1.0)
-                                Text(String(format: "%+.0f%%", controller.currentReadoutConfig.offsetX * 100))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 44, alignment: .trailing)
-                            }
-                            HStack {
-                                Text("上下")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.offsetY }, set: { controller.currentReadoutConfig.offsetY = $0 }), in: -1.0...1.0)
-                                Text(String(format: "%+.0f%%", controller.currentReadoutConfig.offsetY * 100))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 44, alignment: .trailing)
-                            }
-                            HStack {
-                                Text("文字大小")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.textScale }, set: { controller.currentReadoutConfig.textScale = $0 }), in: 0.7...2.0)
-                                Text(String(format: "%.2f×", controller.currentReadoutConfig.textScale))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 44, alignment: .trailing)
-                            }
-                            HStack {
-                                Text("卡片大小")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.scale }, set: { controller.currentReadoutConfig.scale = $0 }), in: 0.6...2.0)
-                                Text(String(format: "%.2f×", controller.currentReadoutConfig.scale))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 44, alignment: .trailing)
-                            }
-                            HStack {
-                                Text("透明度")
-                                Slider(value: Binding(get: { controller.currentReadoutConfig.opacity }, set: { controller.currentReadoutConfig.opacity = $0 }), in: 0.0...1.0)
-                                Text(String(format: "%.0f%%", controller.currentReadoutConfig.opacity * 100))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 38, alignment: .trailing)
-                            }
-                            Text("仅调整背景深浅；文字与左侧蓝色竖条始终清晰，不随透明度变淡")
+                            NumericSliderRow(
+                                title: "左右", range: -1.0...1.0,
+                                value: Binding(get: { controller.currentReadoutConfig.offsetX }, set: { controller.currentReadoutConfig.offsetX = $0 }),
+                                displayScale: 100, suffix: "%", decimals: 0, allowsNegative: true
+                            )
+                            NumericSliderRow(
+                                title: "上下", range: -1.0...1.0,
+                                value: Binding(get: { controller.currentReadoutConfig.offsetY }, set: { controller.currentReadoutConfig.offsetY = $0 }),
+                                displayScale: 100, suffix: "%", decimals: 0, allowsNegative: true
+                            )
+                            NumericSliderRow(
+                                title: "文字大小", range: 0.7...3.0,
+                                value: Binding(get: { controller.currentReadoutConfig.textScale }, set: { controller.currentReadoutConfig.textScale = $0 }),
+                                displayScale: 1, suffix: "×", decimals: 2
+                            )
+                            NumericSliderRow(
+                                title: "卡片大小", range: 0.6...2.0,
+                                value: Binding(get: { controller.currentReadoutConfig.scale }, set: { controller.currentReadoutConfig.scale = $0 }),
+                                displayScale: 1, suffix: "×", decimals: 2
+                            )
+                            NumericSliderRow(
+                                title: "透明度", range: 0.0...1.0,
+                                value: Binding(get: { controller.currentReadoutConfig.opacity }, set: { controller.currentReadoutConfig.opacity = $0 }),
+                                displayScale: 100, suffix: "%", decimals: 0
+                            )
+                            Text("每项可直接点击数字框键盘输入精确值（含负号）；仅调整背景深浅，文字与左侧蓝色竖条始终清晰")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }

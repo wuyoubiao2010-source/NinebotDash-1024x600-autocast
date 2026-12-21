@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -396,58 +398,33 @@ fun SettingsSheet(
                             "位置微调（无级上下左右，全屏范围自由摆放，不受四角限制）",
                             color = DashColors.TextSecondary, fontSize = 11.sp
                         )
-                        Text(
-                            "左右  ${String.format(Locale.US, "%+.0f", cfg.offsetX * 100)}%",
-                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        NumericSliderRow(
+                            label = "左右", value = cfg.offsetX, valueRange = -1.0..1.0,
+                            displayScale = 100.0, suffix = "%", decimals = 0, allowsNegative = true,
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetX = it)) }
                         )
-                        Slider(
-                            value = cfg.offsetX.toFloat(),
-                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetX = it.toDouble())) },
-                            valueRange = -1.0f..1.0f,
-                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        NumericSliderRow(
+                            label = "上下", value = cfg.offsetY, valueRange = -1.0..1.0,
+                            displayScale = 100.0, suffix = "%", decimals = 0, allowsNegative = true,
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetY = it)) }
                         )
-                        Text(
-                            "上下  ${String.format(Locale.US, "%+.0f", cfg.offsetY * 100)}%",
-                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        NumericSliderRow(
+                            label = "文字大小", value = cfg.textScale, valueRange = 0.7..3.0,
+                            displayScale = 1.0, suffix = "×", decimals = 2,
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(textScale = it)) }
                         )
-                        Slider(
-                            value = cfg.offsetY.toFloat(),
-                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(offsetY = it.toDouble())) },
-                            valueRange = -1.0f..1.0f,
-                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        NumericSliderRow(
+                            label = "卡片大小", value = cfg.scale, valueRange = 0.6..2.0,
+                            displayScale = 1.0, suffix = "×", decimals = 2,
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(scale = it)) }
                         )
-                        Text(
-                            "文字大小  ${String.format(Locale.US, "%.2f", cfg.textScale)}×",
-                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        Slider(
-                            value = cfg.textScale.toFloat(),
-                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(textScale = it.toDouble())) },
-                            valueRange = 0.7f..2.0f,
-                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
+                        NumericSliderRow(
+                            label = "透明度", value = cfg.opacity, valueRange = 0.0..1.0,
+                            displayScale = 100.0, suffix = "%", decimals = 0,
+                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(opacity = it)) }
                         )
                         Text(
-                            "卡片大小  ${String.format(Locale.US, "%.2f", cfg.scale)}×",
-                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        Slider(
-                            value = cfg.scale.toFloat(),
-                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(scale = it.toDouble())) },
-                            valueRange = 0.6f..2.0f,
-                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
-                        )
-                        Text(
-                            "透明度  ${String.format(Locale.US, "%.0f", cfg.opacity * 100)}%",
-                            color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        Slider(
-                            value = cfg.opacity.toFloat(),
-                            onValueChange = { onCurrentReadoutConfigChange(cfg.copy(opacity = it.toDouble())) },
-                            valueRange = 0.0f..1.0f,
-                            colors = SliderDefaults.colors(thumbColor = DashColors.Blue, activeTrackColor = DashColors.Blue)
-                        )
-                        Text(
-                            "仅调整背景深浅；文字与左侧蓝色竖条始终清晰，不随透明度变淡",
+                            "每项可直接点击数字框键盘输入精确值（含负号）；仅调整背景深浅，文字与左侧蓝色竖条始终清晰",
                             color = DashColors.TextSecondary, fontSize = 11.sp
                         )
                     }
@@ -1155,6 +1132,90 @@ private fun InlineWarning(text: String) {
             Icon(Icons.Default.Warning, null, tint = DashColors.Amber, modifier = Modifier.size(16.dp))
             Text(text, color = DashColors.Amber, fontSize = 12.sp, lineHeight = 16.sp)
         }
+    }
+}
+
+/**
+ * A slider paired with an editable text field. Users can drag the slider or type
+ * an exact number; typed values are parsed and clamped to [valueRange].
+ * [displayScale] converts the stored value to what the user sees (100 for %, 1 for ×).
+ */
+@Composable
+private fun NumericSliderRow(
+    label: String,
+    value: Double,
+    valueRange: ClosedFloatingPointRange<Double>,
+    displayScale: Double = 1.0,
+    suffix: String = "",
+    decimals: Int = 2,
+    allowsNegative: Boolean = false,
+    onValueChange: (Double) -> Unit
+) {
+    fun fmt(v: Double): String =
+        String.format(Locale.US, "%.${decimals}f%s", v * displayScale, suffix)
+
+    var draft by remember { mutableStateOf(fmt(value)) }
+    var focused by remember { mutableStateOf(false) }
+
+    fun apply(text: String) {
+        val cleaned = text.trim().replace(suffix, "")
+        val number = cleaned.toDoubleOrNull() ?: return
+        if (!number.isFinite() || (!allowsNegative && number < 0.0)) return
+        val raw = number / displayScale
+        onValueChange(raw.coerceIn(valueRange))
+    }
+
+    // Refresh the field from the slider when the user is not typing.
+    androidx.compose.runtime.LaunchedEffect(value) {
+        if (!focused) draft = fmt(value)
+    }
+    // Commit + normalize when focus leaves.
+    androidx.compose.runtime.LaunchedEffect(focused) {
+        if (!focused) {
+            apply(draft)
+            draft = fmt(value)
+        }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            color = DashColors.TextSecondary,
+            fontSize = 12.sp,
+            modifier = Modifier.width(64.dp)
+        )
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.toDouble().coerceIn(valueRange)) },
+            valueRange = valueRange.start.toFloat()..valueRange.endInclusive.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = DashColors.Blue,
+                activeTrackColor = DashColors.Blue
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { text ->
+                draft = text
+                val cleaned = text.trim().replace(suffix, "")
+                val number = cleaned.toDoubleOrNull()
+                if (number != null && number.isFinite() && (allowsNegative || number >= 0.0)) {
+                    onValueChange((number / displayScale).coerceIn(valueRange))
+                }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
+            ),
+            shape = DashShapes.Small,
+            colors = dashTextFieldColors(),
+            modifier = Modifier
+                .width(84.dp)
+                .onFocusChanged { focused = it.isFocused }
+        )
     }
 }
 

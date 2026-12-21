@@ -33,6 +33,9 @@ import com.zyfzsi.ninebotdash.renderer.*
 // being confined to the card's corner. Opacity now affects only the translucent
 // background plate; the blue accent stripe and every label/value stay fully opaque
 // so text and stripe remain crisp even at 0% background transparency.
+//
+// V1.9.5: textScale upper limit raised from 2.0x to 3.0x (1.5x larger). The
+// settings sliders on both platforms now also accept a typed numeric value.
 
 /// Compact translucent card showing user-selected controller currents.
 fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
@@ -62,7 +65,7 @@ fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
 
     val sp = canvas.screen
     val scale = dClamp(cfg.scale, 0.6, 2.0)
-    val textScale = dClamp(cfg.textScale, 0.7, 2.0)
+    val textScale = dClamp(cfg.textScale, 0.7, 3.0)
 
     // Font sizes are the single source of truth for the whole card geometry.
     // scale enlarges the card as a whole; textScale fine-tunes glyph size on top.

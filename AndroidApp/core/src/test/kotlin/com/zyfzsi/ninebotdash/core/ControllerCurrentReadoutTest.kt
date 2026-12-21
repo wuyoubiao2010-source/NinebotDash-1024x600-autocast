@@ -163,6 +163,14 @@ class ControllerCurrentReadoutTest {
     }
 
     @Test
+    fun textScaleSupportsNewUpperLimit() {
+        // V1.9.5: text size upper limit raised from 2.0x to 3.0x.
+        val cfg = ControllerCurrentReadoutConfig(textScale = 3.0)
+        val snap = TelemetrySnapshot(showCurrentReadout = true, currentReadoutConfig = cfg)
+        assertEquals(3.0, snap.currentReadoutConfig.textScale, 0.0)
+    }
+
+    @Test
     fun selectedFieldValueFlags() {
         val reading = ControllerCurrentReading(busAmps = 10.0, phaseAmps = null, weakFieldAmps = -3.0)
         assertTrue(reading.hasBusValue)
