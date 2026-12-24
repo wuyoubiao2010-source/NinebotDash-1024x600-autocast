@@ -112,7 +112,7 @@ class ControllerCurrentReadoutTest {
         assertFalse(offline.snapshot.controllerCurrents.hasAnyValue)
     }
 
-    // MARK: - V1.9.14 parked sensor zero-drift guard
+    // MARK: - V1.9.15 Hall sensor zero-drift guard (speed-independent)
 
     private fun mergeArbiter(
         ctrl: ExternalControllerTelemetry,
@@ -149,6 +149,24 @@ class ControllerCurrentReadoutTest {
         assertEquals(0.0, res.snapshot.speedKmh, 0.01)
         assertEquals(0.0, res.snapshot.controllerCurrents.busAmps ?: -1.0, 0.001)
         assertEquals("0.0A", res.snapshot.controllerCurrents.busText)
+        assertEquals(0.0, res.snapshot.vehiclePowerWatts ?: -1.0, 0.001)
+        assertEquals(0.0, res.effectiveBlePowerWatts ?: -1.0, 0.001)
+    }
+
+    @Test
+    fun coastingReleasedThrottleZeroDriftIsClampedAtSpeed() {
+        // V1.9.15: Hall zero offset is speed-independent; coasting with throttle released
+        // at 18 km/h must clamp the same -0.7A / -44W drift to zero as when parked.
+        val ctrl = ExternalControllerTelemetry(
+            speedKmh = 18.0,
+            lastSpeedUpdatedUptimeSec = 10.0,
+            packVoltageVolts = 66.1,
+            lineCurrentAmps = -0.7,
+            powerWatts = -44.0
+        )
+        val res = mergeArbiter(ctrl, 10.0)
+        assertEquals(18.0, res.snapshot.speedKmh, 0.01)
+        assertEquals(0.0, res.snapshot.controllerCurrents.busAmps ?: -1.0, 0.001)
         assertEquals(0.0, res.snapshot.vehiclePowerWatts ?: -1.0, 0.001)
         assertEquals(0.0, res.effectiveBlePowerWatts ?: -1.0, 0.001)
     }

@@ -115,7 +115,7 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertFalse(offline.snapshot.controllerCurrents.hasAnyValue)
     }
 
-    // MARK: - V1.9.14 parked sensor zero-drift guard
+    // MARK: - V1.9.15 Hall sensor zero-drift guard (speed-independent)
 
     private func arbiterMerge(
         ctrl: ExternalControllerTelemetry,
@@ -153,6 +153,22 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertEqual(res.snapshot.speedKmh, 0, accuracy: 0.01)
         XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? -1, 0.0, accuracy: 0.001)
         XCTAssertEqual(res.snapshot.controllerCurrents.busText, "0.0A")
+        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? -1, 0.0, accuracy: 0.001)
+        XCTAssertEqual(res.effectiveBlePowerWatts ?? -1, 0.0, accuracy: 0.001)
+    }
+
+    func testCoastingReleasedThrottleZeroDriftIsClampedAtSpeed() {
+        // V1.9.15: Hall zero offset is speed-independent; coasting with throttle released
+        // at 18 km/h must clamp the same -0.7A / -44W drift to zero as when parked.
+        var ctrl = ExternalControllerTelemetry()
+        ctrl.speedKmh = 18
+        ctrl.lastSpeedUpdatedUptime = 10
+        ctrl.packVoltageVolts = 66.1
+        ctrl.lineCurrentAmps = -0.7
+        ctrl.powerWatts = -44.0
+        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
+        XCTAssertEqual(res.snapshot.speedKmh, 18, accuracy: 0.01)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? -1, 0.0, accuracy: 0.001)
         XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? -1, 0.0, accuracy: 0.001)
         XCTAssertEqual(res.effectiveBlePowerWatts ?? -1, 0.0, accuracy: 0.001)
     }

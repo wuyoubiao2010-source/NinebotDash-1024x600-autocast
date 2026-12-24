@@ -22,10 +22,12 @@ import kotlin.math.min
 object TelemetrySourceArbiter {
     const val DEFAULT_CONTROLLER_BASE_LAG_SEC = 0.55
 
-    /** V1.9.14: speed (km/h) below which a small bus-current reading is treated as sensor zero-drift. */
-    const val PARKED_ZERO_DRIFT_SPEED_KMH = 1.0
-    /** V1.9.14: bus-current deadband (A) applied only while parked (Hall/shunt zero offset ±0.5~2 A). */
-    const val PARKED_ZERO_DRIFT_CURRENT_AMPS = 2.0
+    /**
+     * V1.9.15: bus-current deadband (A) for external-controller Hall/shunt zero-drift.
+     * The offset is a fixed analog bias independent of speed, so it appears both parked
+     * and while coasting with the throttle released; typically ±0.5~2 A.
+     */
+    const val HALL_ZERO_DRIFT_CURRENT_AMPS = 2.0
 
     data class Result(
         val snapshot: TelemetrySnapshot,
@@ -219,19 +221,19 @@ object TelemetrySourceArbiter {
         val nbSoc = if (ninebotConnected) freshNinebot.batteryPercent?.takeIf { it > 0 } else null
         val effectiveSoc = ctrlSoc ?: nbSoc
 
-        // V1.9.14: parked sensor zero-drift guard (1:1 port of Swift TelemetrySourceArbiter).
-        // External-controller Hall/shunt bus-current sensors can report a small negative
-        // offset (e.g. -0.7 A) at standstill; since power = voltage * busCurrent, that
-        // surfaces as a bogus "-44W 回收" with the bike stopped. When the resolved speed is
-        // effectively zero AND the bus current sits inside the ±2 A deadband, clamp both the
-        // bus-current readout and the controller-derived power to 0. Genuine regen while
-        // moving (speed > 1 km/h or |current| > 2 A) is left untouched.
+        // V1.9.15: external-controller Hall/shunt sensor zero-drift guard (1:1 port of Swift).
+        // The current-sensor zero offset is a fixed analog bias independent of speed: it
+        // shows up both when parked AND when coasting with the throttle released (even with
+        // residual momentum). Since power = voltage * busCurrent, a -0.7 A offset surfaces
+        // as a bogus "-44W 回收" with no throttle applied. Whenever the bus current sits
+        // inside the ±2 A deadband, clamp both the bus-current readout and the
+        // controller-derived power to 0. Genuine drive and real regen (> 2 A, roughly
+        // > 130 W at 66 V) are left untouched.
         var effectivePowerForResult = effectivePower
         val parkedBus = snap.controllerCurrents.busAmps
         if (activeControllerConnected &&
-            snap.speedKmh < PARKED_ZERO_DRIFT_SPEED_KMH &&
             parkedBus != null &&
-            abs(parkedBus) <= PARKED_ZERO_DRIFT_CURRENT_AMPS
+            abs(parkedBus) <= HALL_ZERO_DRIFT_CURRENT_AMPS
         ) {
             snap = snap.copy(
                 controllerCurrents = snap.controllerCurrents.copy(busAmps = 0.0)
