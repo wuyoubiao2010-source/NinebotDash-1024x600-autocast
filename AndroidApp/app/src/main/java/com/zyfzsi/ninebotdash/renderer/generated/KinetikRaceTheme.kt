@@ -504,7 +504,7 @@ private fun drawKinetikPowerRing(canvas: DashCanvas, cx: Double, cy: Double, rim
 
     if (pm > 0.02) {
         val w = s.vehiclePowerWatts ?: fx.lastValidPowerWatts
-        val wText = "${roundInt(w)} W"
+        val wText = "${roundInt(dAbs(w))} W"
         val pCol = if (w < -35.0) pal.accentRegen else (if (fill >= 0.78) pal.accentSecondary else pal.textPrimary)
         val pTag = if (w < -35.0) "动能回收" else "实时功率"
         canvas.drawText(text = wText, x = cx, y = readoutY, size = dMax(mSp(m, 18.0), 28.0 * rs), weight = DashFontWeight.HEAVY, color = withAlpha(pCol, pm), align = DashTextAlign.CENTER, monoDigits = true)

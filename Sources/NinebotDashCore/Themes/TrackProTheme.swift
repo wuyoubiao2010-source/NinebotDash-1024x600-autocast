@@ -297,7 +297,7 @@ private func drawTrackUnifiedLoadCard(
             align: DashTextAlign.left
         )
         canvas.drawText(
-            text: "\(roundInt(w)) W",
+            text: "\(roundInt(dAbs(w))) W",
             x: rect.maxX - padX, y: topY + mHy(m, 4.0),
             size: mSp(m, 24.0), weight: DashFontWeight.heavy,
             color: withAlpha(w < -15.0 ? pal.accentRegen : pal.textPrimary, pm),

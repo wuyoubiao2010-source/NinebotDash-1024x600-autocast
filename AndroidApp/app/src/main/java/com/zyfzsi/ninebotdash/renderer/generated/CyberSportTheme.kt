@@ -245,7 +245,7 @@ private fun drawCyberLoadArcCard(canvas: DashCanvas, rect: DashRect, alpha: Doub
 
     if (pm > 0.02) {
         val w = ctx.s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
-        val rw = roundInt(w)
+        val rw = roundInt(dAbs(w))
         val wStr = "${rw}"
         val valSz = mSp(m,if (strLen(wStr) >= 4) 26.0 else 30.0)
         canvas.drawText( text = wStr, x = rect.midX, y = arcCy - mHy(m, 2.0), size = valSz, weight = DashFontWeight.HEAVY, color = withAlpha(if (w < -20.0) pal.accentRegen else pal.textPrimary, pm), align = DashTextAlign.CENTER, monoDigits = true )

@@ -115,7 +115,7 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertFalse(offline.snapshot.controllerCurrents.hasAnyValue)
     }
 
-    // MARK: - V1.9.15 Hall sensor zero-drift guard (speed-independent)
+    // MARK: - V1.9.16 signed raw telemetry + positive display with direction
 
     private func arbiterMerge(
         ctrl: ExternalControllerTelemetry,
@@ -141,52 +141,45 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         )
     }
 
-    func testParkedHallZeroDriftIsClampedToZero() {
-        // Screenshot case: P gear, 0 km/h, -0.7A bus current, 66.1V * -0.7A ≈ -46W regen.
-        var ctrl = ExternalControllerTelemetry()
-        ctrl.speedKmh = 0
-        ctrl.lastSpeedUpdatedUptime = 10
-        ctrl.packVoltageVolts = 66.1
-        ctrl.lineCurrentAmps = -0.7
-        ctrl.powerWatts = -44.0
-        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
-        XCTAssertEqual(res.snapshot.speedKmh, 0, accuracy: 0.01)
-        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? -1, 0.0, accuracy: 0.001)
-        XCTAssertEqual(res.snapshot.controllerCurrents.busText, "0.0A")
-        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? -1, 0.0, accuracy: 0.001)
-        XCTAssertEqual(res.effectiveBlePowerWatts ?? -1, 0.0, accuracy: 0.001)
+    func testParkedAndCoastingRegenKeepsSignedRawAndPositiveDisplay() {
+        // Screenshot case: -0.7A / -44W at 0 km/h and while coasting must NOT be
+        // clamped; raw signed values stay for energy integration, display is positive.
+        for speed in [0.0, 18.0] {
+            var ctrl = ExternalControllerTelemetry()
+            ctrl.speedKmh = speed
+            ctrl.lastSpeedUpdatedUptime = 10
+            ctrl.packVoltageVolts = 66.1
+            ctrl.lineCurrentAmps = -0.7
+            ctrl.powerWatts = -44.0
+            let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
+            let c = res.snapshot.controllerCurrents
+            XCTAssertEqual(res.snapshot.speedKmh, speed, accuracy: 0.01)
+            XCTAssertEqual(c.busAmps ?? 0, -0.7, accuracy: 0.001)
+            XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? 0, -44.0, accuracy: 0.001)
+            XCTAssertEqual(res.effectiveBlePowerWatts ?? 0, -44.0, accuracy: 0.001)
+            XCTAssertEqual(c.busMagnitudeText, "0.7A")
+            XCTAssertEqual(c.busText, "-0.7A")
+            XCTAssertTrue(c.busIsRegen)
+            XCTAssertFalse(c.busIsDrive)
+        }
     }
 
-    func testCoastingReleasedThrottleZeroDriftIsClampedAtSpeed() {
-        // V1.9.15: Hall zero offset is speed-independent; coasting with throttle released
-        // at 18 km/h must clamp the same -0.7A / -44W drift to zero as when parked.
+    func testDriveCurrentPositiveDisplayWithDriveDirection() {
         var ctrl = ExternalControllerTelemetry()
-        ctrl.speedKmh = 18
+        ctrl.speedKmh = 30
         ctrl.lastSpeedUpdatedUptime = 10
         ctrl.packVoltageVolts = 66.1
-        ctrl.lineCurrentAmps = -0.7
-        ctrl.powerWatts = -44.0
+        ctrl.lineCurrentAmps = 18.5
+        ctrl.powerWatts = 1222.85
         let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
-        XCTAssertEqual(res.snapshot.speedKmh, 18, accuracy: 0.01)
-        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? -1, 0.0, accuracy: 0.001)
-        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? -1, 0.0, accuracy: 0.001)
-        XCTAssertEqual(res.effectiveBlePowerWatts ?? -1, 0.0, accuracy: 0.001)
+        let c = res.snapshot.controllerCurrents
+        XCTAssertEqual(c.busAmps ?? 0, 18.5, accuracy: 0.001)
+        XCTAssertEqual(c.busMagnitudeText, "18.5A")
+        XCTAssertFalse(c.busIsRegen)
+        XCTAssertTrue(c.busIsDrive)
     }
 
-    func testParkedPositiveHallZeroDriftAlsoClamped() {
-        var ctrl = ExternalControllerTelemetry()
-        ctrl.speedKmh = 0
-        ctrl.lastSpeedUpdatedUptime = 10
-        ctrl.packVoltageVolts = 66.1
-        ctrl.lineCurrentAmps = 1.2
-        ctrl.powerWatts = 79.0
-        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
-        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? -1, 0.0, accuracy: 0.001)
-        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? -1, 0.0, accuracy: 0.001)
-    }
-
-    func testMovingRegenIsNotClamped() {
-        // Genuine regen while coasting/braking must survive the parked guard.
+    func testMovingRegenKeepsSignedRawValues() {
         var ctrl = ExternalControllerTelemetry()
         ctrl.speedKmh = 25
         ctrl.lastSpeedUpdatedUptime = 10
@@ -196,20 +189,9 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
         XCTAssertEqual(res.snapshot.speedKmh, 25, accuracy: 0.01)
         XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? 0, -18.0, accuracy: 0.001)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busMagnitudeText, "18.0A")
+        XCTAssertTrue(res.snapshot.controllerCurrents.busIsRegen)
         XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? 0, -1189.8, accuracy: 0.01)
-    }
-
-    func testParkedCurrentBeyondDeadbandIsNotClamped() {
-        // A large current at standstill (e.g. stall / bench test) is outside the ±2 A deadband.
-        var ctrl = ExternalControllerTelemetry()
-        ctrl.speedKmh = 0
-        ctrl.lastSpeedUpdatedUptime = 10
-        ctrl.packVoltageVolts = 66.1
-        ctrl.lineCurrentAmps = -5.0
-        ctrl.powerWatts = -330.5
-        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
-        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? 0, -5.0, accuracy: 0.001)
-        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? 0, -330.5, accuracy: 0.01)
     }
 
     func testClearLiveReadingsRemovesWeakFieldCurrent() {

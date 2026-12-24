@@ -377,7 +377,7 @@ private func drawDaylightUnifiedLoadCard(
             size: mSp(m, 14.5), weight: DashFontWeight.heavy, color: withAlpha(acc, pm), align: DashTextAlign.left
         )
         canvas.drawText(
-            text: "\(roundInt(w)) W", x: rect.maxX - mWx(m, 16.0), y: valY,
+            text: "\(roundInt(dAbs(w))) W", x: rect.maxX - mWx(m, 16.0), y: valY,
             size: mSp(m, 24.0), weight: DashFontWeight.heavy,
             color: withAlpha(w < -15.0 ? pal.accentRegen : pal.textPrimary, pm),
             align: DashTextAlign.right, monoDigits: true

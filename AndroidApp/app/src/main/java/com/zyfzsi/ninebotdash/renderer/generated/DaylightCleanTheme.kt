@@ -219,7 +219,7 @@ private fun drawDaylightUnifiedLoadCard(canvas: DashCanvas, rect: DashRect, ctx:
         val lbl = if (w < -15.0) "动能回收" else "实时功率"
         val acc = if (w < -15.0) pal.accentRegen else (if (outF > 0.7) pal.accentDanger else pal.accentPrimary)
         canvas.drawText( text = lbl, x = rect.minX + mWx(m, 16.0), y = valY, size = mSp(m, 14.5), weight = DashFontWeight.HEAVY, color = withAlpha(acc, pm), align = DashTextAlign.LEFT )
-        canvas.drawText( text = "${roundInt(w)} W", x = rect.maxX - mWx(m, 16.0), y = valY, size = mSp(m, 24.0), weight = DashFontWeight.HEAVY, color = withAlpha(if (w < -15.0) pal.accentRegen else pal.textPrimary, pm), align = DashTextAlign.RIGHT, monoDigits = true )
+        canvas.drawText( text = "${roundInt(dAbs(w))} W", x = rect.maxX - mWx(m, 16.0), y = valY, size = mSp(m, 24.0), weight = DashFontWeight.HEAVY, color = withAlpha(if (w < -15.0) pal.accentRegen else pal.textPrimary, pm), align = DashTextAlign.RIGHT, monoDigits = true )
     }
     if (gm > 0.02) {
         val g = ctx.s.longitudinalG

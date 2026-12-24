@@ -667,7 +667,7 @@ private fun drawPureMapGuidanceAndLoad(canvas: DashCanvas, ctx: DashThemeContext
 
     if (pm > 0.02) {
         val liveW = ctx.s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
-        val rw = roundInt(liveW)
+        val rw = roundInt(dAbs(liveW))
         val isRegenW = liveW < -40.0
         val redHot = if (isRegenW) 0.0 else dClamp((motion.outFrac - 0.70) / 0.30, 0.0, 1.0)
         val wCol = if (isRegenW) pal.accentRegen else mixColor(mixColor(pal.textPrimary, pal.accentWarn, dClamp((motion.outFrac - 0.48) / 0.30, 0.0, 1.0)), pal.accentDanger, redHot)

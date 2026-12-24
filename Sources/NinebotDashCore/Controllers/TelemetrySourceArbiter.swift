@@ -26,11 +26,6 @@ public enum TelemetrySourceArbiter {
     /// poll cadence plus internal RPM filter lag without overshoot.
     public static let defaultControllerBaseLagSec: TimeInterval = 0.55
 
-    /// V1.9.15: bus-current deadband (A) for external-controller Hall/shunt zero-drift.
-    /// The offset is a fixed analog bias independent of speed, so it appears both parked
-    /// and while coasting with the throttle released; typically ±0.5~2 A.
-    public static let hallZeroDriftCurrentAmps: Double = 2.0
-
     public static func merge(
         baseGpsSnapshot: TelemetrySnapshot,
         nowUptime: TimeInterval,
@@ -208,25 +203,6 @@ public enum TelemetrySourceArbiter {
         let nbSoc = ninebotConnected ? freshNinebot.batteryPercent.flatMap({ $0 > 0 ? $0 : nil }) : nil
         let effectiveSoc = ctrlSoc ?? nbSoc
 
-        // V1.9.15: external-controller Hall/shunt sensor zero-drift guard.
-        // The current-sensor zero offset is a fixed analog bias independent of speed: it
-        // shows up both when parked AND when coasting with the throttle released (even with
-        // residual momentum). Since power = voltage * busCurrent, a -0.7 A offset surfaces
-        // as a bogus "-44W 回收" with no throttle applied. Whenever the bus current sits
-        // inside the ±2 A deadband, clamp both the bus-current readout and the
-        // controller-derived power to 0. Genuine drive and real regen (> 2 A, roughly
-        // > 130 W at 66 V) are left untouched.
-        var effectivePowerForResult = effectivePower
-        if activeControllerConnected,
-           let busAmps = snap.controllerCurrents.busAmps,
-           abs(busAmps) <= hallZeroDriftCurrentAmps {
-            snap.controllerCurrents.busAmps = 0.0
-            if ctrlPower != nil {
-                snap.vehiclePowerWatts = 0.0
-                effectivePowerForResult = 0.0
-            }
-        }
-
         return Result(
             snapshot: snap,
             rawDirectSpeedForDiag: rawDirectSpeed,
@@ -238,7 +214,7 @@ public enum TelemetrySourceArbiter {
             effectiveBleConnectedForBattery: activeControllerConnected || ninebotConnected,
             effectiveBleBatteryPercent: effectiveSoc,
             effectiveBleVoltageVolts: effectiveVoltage,
-            effectiveBlePowerWatts: effectivePowerForResult
+            effectiveBlePowerWatts: effectivePower
         )
     }
 

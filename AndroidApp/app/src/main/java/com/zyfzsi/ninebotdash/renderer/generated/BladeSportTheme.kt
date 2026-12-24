@@ -241,7 +241,7 @@ private fun drawBladeDynamicUpperCockpit(canvas: DashCanvas, stage: ResponsiveSt
             bladeText(canvas, "功率", pwrLblX, row1Y + mHy(m, 4.0), mSp(m, 14.0), DashFontWeight.BOLD, withAlpha(BLADE_GREY, pm), DashTextAlign.LEFT, 0.0)
             bladeText(canvas, "峰值", pwrLblX, row2Y + mHy(m, 2.0), mSp(m, 13.5), DashFontWeight.BOLD, withAlpha(BLADE_GREY, pm), DashTextAlign.LEFT, 0.0)
         }
-        bladeText(canvas, "${roundInt(w)}", pwrRightX, row1Y, valSz, DashFontWeight.HEAVY, withAlpha(valueColor, pm), DashTextAlign.RIGHT, 0.12)
+        bladeText(canvas, "${roundInt(dAbs(w))}", pwrRightX, row1Y, valSz, DashFontWeight.HEAVY, withAlpha(valueColor, pm), DashTextAlign.RIGHT, 0.12)
         bladeText(canvas, "W", pwrUnitX, row1Y + mHy(m, 5.0), mSp(m, 14.0), DashFontWeight.BOLD, withAlpha(BLADE_GREY, pm), DashTextAlign.LEFT, 0.0)
         bladeText(canvas, "${roundInt(peakW)}", pwrRightX, row2Y, pkSz, DashFontWeight.HEAVY, withAlpha(BLADE_ORANGE, pm), DashTextAlign.RIGHT, 0.12)
         bladeText(canvas, "W", pwrUnitX, row2Y + mHy(m, 2.0), mSp(m, 12.5), DashFontWeight.BOLD, withAlpha(BLADE_GREY, pm), DashTextAlign.LEFT, 0.0)

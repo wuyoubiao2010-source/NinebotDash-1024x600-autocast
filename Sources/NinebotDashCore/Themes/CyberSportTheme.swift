@@ -394,7 +394,7 @@ private func drawCyberLoadArcCard(
 
     if pm > 0.02 {
         let w = ctx.s.vehiclePowerWatts ?? ctx.fx.lastValidPowerWatts
-        let rw = roundInt(w)
+        let rw = roundInt(dAbs(w))
         let wStr = "\(rw)"
         let valSz = mSp(m, strLen(wStr) >= 4 ? 26.0 : 30.0)
         canvas.drawText(

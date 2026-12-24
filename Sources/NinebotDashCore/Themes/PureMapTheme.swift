@@ -1052,7 +1052,7 @@ private func drawPureMapGuidanceAndLoad(
 
     if pm > 0.02 {
         let liveW = ctx.s.vehiclePowerWatts ?? ctx.fx.lastValidPowerWatts
-        let rw = roundInt(liveW)
+        let rw = roundInt(dAbs(liveW))
         let isRegenW = liveW < -40.0
         let redHot = isRegenW ? 0.0 : dClamp((motion.outFrac - 0.70) / 0.30, 0.0, 1.0)
         let wCol = isRegenW

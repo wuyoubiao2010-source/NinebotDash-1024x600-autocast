@@ -957,7 +957,7 @@ private func drawMotoPowerGauge(
 
     if pm > 0.02 {
         let w = s.vehiclePowerWatts ?? ctx.fx.lastValidPowerWatts
-        let wStr = "\(roundInt(w))"
+        let wStr = "\(roundInt(dAbs(w)))"
         let valBase = compact ? (strLen(wStr) >= 4 ? 26.0 : 30.0) : (strLen(wStr) >= 4 ? 30.5 : 35.0)
         let valSize = mSp(m, valBase + 5.0 * outF)
         let valColor = w < -15.0 ? powerRegenColor(dark: true) : pal.white

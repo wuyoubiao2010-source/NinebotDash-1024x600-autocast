@@ -393,6 +393,13 @@ data class ControllerCurrentReading(
     val phaseText: String get() = format(phaseAmps)
     val weakFieldText: String get() = format(weakFieldAmps)
 
+    // V1.9.16: bus current is displayed as a positive magnitude with an explicit
+    // direction indicator (regen / drive) instead of a minus sign. Raw signed values
+    // stay intact for power calculation and energy-integral range estimation.
+    val busMagnitudeText: String get() = format(busAmps?.let { kotlin.math.abs(it) })
+    val busIsRegen: Boolean get() = (busAmps ?: 0.0) < -0.05
+    val busIsDrive: Boolean get() = (busAmps ?: 0.0) > 0.05
+
     companion object {
         fun format(amps: Double?): String {
             if (amps == null || !amps.isFinite()) return "--"

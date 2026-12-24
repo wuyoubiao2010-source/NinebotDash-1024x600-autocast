@@ -421,7 +421,7 @@ private func renderNitroWarpOverlayCore(
                 glowColor: withAlpha(activeSpeedGlow, speedGlowAlpha)
             )
 
-            let powerText = "\(roundInt(rawWatts)) W"
+            let powerText = "\(roundInt(dAbs(rawWatts))) W"
             let powerSize = 40.0 * scalePx * zoom
             let powerY = H * (0.67 + 0.03 * hudAlpha)
             let activePowerText = scheme.isPrism

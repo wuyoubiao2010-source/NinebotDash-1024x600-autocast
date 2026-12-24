@@ -122,8 +122,15 @@ public func drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapsho
     var ci = 0.0
     if cfg.showBus {
         let cx = x + padLeft + colW * (ci + 0.5) + colGap * ci
+        // V1.9.16: show bus current as a positive magnitude plus an explicit direction
+        // marker (green regen ↓ / drive ↑) instead of a negative sign.
+        let busRegen = c.busIsRegen
+        let busDrive = c.busIsDrive
+        let busColor = busRegen ? powerRegenColor(dark: true) : bright
+        let busArrow = busRegen ? "↓" : (busDrive ? "↑" : "")
+        let busValue = busArrow + c.busMagnitudeText
         canvas.drawText(text: "母线", x: cx, y: labelY, size: labelSize, weight: DashFontWeight.medium, color: dim, align: DashTextAlign.center)
-        canvas.drawText(text: c.busText, x: cx, y: valueY, size: valueSize, weight: DashFontWeight.bold, color: bright, align: DashTextAlign.center, monoDigits: true)
+        canvas.drawText(text: busValue, x: cx, y: valueY, size: valueSize, weight: DashFontWeight.bold, color: busColor, align: DashTextAlign.center, monoDigits: true)
         ci = ci + 1.0
     }
     if cfg.showPhase {

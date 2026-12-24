@@ -141,7 +141,7 @@ public func drawSharedLoadReadoutWidget(
 
     if pm > 0.02 {
         let w = ctx.s.vehiclePowerWatts ?? ctx.fx.lastValidPowerWatts
-        let rw = roundInt(w)
+        let rw = roundInt(dAbs(w))
         let valText = "\(rw)"
         let valColor = w < -40.0
             ? lightenColor(pal.accentRegen, 0.22)

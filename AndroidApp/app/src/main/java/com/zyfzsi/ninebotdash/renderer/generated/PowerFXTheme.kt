@@ -185,7 +185,7 @@ fun computePowerReading(state: PowerFXState, s: TelemetrySnapshot): PowerReading
 
 fun splitPowerValue(watts: Double?): PowerValueText {
     val w = watts ?: return PowerValueText(value = "--", unit = "W")
-    val rounded = roundInt(w)
+    val rounded = roundInt(dAbs(w))
     if (iMax(rounded, -rounded) >= 1000) {
         return PowerValueText(value = fmt1(toDouble(rounded) / 1000.0), unit = "kW")
     }

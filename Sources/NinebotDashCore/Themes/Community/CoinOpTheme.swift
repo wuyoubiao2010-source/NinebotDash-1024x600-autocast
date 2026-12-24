@@ -502,7 +502,7 @@ private func coinLoad(_ c: DashCanvas, _ face: DashRect, _ ctx: DashThemeContext
     let powerMix = ctx.fx.powerMix
     if powerMix > 0.02 {
         let watts = ctx.s.vehiclePowerWatts ?? ctx.fx.lastValidPowerWatts
-        c.drawText(text: "\(roundInt(watts)) W", x: r.midX, y: r.midY, size: r.height * 0.94,
+        c.drawText(text: "\(roundInt(dAbs(watts))) W", x: r.midX, y: r.midY, size: r.height * 0.94,
                    weight: DashFontWeight.bold, color: withAlpha(coinWhite, powerMix), align: DashTextAlign.center, monoDigits: true)
     }
     if powerMix < 0.98 {

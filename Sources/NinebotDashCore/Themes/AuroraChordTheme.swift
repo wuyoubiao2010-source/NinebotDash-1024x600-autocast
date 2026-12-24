@@ -697,7 +697,7 @@ private func drawAuroraTideLoadInstrument(
 
     if pm > 0.02 {
         let liveW = ctx.s.vehiclePowerWatts ?? ctx.fx.lastValidPowerWatts
-        let rw = roundInt(liveW)
+        let rw = roundInt(dAbs(liveW))
         let wStr = "\(rw)"
         let isWide = strLen(wStr) >= 4
         let numPt = dMin(mSp(m, isWide ? 38.0 : 44.0), midR.height * 0.50)

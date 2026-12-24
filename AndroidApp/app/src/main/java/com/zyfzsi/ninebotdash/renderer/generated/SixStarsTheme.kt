@@ -136,7 +136,7 @@ private fun sixLoad(canvas: DashCanvas, ctx: DashThemeContext, iconAspect: Doubl
     val _opt2 = ctx.power.watts
     if (_opt2 != null) {
         val watts = _opt2
-        label = "${roundInt(watts)} W"
+        label = "${roundInt(dAbs(watts))} W"
         reverse = watts < 0.0
         fraction = if (reverse) ctx.fx.loadRegenFrac else ctx.fx.loadOutFrac
     } else if (phone) {

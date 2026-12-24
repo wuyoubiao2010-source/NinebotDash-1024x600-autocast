@@ -617,7 +617,7 @@ private fun drawMotoPowerGauge(canvas: DashCanvas, cx: Double, cy: Double, radiu
 
     if (pm > 0.02) {
         val w = s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
-        val wStr = "${roundInt(w)}"
+        val wStr = "${roundInt(dAbs(w))}"
         val valBase = if (compact) (if (strLen(wStr) >= 4) 26.0 else 30.0) else (if (strLen(wStr) >= 4) 30.5 else 35.0)
         val valSize = mSp(m, valBase + 5.0 * outF)
         val valColor = if (w < -15.0) powerRegenColor(dark = true) else pal.white
