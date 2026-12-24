@@ -26,6 +26,12 @@ public enum TelemetrySourceArbiter {
     /// poll cadence plus internal RPM filter lag without overshoot.
     public static let defaultControllerBaseLagSec: TimeInterval = 0.55
 
+    /// V1.9.14: speed (km/h) below which a small bus-current reading is treated as sensor zero-drift.
+    public static let parkedZeroDriftSpeedKmh: Double = 1.0
+    /// V1.9.14: bus-current deadband (A) applied only while parked. Hall/shunt sensors on
+    /// external controllers typically drift ±0.5~2 A at standstill with the motor off.
+    public static let parkedZeroDriftCurrentAmps: Double = 2.0
+
     public static func merge(
         baseGpsSnapshot: TelemetrySnapshot,
         nowUptime: TimeInterval,
@@ -203,6 +209,25 @@ public enum TelemetrySourceArbiter {
         let nbSoc = ninebotConnected ? freshNinebot.batteryPercent.flatMap({ $0 > 0 ? $0 : nil }) : nil
         let effectiveSoc = ctrlSoc ?? nbSoc
 
+        // V1.9.14: parked sensor zero-drift guard.
+        // External-controller Hall/shunt bus-current sensors can report a small negative
+        // offset (e.g. -0.7 A) at standstill; since power = voltage * busCurrent, that
+        // surfaces as a bogus "-44W 回收" with the bike stopped. When the resolved speed is
+        // effectively zero AND the bus current sits inside the ±2 A deadband, clamp both the
+        // bus-current readout and the controller-derived power to 0. Genuine regen while
+        // moving (speed > 1 km/h or |current| > 2 A) is left untouched.
+        var effectivePowerForResult = effectivePower
+        if activeControllerConnected,
+           snap.speedKmh < parkedZeroDriftSpeedKmh,
+           let busAmps = snap.controllerCurrents.busAmps,
+           abs(busAmps) <= parkedZeroDriftCurrentAmps {
+            snap.controllerCurrents.busAmps = 0.0
+            if ctrlPower != nil {
+                snap.vehiclePowerWatts = 0.0
+                effectivePowerForResult = 0.0
+            }
+        }
+
         return Result(
             snapshot: snap,
             rawDirectSpeedForDiag: rawDirectSpeed,
@@ -214,7 +239,7 @@ public enum TelemetrySourceArbiter {
             effectiveBleConnectedForBattery: activeControllerConnected || ninebotConnected,
             effectiveBleBatteryPercent: effectiveSoc,
             effectiveBleVoltageVolts: effectiveVoltage,
-            effectiveBlePowerWatts: effectivePower
+            effectiveBlePowerWatts: effectivePowerForResult
         )
     }
 

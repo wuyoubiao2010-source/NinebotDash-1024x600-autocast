@@ -112,6 +112,90 @@ class ControllerCurrentReadoutTest {
         assertFalse(offline.snapshot.controllerCurrents.hasAnyValue)
     }
 
+    // MARK: - V1.9.14 parked sensor zero-drift guard
+
+    private fun mergeArbiter(
+        ctrl: ExternalControllerTelemetry,
+        nowUptimeSec: Double,
+        useControllerSpeed: Boolean = true
+    ) = TelemetrySourceArbiter.merge(
+        baseGpsSnapshot = TelemetrySnapshot(showCurrentReadout = true),
+        nowUptimeSec = nowUptimeSec,
+        preferNinebotBLE = false,
+        ninebotConnected = false,
+        ninebotTelemetry = VehicleBLETelemetry(),
+        ninebotSpeedHz = 0.0,
+        ninebotRangeMode = NinebotRangeMode.STANDARD,
+        controllerEnabled = true,
+        useControllerSpeed = useControllerSpeed,
+        controllerConnected = true,
+        controllerTelemetry = ctrl,
+        controllerSpeedHz = 5.0,
+        speedHistory = mutableListOf(),
+        lastHistoryUptimeSec = 0.0
+    )
+
+    @Test
+    fun parkedHallZeroDriftIsClampedToZero() {
+        // Screenshot case: P gear, 0 km/h, -0.7A bus current, 66.1V * -0.7A ≈ -46W regen.
+        val ctrl = ExternalControllerTelemetry(
+            speedKmh = 0.0,
+            lastSpeedUpdatedUptimeSec = 10.0,
+            packVoltageVolts = 66.1,
+            lineCurrentAmps = -0.7,
+            powerWatts = -44.0
+        )
+        val res = mergeArbiter(ctrl, 10.0)
+        assertEquals(0.0, res.snapshot.speedKmh, 0.01)
+        assertEquals(0.0, res.snapshot.controllerCurrents.busAmps ?: -1.0, 0.001)
+        assertEquals("0.0A", res.snapshot.controllerCurrents.busText)
+        assertEquals(0.0, res.snapshot.vehiclePowerWatts ?: -1.0, 0.001)
+        assertEquals(0.0, res.effectiveBlePowerWatts ?: -1.0, 0.001)
+    }
+
+    @Test
+    fun parkedPositiveHallZeroDriftAlsoClamped() {
+        val ctrl = ExternalControllerTelemetry(
+            speedKmh = 0.0,
+            lastSpeedUpdatedUptimeSec = 10.0,
+            packVoltageVolts = 66.1,
+            lineCurrentAmps = 1.2,
+            powerWatts = 79.0
+        )
+        val res = mergeArbiter(ctrl, 10.0)
+        assertEquals(0.0, res.snapshot.controllerCurrents.busAmps ?: -1.0, 0.001)
+        assertEquals(0.0, res.snapshot.vehiclePowerWatts ?: -1.0, 0.001)
+    }
+
+    @Test
+    fun movingRegenIsNotClamped() {
+        val ctrl = ExternalControllerTelemetry(
+            speedKmh = 25.0,
+            lastSpeedUpdatedUptimeSec = 10.0,
+            packVoltageVolts = 66.1,
+            lineCurrentAmps = -18.0,
+            powerWatts = -1189.8
+        )
+        val res = mergeArbiter(ctrl, 10.0)
+        assertEquals(25.0, res.snapshot.speedKmh, 0.01)
+        assertEquals(-18.0, res.snapshot.controllerCurrents.busAmps ?: 0.0, 0.001)
+        assertEquals(-1189.8, res.snapshot.vehiclePowerWatts ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun parkedCurrentBeyondDeadbandIsNotClamped() {
+        val ctrl = ExternalControllerTelemetry(
+            speedKmh = 0.0,
+            lastSpeedUpdatedUptimeSec = 10.0,
+            packVoltageVolts = 66.1,
+            lineCurrentAmps = -5.0,
+            powerWatts = -330.5
+        )
+        val res = mergeArbiter(ctrl, 10.0)
+        assertEquals(-5.0, res.snapshot.controllerCurrents.busAmps ?: 0.0, 0.001)
+        assertEquals(-330.5, res.snapshot.vehiclePowerWatts ?: 0.0, 0.01)
+    }
+
     @Test
     fun clearLiveReadingsRemovesWeakFieldCurrent() {
         val cleared = ExternalControllerTelemetry(

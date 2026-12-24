@@ -115,6 +115,87 @@ final class ControllerCurrentReadoutTests: XCTestCase {
         XCTAssertFalse(offline.snapshot.controllerCurrents.hasAnyValue)
     }
 
+    // MARK: - V1.9.14 parked sensor zero-drift guard
+
+    private func arbiterMerge(
+        ctrl: ExternalControllerTelemetry,
+        nowUptime: TimeInterval,
+        useControllerSpeed: Bool = true
+    ) -> TelemetrySourceArbiter.Result {
+        var history: [Double] = []
+        var lastAt: TimeInterval = 0
+        return TelemetrySourceArbiter.merge(
+            baseGpsSnapshot: TelemetrySnapshot(showCurrentReadout: true),
+            nowUptime: nowUptime,
+            preferNinebotBLE: false,
+            ninebotConnected: false,
+            ninebotTelemetry: VehicleBLETelemetry(),
+            ninebotSpeedHz: 0,
+            controllerEnabled: true,
+            useControllerSpeed: useControllerSpeed,
+            controllerConnected: true,
+            controllerTelemetry: ctrl,
+            controllerSpeedHz: 5,
+            speedHistory: &history,
+            lastHistoryUptime: &lastAt
+        )
+    }
+
+    func testParkedHallZeroDriftIsClampedToZero() {
+        // Screenshot case: P gear, 0 km/h, -0.7A bus current, 66.1V * -0.7A ≈ -46W regen.
+        var ctrl = ExternalControllerTelemetry()
+        ctrl.speedKmh = 0
+        ctrl.lastSpeedUpdatedUptime = 10
+        ctrl.packVoltageVolts = 66.1
+        ctrl.lineCurrentAmps = -0.7
+        ctrl.powerWatts = -44.0
+        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
+        XCTAssertEqual(res.snapshot.speedKmh, 0, accuracy: 0.01)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? -1, 0.0, accuracy: 0.001)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busText, "0.0A")
+        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? -1, 0.0, accuracy: 0.001)
+        XCTAssertEqual(res.effectiveBlePowerWatts ?? -1, 0.0, accuracy: 0.001)
+    }
+
+    func testParkedPositiveHallZeroDriftAlsoClamped() {
+        var ctrl = ExternalControllerTelemetry()
+        ctrl.speedKmh = 0
+        ctrl.lastSpeedUpdatedUptime = 10
+        ctrl.packVoltageVolts = 66.1
+        ctrl.lineCurrentAmps = 1.2
+        ctrl.powerWatts = 79.0
+        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? -1, 0.0, accuracy: 0.001)
+        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? -1, 0.0, accuracy: 0.001)
+    }
+
+    func testMovingRegenIsNotClamped() {
+        // Genuine regen while coasting/braking must survive the parked guard.
+        var ctrl = ExternalControllerTelemetry()
+        ctrl.speedKmh = 25
+        ctrl.lastSpeedUpdatedUptime = 10
+        ctrl.packVoltageVolts = 66.1
+        ctrl.lineCurrentAmps = -18.0
+        ctrl.powerWatts = -1189.8
+        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
+        XCTAssertEqual(res.snapshot.speedKmh, 25, accuracy: 0.01)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? 0, -18.0, accuracy: 0.001)
+        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? 0, -1189.8, accuracy: 0.01)
+    }
+
+    func testParkedCurrentBeyondDeadbandIsNotClamped() {
+        // A large current at standstill (e.g. stall / bench test) is outside the ±2 A deadband.
+        var ctrl = ExternalControllerTelemetry()
+        ctrl.speedKmh = 0
+        ctrl.lastSpeedUpdatedUptime = 10
+        ctrl.packVoltageVolts = 66.1
+        ctrl.lineCurrentAmps = -5.0
+        ctrl.powerWatts = -330.5
+        let res = arbiterMerge(ctrl: ctrl, nowUptime: 10)
+        XCTAssertEqual(res.snapshot.controllerCurrents.busAmps ?? 0, -5.0, accuracy: 0.001)
+        XCTAssertEqual(res.snapshot.vehiclePowerWatts ?? 0, -330.5, accuracy: 0.01)
+    }
+
     func testClearLiveReadingsRemovesWeakFieldCurrent() {
         var tel = ExternalControllerTelemetry()
         tel.lineCurrentAmps = 10
