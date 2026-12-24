@@ -505,7 +505,7 @@ private func drawHyperReactor(
 
     if pm > 0.02 {
         let w = s.vehiclePowerWatts ?? fx.lastValidPowerWatts
-        let wStr = "\(roundInt(dAbs(w)))"
+        let wStr = "\(roundInt(w))"
         let pCol = w < -35.0 ? hp.green : (fx.loadOutFrac > 0.72 ? hp.magenta : rgba(250.0, 252.0, 255.0))
         canvas.drawText(
             text: wStr, x: cx + 8.0 * rs, y: portalY,

@@ -336,7 +336,7 @@ private fun drawHyperReactor(canvas: DashCanvas, cx: Double, cy: Double, rs: Dou
 
     if (pm > 0.02) {
         val w = s.vehiclePowerWatts ?: fx.lastValidPowerWatts
-        val wStr = "${roundInt(dAbs(w))}"
+        val wStr = "${roundInt(w)}"
         val pCol = if (w < -35.0) hp.green else (if (fx.loadOutFrac > 0.72) hp.magenta else rgba(250.0, 252.0, 255.0))
         canvas.drawText( text = wStr, x = cx + 8.0 * rs, y = portalY, size = valFontSz, weight = DashFontWeight.HEAVY, color = withAlpha(pCol, pm), align = DashTextAlign.RIGHT, monoDigits = true, glowColor = withAlpha(hp.cyan, 0.35 * pm) )
         canvas.drawText( text = "W", x = cx + 13.0 * rs, y = portalY + 3.0 * rs, size = unitFontSz, weight = DashFontWeight.HEAVY, color = withAlpha(hp.cyan, pm), align = DashTextAlign.LEFT )

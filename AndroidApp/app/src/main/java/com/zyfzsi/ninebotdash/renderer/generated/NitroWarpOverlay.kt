@@ -275,7 +275,7 @@ private fun renderNitroWarpOverlayCore(canvas: DashCanvas, fx: NitroOverlayFXSta
             val speedY = H * 0.43
             canvas.drawText( text = speedText, x = cx, y = speedY, size = speedSize, weight = DashFontWeight.HEAVY, color = rgba(253.0, 249.0, 255.0, hudAlpha), align = DashTextAlign.CENTER, monoDigits = true, glowColor = withAlpha(activeSpeedGlow, speedGlowAlpha) )
 
-            val powerText = "${roundInt(dAbs(rawWatts))} W"
+            val powerText = "${roundInt(rawWatts)} W"
             val powerSize = 40.0 * scalePx * zoom
             val powerY = H * (0.67 + 0.03 * hudAlpha)
             val activePowerText = if (scheme.isPrism) nitroPrismColor(hueTurn = 0.52 + fx.shuttlePhase * 0.22, sat = 0.34, bri = 1.0) else scheme.powerText

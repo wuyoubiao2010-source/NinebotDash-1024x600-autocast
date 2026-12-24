@@ -1010,7 +1010,7 @@ public final class HTTPPreviewServer {
             });
             document.getElementById('v-speed').textContent = d.speedKmh.toFixed(1) + ' km/h';
             if (typeof d.vehiclePowerWatts === 'number') {
-              document.getElementById('v-power').textContent = Math.round(Math.abs(d.vehiclePowerWatts)) + ' W';
+              document.getElementById('v-power').textContent = Math.round(d.vehiclePowerWatts) + ' W';
             } else {
               document.getElementById('v-power').textContent = '-- W';
             }

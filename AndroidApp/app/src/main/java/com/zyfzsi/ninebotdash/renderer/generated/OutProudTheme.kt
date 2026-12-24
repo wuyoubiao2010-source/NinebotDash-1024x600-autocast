@@ -415,7 +415,7 @@ private fun proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, pa
     if (_opt3 != null) {
         val watts = _opt3
         label = if (watts < 0.0) "动能回收" else "实时功率"
-        value = "${roundInt(dAbs(watts))}"
+        value = "${roundInt(watts)}"
         unit = "W"
     } else if (phone) {
         label = "纵向加速度"

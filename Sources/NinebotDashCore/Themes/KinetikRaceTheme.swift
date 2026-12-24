@@ -633,7 +633,7 @@ private func drawKinetikPowerRing(
 
     if pm > 0.02 {
         let w = s.vehiclePowerWatts ?? fx.lastValidPowerWatts
-        let wText = "\(roundInt(dAbs(w))) W"
+        let wText = "\(roundInt(w)) W"
         let pCol = w < -35.0 ? pal.accentRegen : (fill >= 0.78 ? pal.accentSecondary : pal.textPrimary)
         let pTag = w < -35.0 ? "动能回收" : "实时功率"
         canvas.drawText(text: wText, x: cx, y: readoutY, size: dMax(mSp(m, 18.0), 28.0 * rs), weight: DashFontWeight.heavy, color: withAlpha(pCol, pm), align: DashTextAlign.center, monoDigits: true)

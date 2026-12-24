@@ -2790,7 +2790,7 @@ public func drawFreedomNitroEffect(
         if let watts = ctx.s.vehiclePowerWatts {
             let pwrY = subY + mHy(m, 20.0)
             canvas.drawText(
-                text: "\(fmt1(dAbs(watts) / 1000.0)) kW  (\(roundInt(dAbs(watts))) W)",
+                text: "\(fmt1(watts / 1000.0)) kW  (\(roundInt(watts)) W)",
                 x: cx, y: pwrY,
                 size: mSp(m, 14.8), weight: DashFontWeight.heavy,
                 color: withAlpha(pal.vfinGold, 0.96 * voidAlpha),

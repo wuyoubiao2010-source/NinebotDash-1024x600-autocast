@@ -803,7 +803,7 @@ private func drawApexCommandTower(
 
     if pm > 0.02 {
         let watts = s.vehiclePowerWatts ?? fx.lastValidPowerWatts
-        let wInt = roundInt(dAbs(watts))
+        let wInt = roundInt(watts)
         let wText = "\(wInt)"
         let peakW = roundInt(dMax(s.peakPowerWatts, dMax(0.0, watts)))
         let isReg = watts < -35.0

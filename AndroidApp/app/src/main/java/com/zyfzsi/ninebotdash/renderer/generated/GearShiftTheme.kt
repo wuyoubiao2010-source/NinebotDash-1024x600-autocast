@@ -502,7 +502,7 @@ private fun drawGearShiftLoadBlade(canvas: DashCanvas, ctx: DashThemeContext, st
 
     if (pm > 0.02) {
         val wVal = ctx.s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
-        val rw = roundInt(dAbs(wVal))
+        val rw = roundInt(wVal)
         val isRegen = wVal < -40.0
         val valCol = if (isRegen) lightenColor(pal.accentRegen, 0.20) else mixColor(pal.textPrimary, pal.accentDanger, redHot)
         val glowCol = if (isRegen) pal.accentRegen else mixColor(dom.primary, pal.accentDanger, redHot)

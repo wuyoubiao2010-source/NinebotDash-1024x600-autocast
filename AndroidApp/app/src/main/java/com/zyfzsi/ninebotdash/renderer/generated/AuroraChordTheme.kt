@@ -375,7 +375,7 @@ private fun drawAuroraTideLoadInstrument(canvas: DashCanvas, ctx: DashThemeConte
 
     if (pm > 0.02) {
         val liveW = ctx.s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
-        val rw = roundInt(dAbs(liveW))
+        val rw = roundInt(liveW)
         val wStr = "${rw}"
         val isWide = strLen(wStr) >= 4
         val numPt = dMin(mSp(m,if (isWide) 38.0 else 44.0), midR.height * 0.50)

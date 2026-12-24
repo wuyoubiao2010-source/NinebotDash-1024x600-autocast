@@ -880,7 +880,7 @@ private fun bfDrawReactorDial(canvas: DashCanvas, box: DashRect, ctx: DashThemeC
 
     if (pm > 0.02) {
         val wVal = s.vehiclePowerWatts ?: fx.lastValidPowerWatts
-        val wInt = roundInt(dAbs(wVal))
+        val wInt = roundInt(wVal)
         val wText = "${wInt}"
         val pCol = if (fx.loadRegenFrac > 0.04) pal.mint else (if (fx.loadOutFrac > 0.78) lightenColor(pal.crimson, 0.22) else pal.gold)
         val pSz = dClamp(ringR * 0.23, mSp(m, 18.0), mSp(m, 27.0))

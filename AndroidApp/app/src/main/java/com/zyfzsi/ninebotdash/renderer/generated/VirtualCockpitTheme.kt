@@ -353,7 +353,7 @@ private fun drawCockpitUpperPowerDial(canvas: DashCanvas, slot: SlotPlacement, p
 
     if (fx.powerMix >= 0.5) {
         val w = s.vehiclePowerWatts ?: fx.lastValidPowerWatts
-        valueText = "${roundInt(dAbs(w))}"
+        valueText = "${roundInt(w)}"
         unitText = "W"
         scaleHint = "${roundInt(ctx.power.outputScale)} W"
         titleText = if (w < -35.0) "动能回收" else "实时功率"
@@ -496,7 +496,7 @@ private fun drawCockpitMainDial(canvas: DashCanvas, cx: Double, cy: Double, oute
         val loadCol: DashColor
         if (fx.powerMix >= 0.5) {
             val w = s.vehiclePowerWatts ?: fx.lastValidPowerWatts
-            loadStr = "${roundInt(dAbs(w))} W"
+            loadStr = "${roundInt(w)} W"
             loadCol = if (w < -35.0) pal.accentRegen else (if (fx.loadOutFrac >= 0.75) pal.accentDanger else pal.textSecondary)
         } else {
             val gDisp = if (dAbs(s.longitudinalG) < 0.025) 0.0 else s.longitudinalG

@@ -114,7 +114,7 @@ private func sixLoad(canvas: DashCanvas, ctx: DashThemeContext, iconAspect: Doub
     var fraction = 0.0
     var reverse = false
     if let watts = ctx.power.watts {
-        label = "\(roundInt(dAbs(watts))) W"
+        label = "\(roundInt(watts)) W"
         reverse = watts < 0.0
         fraction = reverse ? ctx.fx.loadRegenFrac : ctx.fx.loadOutFrac
     } else if phone {

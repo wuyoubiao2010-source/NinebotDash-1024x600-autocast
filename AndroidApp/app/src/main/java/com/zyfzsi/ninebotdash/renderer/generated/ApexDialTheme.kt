@@ -561,7 +561,7 @@ private fun drawApexCommandTower(canvas: DashCanvas, lay: ApexLayout, pulse: Dou
 
     if (pm > 0.02) {
         val watts = s.vehiclePowerWatts ?: fx.lastValidPowerWatts
-        val wInt = roundInt(dAbs(watts))
+        val wInt = roundInt(watts)
         val wText = "${wInt}"
         val peakW = roundInt(dMax(s.peakPowerWatts, dMax(0.0, watts)))
         val isReg = watts < -35.0

@@ -1250,7 +1250,7 @@ private func bfDrawReactorDial(
 
     if pm > 0.02 {
         let wVal = s.vehiclePowerWatts ?? fx.lastValidPowerWatts
-        let wInt = roundInt(dAbs(wVal))
+        let wInt = roundInt(wVal)
         let wText = "\(wInt)"
         let pCol = fx.loadRegenFrac > 0.04 ? pal.mint : (fx.loadOutFrac > 0.78 ? lightenColor(pal.crimson, 0.22) : pal.gold)
         let pSz = dClamp(ringR * 0.23, mSp(m, 18.0), mSp(m, 27.0))

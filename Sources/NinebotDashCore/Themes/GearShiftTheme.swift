@@ -1018,7 +1018,7 @@ private func drawGearShiftLoadBlade(
 
     if pm > 0.02 {
         let wVal = ctx.s.vehiclePowerWatts ?? ctx.fx.lastValidPowerWatts
-        let rw = roundInt(dAbs(wVal))
+        let rw = roundInt(wVal)
         let isRegen = wVal < -40.0
         let valCol = isRegen
             ? lightenColor(pal.accentRegen, 0.20)

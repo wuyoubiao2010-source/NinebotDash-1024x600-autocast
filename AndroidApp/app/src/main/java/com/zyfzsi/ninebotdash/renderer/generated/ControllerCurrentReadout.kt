@@ -135,15 +135,8 @@ fun drawControllerCurrentReadout(canvas: DashCanvas, s: TelemetrySnapshot) {
     var ci = 0.0
     if (cfg.showBus) {
         val cx = x + padLeft + colW * (ci + 0.5) + colGap * ci
-        // V1.9.16: show bus current as a positive magnitude plus an explicit direction
-        // marker (green regen ↓ / drive ↑) instead of a negative sign.
-        val busRegen = c.busIsRegen
-        val busDrive = c.busIsDrive
-        val busColor = if (busRegen) powerRegenColor(dark = true) else bright
-        val busArrow = if (busRegen) "↓" else (if (busDrive) "↑" else "")
-        val busValue = busArrow + c.busMagnitudeText
         canvas.drawText(text = "母线", x = cx, y = labelY, size = labelSize, weight = DashFontWeight.MEDIUM, color = dim, align = DashTextAlign.CENTER)
-        canvas.drawText(text = busValue, x = cx, y = valueY, size = valueSize, weight = DashFontWeight.BOLD, color = busColor, align = DashTextAlign.CENTER, monoDigits = true)
+        canvas.drawText(text = c.busText, x = cx, y = valueY, size = valueSize, weight = DashFontWeight.BOLD, color = bright, align = DashTextAlign.CENTER, monoDigits = true)
         ci = ci + 1.0
     }
     if (cfg.showPhase) {

@@ -222,7 +222,7 @@ private fun drawDotsCenteredLoad(canvas: DashCanvas, cx: Double, valY: Double, c
 
     if (pm > 0.02) {
         val w = ctx.s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
-        val rw = roundInt(dAbs(w))
+        val rw = roundInt(w)
         val valText = "${rw}"
         val valColor = if (w < -40.0) lightenColor(pal.accentRegen, 0.22) else mixColor(mixColor(pal.textPrimary, pal.accentWarn, dClamp((fill - 0.48) / 0.30, 0.0, 1.0)), pal.accentDanger, redHot)
         val glowCol = if (w < -40.0) pal.accentRegen else mixColor(pal.accentPrimary, pal.accentDanger, redHot)

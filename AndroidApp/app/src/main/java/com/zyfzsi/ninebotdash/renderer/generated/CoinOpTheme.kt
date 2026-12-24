@@ -371,7 +371,7 @@ private fun coinLoad(c: DashCanvas, face: DashRect, ctx: DashThemeContext) {
     val powerMix = ctx.fx.powerMix
     if (powerMix > 0.02) {
         val watts = ctx.s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
-        c.drawText(text = "${roundInt(dAbs(watts))} W", x = r.midX, y = r.midY, size = r.height * 0.94, weight = DashFontWeight.BOLD, color = withAlpha(coinWhite, powerMix), align = DashTextAlign.CENTER, monoDigits = true)
+        c.drawText(text = "${roundInt(watts)} W", x = r.midX, y = r.midY, size = r.height * 0.94, weight = DashFontWeight.BOLD, color = withAlpha(coinWhite, powerMix), align = DashTextAlign.CENTER, monoDigits = true)
     }
     if (powerMix < 0.98) {
         val g = ctx.s.longitudinalG

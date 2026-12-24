@@ -193,7 +193,7 @@ public func splitPowerValue(_ watts: Double?) -> PowerValueText {
     guard let w = watts else {
         return PowerValueText(value: "--", unit: "W")
     }
-    let rounded = roundInt(dAbs(w))
+    let rounded = roundInt(w)
     if iMax(rounded, -rounded) >= 1000 {
         return PowerValueText(value: fmt1(toDouble(rounded) / 1000.0), unit: "kW")
     }

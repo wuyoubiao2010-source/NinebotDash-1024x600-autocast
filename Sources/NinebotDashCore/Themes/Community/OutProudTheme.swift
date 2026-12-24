@@ -396,7 +396,7 @@ private func proudLoad(canvas: DashCanvas, r: DashRect, ctx: DashThemeContext, p
     var unit = ""
     if let watts = s.vehiclePowerWatts {
         label = watts < 0.0 ? "动能回收" : "实时功率"
-        value = "\(roundInt(dAbs(watts)))"
+        value = "\(roundInt(watts))"
         unit = "W"
     } else if phone {
         label = "纵向加速度"

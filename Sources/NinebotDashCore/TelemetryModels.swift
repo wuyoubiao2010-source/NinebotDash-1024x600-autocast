@@ -614,13 +614,6 @@ public struct ControllerCurrentReading: Equatable, Sendable {
     public var busText: String { Self.format(busAmps) }
     public var phaseText: String { Self.format(phaseAmps) }
     public var weakFieldText: String { Self.format(weakFieldAmps) }
-
-    // V1.9.16: bus current is displayed as a positive magnitude with an explicit
-    // direction indicator (regen / drive) instead of a minus sign. Raw signed values
-    // stay intact for power calculation and energy-integral range estimation.
-    public var busMagnitudeText: String { Self.format(busAmps.map { abs($0) }) }
-    public var busIsRegen: Bool { (busAmps ?? 0) < -0.05 }
-    public var busIsDrive: Bool { (busAmps ?? 0) > 0.05 }
 }
 
 /// User-tunable presentation of the external-controller current card.

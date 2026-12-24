@@ -434,7 +434,7 @@ private func drawCockpitUpperPowerDial(
 
     if fx.powerMix >= 0.5 {
         let w = s.vehiclePowerWatts ?? fx.lastValidPowerWatts
-        valueText = "\(roundInt(dAbs(w)))"
+        valueText = "\(roundInt(w))"
         unitText = "W"
         scaleHint = "\(roundInt(ctx.power.outputScale)) W"
         titleText = w < -35.0 ? "动能回收" : "实时功率"
@@ -641,7 +641,7 @@ private func drawCockpitMainDial(
         let loadCol: DashColor
         if fx.powerMix >= 0.5 {
             let w = s.vehiclePowerWatts ?? fx.lastValidPowerWatts
-            loadStr = "\(roundInt(dAbs(w))) W"
+            loadStr = "\(roundInt(w)) W"
             loadCol = w < -35.0 ? pal.accentRegen : (fx.loadOutFrac >= 0.75 ? pal.accentDanger : pal.textSecondary)
         } else {
             let gDisp = dAbs(s.longitudinalG) < 0.025 ? 0.0 : s.longitudinalG

@@ -207,7 +207,7 @@ private fun drawTrackUnifiedLoadCard(canvas: DashCanvas, rect: DashRect, ctx: Da
     if (pm > 0.02) {
         val w = ctx.s.vehiclePowerWatts ?: ctx.fx.lastValidPowerWatts
         canvas.drawText( text = if (w < -15.0) "能量回收" else "实时功率", x = rect.minX + padX, y = topY, size = mSp(m, 11.5), weight = DashFontWeight.BOLD, color = withAlpha(if (w < -15.0) pal.accentRegen else pal.textMuted, pm), align = DashTextAlign.LEFT )
-        canvas.drawText( text = "${roundInt(dAbs(w))} W", x = rect.maxX - padX, y = topY + mHy(m, 4.0), size = mSp(m, 24.0), weight = DashFontWeight.HEAVY, color = withAlpha(if (w < -15.0) pal.accentRegen else pal.textPrimary, pm), align = DashTextAlign.RIGHT, monoDigits = true )
+        canvas.drawText( text = "${roundInt(w)} W", x = rect.maxX - padX, y = topY + mHy(m, 4.0), size = mSp(m, 24.0), weight = DashFontWeight.HEAVY, color = withAlpha(if (w < -15.0) pal.accentRegen else pal.textPrimary, pm), align = DashTextAlign.RIGHT, monoDigits = true )
     }
     if (gm > 0.02) {
         val g = ctx.s.longitudinalG

@@ -736,7 +736,7 @@ private func drawWarpTelemetryDeck(
 
     if pm > 0.02 {
         let wVal = s.vehiclePowerWatts ?? fx.lastValidPowerWatts
-        let text = "\(roundInt(dAbs(wVal)))"
+        let text = "\(roundInt(wVal))"
         let hc = warpHeatColor(fx.loadOutFrac, pal: wp)
         let heroCol = fx.loadRegenFrac > 0.04 ? wp.emerald : (fx.loadOutFrac > 0.08 ? mixColor(wp.starWhite, lightenColor(hc, 0.45), 0.34) : wp.starWhite)
         let peakW = roundInt(dMax(s.peakPowerWatts, dMax(0.0, wVal)))
