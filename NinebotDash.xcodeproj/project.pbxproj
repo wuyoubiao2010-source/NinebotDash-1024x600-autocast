@@ -20,12 +20,12 @@
 		9288C58AD13091711981CBAE /* ANTBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B8D1476B67D62ACE3F6039 /* ANTBMSDriver.swift */; };
 		D74E8E6774320490B74E6DC5 /* BMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 077232EA5C71032580D89F5C /* BMSDriver.swift */; };
 		0083DCDF57AF5BD8848F57CC /* BMSModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53627DB8B0C06156837E1EED /* BMSModels.swift */; };
-		B286EFCAE2B9C345C67C5B87 /* BYDBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D92FB586341A355424F833A /* BYDBMSDriver.swift */; };
 		24059C13880983858E4C1119 /* DalyBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C697171F28DED3C5003C4207 /* DalyBMSDriver.swift */; };
 		3876DDF3ACEF883B4D11C907 /* JBDBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C0778CBD6145838E97C8D4 /* JBDBMSDriver.swift */; };
 		80F4E4D56E65CAAB8CB15CD9 /* JikongBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06CB0DA1CB9E5C0B8B65C78F /* JikongBMSDriver.swift */; };
 		2574136D20DF45B0361961FA /* LanbaoBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7869AC547318A4C835D54DF /* LanbaoBMSDriver.swift */; };
 		672EDA571FF58C05C49CBB10 /* LuxingBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 847FED024F99B86E2ACD2CD8 /* LuxingBMSDriver.swift */; };
+		F2E3D4C5B6A70829304B5C6D /* BYDBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1D2C3B4A5F60718293A4B5C /* BYDBMSDriver.swift */; };
 		28D7ABCD061E6833518C9E38 /* SmartBMSBLEClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D064CCF2B94598B083905B00 /* SmartBMSBLEClient.swift */; };
 		51FBD450A18E2A4E7C0341A5 /* TianPowerBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9913EBD28AA0F258E12032B /* TianPowerBMSDriver.swift */; };
 		5AECD715A3473AB5B58453DD /* YanyangBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98605A165626B3F586C6259D /* YanyangBMSDriver.swift */; };
@@ -130,10 +130,21 @@
 		355B43DCF1D18E7CBE16EEE1 /* ZeehoPXCProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E19446947D24DD771E25CD56 /* ZeehoPXCProtocol.swift */; };
 		5D6C4F698780C1AA8548D5E3 /* ZeehoPXCStreamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8E9C5E727A6F9D0700721C /* ZeehoPXCStreamer.swift */; };
 		134270D61F73D55892F3F69B /* AudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */; };
+		A1B2C3D4E5F60718293A4B5D /* MotorWhineEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */; };
+		B2C3D4E5F60718293A4B5C6E /* BrakeBeepEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* BrakeBeepEngine.swift */; };
+		F1A2B3C4D5E60718293A4F02 /* dodge_hellcat_engine.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4F01 /* dodge_hellcat_engine.mp3 */; };
+		F1A2B3C4D5E60718293A4F10 /* jet_engine.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4F11 /* jet_engine.mp3 */; };
+		F1A2B3C4D5E60718293A4F20 /* tractor_engine.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4F21 /* tractor_engine.mp3 */; };
+		F1A2B3C4D5E60718293A4F30 /* combustion_engine.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4F31 /* combustion_engine.mp3 */; };
+		F1A2B3C4D5E60718293A4F40 /* motor_preview.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4F41 /* motor_preview.mp3 */; };
+		D4E5F6071A2B3C4D5E6F001 /* jet_screech_s1.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = D4E5F6071A2B3C4D5E6F002 /* jet_screech_s1.mp3 */; };
+		D4E5F6071A2B3C4D5E6F003 /* jet_screech_s2.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = D4E5F6071A2B3C4D5E6F004 /* jet_screech_s2.mp3 */; };
+		D4E5F6071A2B3C4D5E6F005 /* jet_screech_s3.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = D4E5F6071A2B3C4D5E6F006 /* jet_screech_s3.mp3 */; };
+		D4E5F6071A2B3C4D5E6F007 /* jet_classic.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = D4E5F6071A2B3C4D5E6F008 /* jet_classic.mp3 */; };
+		F1A2B3C4D5E60718293A4F52 /* SoundPreviewPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4F51 /* SoundPreviewPlayer.swift */; };
 		AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */; };
 		121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */; };
 		F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */; };
-		CB7606C537906A587CC8740C /* BrakeBeepEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F55EF1B37EA14E951D1842D6 /* BrakeBeepEngine.swift */; };
 		107902592732E1CC5DC04AA4 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB583DC71C744CFF1BCDD0C /* ContentView.swift */; };
 		7700BF7AD9821E2EF80CBBAB /* CoreBluetoothTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AA45959B827CC7286577649 /* CoreBluetoothTransport.swift */; };
 		E03364841312587357CF2AB4 /* CustomWallpaperEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57BFCA57BC2C61120809B874 /* CustomWallpaperEditorView.swift */; };
@@ -142,11 +153,9 @@
 		20819DD0D7F13D179915F482 /* HotThemeMarketView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 427D42ADB7592A621066E9B7 /* HotThemeMarketView.swift */; };
 		6BD883AB92227B6AB7EFD70E /* KeychainCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5868001BE61ED271BD4BBFA0 /* KeychainCredentialStore.swift */; };
 		9A88D73233F8CA4D5AA34C10 /* LocationMotionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC389918DA4F52DD0869990A /* LocationMotionProvider.swift */; };
-		FA74D9099F8A5172DA750BD7 /* MotorWhineEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C547B32C076A291ED07C64 /* MotorWhineEngine.swift */; };
 		E68A773862B90917018B6ABA /* NavigationSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AB440BA74E3CE915057FDAF /* NavigationSheetView.swift */; };
 		F4BDB59789D3DA5B7A466B45 /* NinebotDashApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FD89DE691C5DD75B8127912 /* NinebotDashApp.swift */; };
 		BB115A9B95179F86621AE9C3 /* PhoneFullScreenDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66707BC75C6640429DC6C7E0 /* PhoneFullScreenDashboardView.swift */; };
-		55225A2FBA2D6A45E286EB93 /* SoundPreviewPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE0382CC6AF91B397ADFA8A /* SoundPreviewPlayer.swift */; };
 		AB6211C718258E2F342F823C /* ThemeGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D026DF07C95BC7B94A104028 /* ThemeGalleryView.swift */; };
 		C7441443747F15F1DDA48A5D /* UpdateNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 905EA5CC6F584A46D8AD7419 /* UpdateNotificationManager.swift */; };
 		7E950DFF70A6D80951DBB96D /* VoiceNavigationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE5E197139406D70E88C226 /* VoiceNavigationManager.swift */; };
@@ -282,12 +291,12 @@
 		A2B8D1476B67D62ACE3F6039 /* ANTBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ANTBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/ANTBMSDriver.swift"; sourceTree = "<group>"; };
 		077232EA5C71032580D89F5C /* BMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/BMSDriver.swift"; sourceTree = "<group>"; };
 		53627DB8B0C06156837E1EED /* BMSModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BMSModels.swift"; path = "Sources/NinebotDashCore/Battery/BMS/BMSModels.swift"; sourceTree = "<group>"; };
-		1D92FB586341A355424F833A /* BYDBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BYDBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/BYDBMSDriver.swift"; sourceTree = "<group>"; };
 		C697171F28DED3C5003C4207 /* DalyBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DalyBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/DalyBMSDriver.swift"; sourceTree = "<group>"; };
 		72C0778CBD6145838E97C8D4 /* JBDBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "JBDBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/JBDBMSDriver.swift"; sourceTree = "<group>"; };
 		06CB0DA1CB9E5C0B8B65C78F /* JikongBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "JikongBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/JikongBMSDriver.swift"; sourceTree = "<group>"; };
 		D7869AC547318A4C835D54DF /* LanbaoBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LanbaoBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/LanbaoBMSDriver.swift"; sourceTree = "<group>"; };
 		847FED024F99B86E2ACD2CD8 /* LuxingBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LuxingBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/LuxingBMSDriver.swift"; sourceTree = "<group>"; };
+		E1D2C3B4A5F60718293A4B5C /* BYDBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BYDBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/BYDBMSDriver.swift"; sourceTree = "<group>"; };
 		D064CCF2B94598B083905B00 /* SmartBMSBLEClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SmartBMSBLEClient.swift"; path = "Sources/NinebotDashCore/Battery/BMS/SmartBMSBLEClient.swift"; sourceTree = "<group>"; };
 		A9913EBD28AA0F258E12032B /* TianPowerBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TianPowerBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/TianPowerBMSDriver.swift"; sourceTree = "<group>"; };
 		98605A165626B3F586C6259D /* YanyangBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "YanyangBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/YanyangBMSDriver.swift"; sourceTree = "<group>"; };
@@ -362,8 +371,8 @@
 		093FFAE6C9D8504D018ACE42 /* PocketArcadeTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PocketArcadeTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/PocketArcadeTheme.swift"; sourceTree = "<group>"; };
 		780DCDA027D1AE0986C7A62F /* SixStarsTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SixStarsTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/SixStarsTheme.swift"; sourceTree = "<group>"; };
 		C33C5789066E95996E8B986F /* Studio4580012345Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Studio4580012345Theme.swift"; path = "Sources/NinebotDashCore/Themes/Community/Studio4580012345Theme.swift"; sourceTree = "<group>"; };
-		227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindlineTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/WindlineTheme.swift"; sourceTree = "<group>"; };
 		CAD2C9D7C5F6AB8BDF9B01C2 /* ControllerCurrentReadout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ControllerCurrentReadout.swift"; path = "Sources/NinebotDashCore/Themes/ControllerCurrentReadout.swift"; sourceTree = "<group>"; };
+		227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindlineTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/WindlineTheme.swift"; sourceTree = "<group>"; };
 		4ED7DB15D19CA74C86361639 /* CyberSportTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CyberSportTheme.swift"; path = "Sources/NinebotDashCore/Themes/CyberSportTheme.swift"; sourceTree = "<group>"; };
 		2491ACEBEA236A43FCAB3DE8 /* DashCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DashCanvas.swift"; path = "Sources/NinebotDashCore/Themes/DashCanvas.swift"; sourceTree = "<group>"; };
 		0E66087741876E486DA29F46 /* DaylightCleanTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DaylightCleanTheme.swift"; path = "Sources/NinebotDashCore/Themes/DaylightCleanTheme.swift"; sourceTree = "<group>"; };
@@ -392,10 +401,21 @@
 		E19446947D24DD771E25CD56 /* ZeehoPXCProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZeehoPXCProtocol.swift"; path = "Sources/NinebotDashCore/ZeehoPXCProtocol.swift"; sourceTree = "<group>"; };
 		DB8E9C5E727A6F9D0700721C /* ZeehoPXCStreamer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZeehoPXCStreamer.swift"; path = "Sources/NinebotDashCore/ZeehoPXCStreamer.swift"; sourceTree = "<group>"; };
 		A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioSessionCoordinator.swift"; path = "iOSApp/AudioSessionCoordinator.swift"; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MotorWhineEngine.swift"; path = "iOSApp/MotorWhineEngine.swift"; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6D /* BrakeBeepEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BrakeBeepEngine.swift"; path = "iOSApp/BrakeBeepEngine.swift"; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4F01 /* dodge_hellcat_engine.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "dodge_hellcat_engine.mp3"; path = "iOSApp/dodge_hellcat_engine.mp3"; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4F11 /* jet_engine.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "jet_engine.mp3"; path = "iOSApp/jet_engine.mp3"; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4F21 /* tractor_engine.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "tractor_engine.mp3"; path = "iOSApp/tractor_engine.mp3"; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4F31 /* combustion_engine.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "combustion_engine.mp3"; path = "iOSApp/combustion_engine.mp3"; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4F41 /* motor_preview.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "motor_preview.mp3"; path = "iOSApp/motor_preview.mp3"; sourceTree = "<group>"; };
+		D4E5F6071A2B3C4D5E6F002 /* jet_screech_s1.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "jet_screech_s1.mp3"; path = "iOSApp/jet_screech_s1.mp3"; sourceTree = "<group>"; };
+		D4E5F6071A2B3C4D5E6F004 /* jet_screech_s2.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "jet_screech_s2.mp3"; path = "iOSApp/jet_screech_s2.mp3"; sourceTree = "<group>"; };
+		D4E5F6071A2B3C4D5E6F006 /* jet_screech_s3.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "jet_screech_s3.mp3"; path = "iOSApp/jet_screech_s3.mp3"; sourceTree = "<group>"; };
+		D4E5F6071A2B3C4D5E6F008 /* jet_classic.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "jet_classic.mp3"; path = "iOSApp/jet_classic.mp3"; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4F51 /* SoundPreviewPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SoundPreviewPlayer.swift"; path = "iOSApp/SoundPreviewPlayer.swift"; sourceTree = "<group>"; };
 		767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BLESettingsView.swift"; path = "iOSApp/BLESettingsView.swift"; sourceTree = "<group>"; };
 		D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackgroundKeepAlive.swift"; path = "iOSApp/BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
 		CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BatterySettingsView.swift"; path = "iOSApp/BatterySettingsView.swift"; sourceTree = "<group>"; };
-		F55EF1B37EA14E951D1842D6 /* BrakeBeepEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BrakeBeepEngine.swift"; path = "iOSApp/BrakeBeepEngine.swift"; sourceTree = "<group>"; };
 		4CB583DC71C744CFF1BCDD0C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ContentView.swift"; path = "iOSApp/ContentView.swift"; sourceTree = "<group>"; };
 		6AA45959B827CC7286577649 /* CoreBluetoothTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CoreBluetoothTransport.swift"; path = "iOSApp/CoreBluetoothTransport.swift"; sourceTree = "<group>"; };
 		57BFCA57BC2C61120809B874 /* CustomWallpaperEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CustomWallpaperEditorView.swift"; path = "iOSApp/CustomWallpaperEditorView.swift"; sourceTree = "<group>"; };
@@ -404,11 +424,9 @@
 		427D42ADB7592A621066E9B7 /* HotThemeMarketView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HotThemeMarketView.swift"; path = "iOSApp/HotThemeMarketView.swift"; sourceTree = "<group>"; };
 		5868001BE61ED271BD4BBFA0 /* KeychainCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainCredentialStore.swift"; path = "iOSApp/KeychainCredentialStore.swift"; sourceTree = "<group>"; };
 		EC389918DA4F52DD0869990A /* LocationMotionProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LocationMotionProvider.swift"; path = "iOSApp/LocationMotionProvider.swift"; sourceTree = "<group>"; };
-		F2C547B32C076A291ED07C64 /* MotorWhineEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MotorWhineEngine.swift"; path = "iOSApp/MotorWhineEngine.swift"; sourceTree = "<group>"; };
 		3AB440BA74E3CE915057FDAF /* NavigationSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NavigationSheetView.swift"; path = "iOSApp/NavigationSheetView.swift"; sourceTree = "<group>"; };
 		5FD89DE691C5DD75B8127912 /* NinebotDashApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NinebotDashApp.swift"; path = "iOSApp/NinebotDashApp.swift"; sourceTree = "<group>"; };
 		66707BC75C6640429DC6C7E0 /* PhoneFullScreenDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhoneFullScreenDashboardView.swift"; path = "iOSApp/PhoneFullScreenDashboardView.swift"; sourceTree = "<group>"; };
-		6CE0382CC6AF91B397ADFA8A /* SoundPreviewPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SoundPreviewPlayer.swift"; path = "iOSApp/SoundPreviewPlayer.swift"; sourceTree = "<group>"; };
 		D026DF07C95BC7B94A104028 /* ThemeGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThemeGalleryView.swift"; path = "iOSApp/ThemeGalleryView.swift"; sourceTree = "<group>"; };
 		905EA5CC6F584A46D8AD7419 /* UpdateNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UpdateNotificationManager.swift"; path = "iOSApp/UpdateNotificationManager.swift"; sourceTree = "<group>"; };
 		5CE5E197139406D70E88C226 /* VoiceNavigationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceNavigationManager.swift"; path = "iOSApp/VoiceNavigationManager.swift"; sourceTree = "<group>"; };
@@ -565,12 +583,12 @@
 				A2B8D1476B67D62ACE3F6039 /* ANTBMSDriver.swift */,
 				077232EA5C71032580D89F5C /* BMSDriver.swift */,
 				53627DB8B0C06156837E1EED /* BMSModels.swift */,
-				1D92FB586341A355424F833A /* BYDBMSDriver.swift */,
 				C697171F28DED3C5003C4207 /* DalyBMSDriver.swift */,
 				72C0778CBD6145838E97C8D4 /* JBDBMSDriver.swift */,
 				06CB0DA1CB9E5C0B8B65C78F /* JikongBMSDriver.swift */,
 				D7869AC547318A4C835D54DF /* LanbaoBMSDriver.swift */,
 				847FED024F99B86E2ACD2CD8 /* LuxingBMSDriver.swift */,
+				E1D2C3B4A5F60718293A4B5C /* BYDBMSDriver.swift */,
 				D064CCF2B94598B083905B00 /* SmartBMSBLEClient.swift */,
 				A9913EBD28AA0F258E12032B /* TianPowerBMSDriver.swift */,
 				98605A165626B3F586C6259D /* YanyangBMSDriver.swift */,
@@ -627,6 +645,7 @@
 				6227E4CE1F04C9F0FE387E65 /* NitroBoostEngine.swift */,
 				ED5B0C4AD25488F5A07D0E9E /* SpeedFusionEngine.swift */,
 				36B9C9286C26D77A4F8DEB2E /* TelemetryModels.swift */,
+				CAD2C9D7C5F6AB8BDF9B01C2 /* ControllerCurrentReadout.swift */,
 				A0A1867D1569CDE0B3D61704 /* ThemeFavorites.swift */,
 				8DC62A2C5B198036F9015E19 /* ApexDialTheme.swift */,
 				C528A72D23F86217ED5ED5FE /* AuroraChordTheme.swift */,
@@ -646,7 +665,6 @@
 				780DCDA027D1AE0986C7A62F /* SixStarsTheme.swift */,
 				C33C5789066E95996E8B986F /* Studio4580012345Theme.swift */,
 				227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */,
-				CAD2C9D7C5F6AB8BDF9B01C2 /* ControllerCurrentReadout.swift */,
 				4ED7DB15D19CA74C86361639 /* CyberSportTheme.swift */,
 				2491ACEBEA236A43FCAB3DE8 /* DashCanvas.swift */,
 				0E66087741876E486DA29F46 /* DaylightCleanTheme.swift */,
@@ -795,10 +813,21 @@
 				5CFA092228951739AEBA7652 /* Info.plist */,
 				992E5E25203626C8BFB9D8E9 /* Assets.xcassets */,
 				A1E9D0A4C4D9FF5EF812BC12 /* AudioSessionCoordinator.swift */,
+				A1B2C3D4E5F60718293A4B5C /* MotorWhineEngine.swift */,
+				B2C3D4E5F60718293A4B5C6D /* BrakeBeepEngine.swift */,
+				F1A2B3C4D5E60718293A4F01 /* dodge_hellcat_engine.mp3 */,
+				F1A2B3C4D5E60718293A4F11 /* jet_engine.mp3 */,
+				F1A2B3C4D5E60718293A4F21 /* tractor_engine.mp3 */,
+				F1A2B3C4D5E60718293A4F31 /* combustion_engine.mp3 */,
+				F1A2B3C4D5E60718293A4F41 /* motor_preview.mp3 */,
+				D4E5F6071A2B3C4D5E6F002 /* jet_screech_s1.mp3 */,
+				D4E5F6071A2B3C4D5E6F004 /* jet_screech_s2.mp3 */,
+				D4E5F6071A2B3C4D5E6F006 /* jet_screech_s3.mp3 */,
+				D4E5F6071A2B3C4D5E6F008 /* jet_classic.mp3 */,
+				F1A2B3C4D5E60718293A4F51 /* SoundPreviewPlayer.swift */,
 				767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */,
 				D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */,
 				CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */,
-				F55EF1B37EA14E951D1842D6 /* BrakeBeepEngine.swift */,
 				4CB583DC71C744CFF1BCDD0C /* ContentView.swift */,
 				6AA45959B827CC7286577649 /* CoreBluetoothTransport.swift */,
 				57BFCA57BC2C61120809B874 /* CustomWallpaperEditorView.swift */,
@@ -807,11 +836,9 @@
 				427D42ADB7592A621066E9B7 /* HotThemeMarketView.swift */,
 				5868001BE61ED271BD4BBFA0 /* KeychainCredentialStore.swift */,
 				EC389918DA4F52DD0869990A /* LocationMotionProvider.swift */,
-				F2C547B32C076A291ED07C64 /* MotorWhineEngine.swift */,
 				3AB440BA74E3CE915057FDAF /* NavigationSheetView.swift */,
 				5FD89DE691C5DD75B8127912 /* NinebotDashApp.swift */,
 				66707BC75C6640429DC6C7E0 /* PhoneFullScreenDashboardView.swift */,
-				6CE0382CC6AF91B397ADFA8A /* SoundPreviewPlayer.swift */,
 				D026DF07C95BC7B94A104028 /* ThemeGalleryView.swift */,
 				905EA5CC6F584A46D8AD7419 /* UpdateNotificationManager.swift */,
 				5CE5E197139406D70E88C226 /* VoiceNavigationManager.swift */,
@@ -910,6 +937,15 @@
 				0AFAC2D722BC8BE11E3A43CD /* bf3_scepter.png in Resources */,
 				5E01885A7D324EAFF15B31C1 /* bf3_tail.png in Resources */,
 				E4230F76FBBCBB92C5F84620 /* bigfish_ahoge.png in Resources */,
+				F1A2B3C4D5E60718293A4F02 /* dodge_hellcat_engine.mp3 in Resources */,
+				F1A2B3C4D5E60718293A4F10 /* jet_engine.mp3 in Resources */,
+				F1A2B3C4D5E60718293A4F20 /* tractor_engine.mp3 in Resources */,
+				F1A2B3C4D5E60718293A4F30 /* combustion_engine.mp3 in Resources */,
+				F1A2B3C4D5E60718293A4F40 /* motor_preview.mp3 in Resources */,
+				D4E5F6071A2B3C4D5E6F001 /* jet_screech_s1.mp3 in Resources */,
+				D4E5F6071A2B3C4D5E6F003 /* jet_screech_s2.mp3 in Resources */,
+				D4E5F6071A2B3C4D5E6F005 /* jet_screech_s3.mp3 in Resources */,
+				D4E5F6071A2B3C4D5E6F007 /* jet_classic.mp3 in Resources */,
 				1CB9113B9681A592C39630E8 /* bigfish_arm_wave.png in Resources */,
 				E824CCCD0E71D5250F54BE73 /* bigfish_body.png in Resources */,
 				D03E37CC581BC2B0BF9C4964 /* bigfish_fin_l.png in Resources */,
@@ -1023,12 +1059,12 @@
 				9288C58AD13091711981CBAE /* ANTBMSDriver.swift in Sources */,
 				D74E8E6774320490B74E6DC5 /* BMSDriver.swift in Sources */,
 				0083DCDF57AF5BD8848F57CC /* BMSModels.swift in Sources */,
-				B286EFCAE2B9C345C67C5B87 /* BYDBMSDriver.swift in Sources */,
 				24059C13880983858E4C1119 /* DalyBMSDriver.swift in Sources */,
 				3876DDF3ACEF883B4D11C907 /* JBDBMSDriver.swift in Sources */,
 				80F4E4D56E65CAAB8CB15CD9 /* JikongBMSDriver.swift in Sources */,
 				2574136D20DF45B0361961FA /* LanbaoBMSDriver.swift in Sources */,
 				672EDA571FF58C05C49CBB10 /* LuxingBMSDriver.swift in Sources */,
+				F2E3D4C5B6A70829304B5C6D /* BYDBMSDriver.swift in Sources */,
 				28D7ABCD061E6833518C9E38 /* SmartBMSBLEClient.swift in Sources */,
 				51FBD450A18E2A4E7C0341A5 /* TianPowerBMSDriver.swift in Sources */,
 				5AECD715A3473AB5B58453DD /* YanyangBMSDriver.swift in Sources */,
@@ -1133,10 +1169,12 @@
 				355B43DCF1D18E7CBE16EEE1 /* ZeehoPXCProtocol.swift in Sources */,
 				5D6C4F698780C1AA8548D5E3 /* ZeehoPXCStreamer.swift in Sources */,
 				134270D61F73D55892F3F69B /* AudioSessionCoordinator.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5D /* MotorWhineEngine.swift in Sources */,
+				B2C3D4E5F60718293A4B5C6E /* BrakeBeepEngine.swift in Sources */,
+				F1A2B3C4D5E60718293A4F52 /* SoundPreviewPlayer.swift in Sources */,
 				AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */,
 				121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */,
 				F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */,
-				CB7606C537906A587CC8740C /* BrakeBeepEngine.swift in Sources */,
 				107902592732E1CC5DC04AA4 /* ContentView.swift in Sources */,
 				7700BF7AD9821E2EF80CBBAB /* CoreBluetoothTransport.swift in Sources */,
 				E03364841312587357CF2AB4 /* CustomWallpaperEditorView.swift in Sources */,
@@ -1145,11 +1183,9 @@
 				20819DD0D7F13D179915F482 /* HotThemeMarketView.swift in Sources */,
 				6BD883AB92227B6AB7EFD70E /* KeychainCredentialStore.swift in Sources */,
 				9A88D73233F8CA4D5AA34C10 /* LocationMotionProvider.swift in Sources */,
-				FA74D9099F8A5172DA750BD7 /* MotorWhineEngine.swift in Sources */,
 				E68A773862B90917018B6ABA /* NavigationSheetView.swift in Sources */,
 				F4BDB59789D3DA5B7A466B45 /* NinebotDashApp.swift in Sources */,
 				BB115A9B95179F86621AE9C3 /* PhoneFullScreenDashboardView.swift in Sources */,
-				55225A2FBA2D6A45E286EB93 /* SoundPreviewPlayer.swift in Sources */,
 				AB6211C718258E2F342F823C /* ThemeGalleryView.swift in Sources */,
 				C7441443747F15F1DDA48A5D /* UpdateNotificationManager.swift in Sources */,
 				7E950DFF70A6D80951DBB96D /* VoiceNavigationManager.swift in Sources */,
