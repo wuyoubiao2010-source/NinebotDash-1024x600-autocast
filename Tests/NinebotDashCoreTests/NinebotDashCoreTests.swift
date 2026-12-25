@@ -6959,6 +6959,35 @@ final class NinebotDashCoreTests: XCTestCase {
         XCTAssertLessThan(midR, 25)
     }
 
+    func testLingBoWeakFieldCurrentFromRealLongFrames() {
+        // Real AA55 36-byte long frames captured from an LBMC controller.
+        // The FOC d-axis field-weakening current lives at payload[30..31] in signed 0.1 A units.
+        let cfg = ExternalControllerConfig(enabled: true, kind: .lingbo, deviceNameHint: "LBMC")
+        let driver = LingBoControllerDriver()
+
+        func bytes(_ hex: String) -> [UInt8] {
+            var out: [UInt8] = []
+            var idx = hex.startIndex
+            while idx < hex.endIndex {
+                let next = hex.index(idx, offsetBy: 2)
+                out.append(UInt8(hex[idx..<next], radix: 16)!)
+                idx = next
+            }
+            return out
+        }
+
+        // Parked frame: payload[30..31] = 0x0004 -> +0.4 A
+        let parked = bytes("aa552662000001000000c81aefff0c00190000000000580004000042f3ff0000ffff04000000b0ffbe")
+        var tel = ExternalControllerTelemetry()
+        driver.ingestNotification(parked, into: &tel, config: cfg, now: Date(), uptime: 10.0)
+        XCTAssertEqual(tel.weakFieldCurrentAmps ?? 0, 0.4, accuracy: 0.01)
+
+        // High-speed drive frame: payload[30..31] = 0xffd1 (-47) -> -4.7 A (field weakening)
+        let drive = bytes("aa5526620201c4cd00004019b4050c00190000000000ab0000002042490300009403d1ffbd14bd14b4")
+        driver.ingestNotification(drive, into: &tel, config: cfg, now: Date(), uptime: 10.5)
+        XCTAssertEqual(tel.weakFieldCurrentAmps ?? 0, -4.7, accuracy: 0.01)
+    }
+
     func testLingBoRawFrameCaptureWithDedupAndThrottle() {
         let cfg = ExternalControllerConfig(enabled: true, kind: .lingbo, deviceNameHint: "LingBo_72")
         let driver = LingBoControllerDriver()

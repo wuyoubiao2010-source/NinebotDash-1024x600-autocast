@@ -387,6 +387,15 @@ class LingBoControllerDriver : ExternalControllerDriver {
                         null
                     }
 
+                    // V1.9.15: LingBo AA55 long frame exposes the FOC d-axis (field-weakening)
+                    // current at payload[30..31] as signed 0.1 A units (negative = field weakening),
+                    // matching the APT driver's weakFieldCurrentAmps convention.
+                    val nextWeakField = if (payload.size >= 32) {
+                        s16LE(payload, 30) / 10.0
+                    } else {
+                        null
+                    }
+
                     t = t.copy(
                         rawRpm = rawRpm,
                         motorRpm = rpm,
@@ -401,6 +410,7 @@ class LingBoControllerDriver : ExternalControllerDriver {
                         motorTempC = nextMotor,
                         faultFlags = nextFault,
                         gear = nextGear,
+                        weakFieldCurrentAmps = nextWeakField,
                         lastSpeedUpdatedMs = nowMs,
                         lastSpeedUpdatedUptimeSec = uptimeSec,
                         lastUpdatedMs = nowMs,

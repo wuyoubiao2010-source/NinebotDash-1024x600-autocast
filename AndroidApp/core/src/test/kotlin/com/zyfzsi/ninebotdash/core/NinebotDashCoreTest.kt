@@ -4452,6 +4452,27 @@ class NinebotDashCoreTest {
     }
 
     @Test
+    fun testLingBoWeakFieldCurrentFromRealLongFrames() {
+        // Real AA55 36-byte long frames captured from an LBMC controller.
+        // The FOC d-axis field-weakening current lives at payload[30..31] in signed 0.1 A units.
+        val cfg = ExternalControllerConfig(enabled = true, kind = ExternalControllerKind.LINGBO, deviceNameHint = "LBMC")
+        val driver = LingBoControllerDriver()
+        fun bytes(hex: String) = ByteArray(hex.length / 2) { i ->
+            hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+
+        // Parked frame: payload[30..31] = 0x0004 -> +0.4 A
+        val parked = bytes("aa552662000001000000c81aefff0c00190000000000580004000042f3ff0000ffff04000000b0ffbe")
+        val t1 = driver.ingestNotification(parked, ExternalControllerTelemetry(), cfg, 10000L, 10.0).telemetry
+        assertEquals(0.4, t1.weakFieldCurrentAmps ?: 0.0, 0.01)
+
+        // High-speed drive frame: payload[30..31] = 0xffd1 (-47) -> -4.7 A (field weakening)
+        val drive = bytes("aa5526620201c4cd00004019b4050c00190000000000ab0000002042490300009403d1ffbd14bd14b4")
+        val t2 = driver.ingestNotification(drive, t1, cfg, 10500L, 10.5).telemetry
+        assertEquals(-4.7, t2.weakFieldCurrentAmps ?: 0.0, 0.01)
+    }
+
+    @Test
     fun testLingBoRawFrameCaptureWithDedupAndThrottle() {
         val cfg = ExternalControllerConfig(enabled = true, kind = ExternalControllerKind.LINGBO, deviceNameHint = "LingBo_72")
         val driver = LingBoControllerDriver()

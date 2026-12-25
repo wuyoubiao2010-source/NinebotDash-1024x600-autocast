@@ -420,6 +420,16 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
                     telemetry.gear = nil
                 }
 
+                // V1.9.15: LingBo AA55 long frame exposes the FOC d-axis (field-weakening)
+                // current at payload[30..31] as signed 0.1 A units (negative = field weakening),
+                // matching the APT driver's weakFieldCurrentAmps convention. Only present in
+                // 36-byte long frames; short frames leave it nil.
+                if payload.count >= 32 {
+                    telemetry.weakFieldCurrentAmps = Double(s16LE(payload, 30)) / 10.0
+                } else {
+                    telemetry.weakFieldCurrentAmps = nil
+                }
+
                 telemetry.lastUpdatedAt = now
                 telUpdated = true
 
