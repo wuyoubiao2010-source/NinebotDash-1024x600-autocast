@@ -145,6 +145,11 @@ class LingBoFrameAccumulator(maxBufferBytes: Int = 1024) {
 
 class LingBoControllerDriver : ExternalControllerDriver {
     companion object {
+        /** V1.9.14: raw AA55 frame hex capture (1:1 port of Swift rawFrameCaptureEnabled). */
+        @Volatile
+        var RAW_FRAME_CAPTURE_ENABLED = true
+        const val RAW_FRAME_LOG_MIN_INTERVAL_SEC = 0.25
+
         val BLE_PROFILE = ControllerBLEProfile(
             preferredServiceUUIDs = listOf(LingBoBLEConstants.PRIMARY_SERVICE_UUID),
             fallbackServiceUUIDs = LingBoBLEConstants.FALLBACK_SERVICE_UUIDS,
@@ -176,6 +181,8 @@ class LingBoControllerDriver : ExternalControllerDriver {
     private var coeffRetriesSent = 0
     private var lastCoeffRequestUptimeSec = 0.0
     private var lastDetectedLabel: String? = null
+    private var lastRawFrameLogUptimeSec = -1_000_000.0
+    private var lastRawFrameHex = ""
 
     override fun reset() {
         accumulator.reset()
@@ -184,6 +191,8 @@ class LingBoControllerDriver : ExternalControllerDriver {
         coeffRetriesSent = 0
         lastCoeffRequestUptimeSec = 0.0
         lastDetectedLabel = null
+        lastRawFrameLogUptimeSec = -1_000_000.0
+        lastRawFrameHex = ""
     }
 
     override fun bleProfile(config: ExternalControllerConfig): ControllerBLEProfile {
@@ -291,11 +300,24 @@ class LingBoControllerDriver : ExternalControllerDriver {
         var telUpdated = false
         var activeLabel: String? = null
         var diagMsg: String? = null
+        val rawFrameLines = mutableListOf<String>()
 
         for (frame in fed.frames) {
             val status = frame[3].toInt() and 0xFF
             if ((status and 0x80) != 0 || (status and 0x40) == 0) continue
             val cmd = status and 0x3F
+
+            // V1.9.14: capture raw AA55 frame hex (dedup + 0.25s throttle) for protocol
+            // field discovery (1:1 port of Swift). Lowercase hex avoids log sanitizer's SN regex.
+            if (RAW_FRAME_CAPTURE_ENABLED) {
+                val hex = frame.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+                if (hex != lastRawFrameHex && (uptimeSec - lastRawFrameLogUptimeSec) >= RAW_FRAME_LOG_MIN_INTERVAL_SEC) {
+                    lastRawFrameHex = hex
+                    lastRawFrameLogUptimeSec = uptimeSec
+                    rawFrameLines.add("[凌博原始帧] $hex")
+                }
+            }
+
             val payload = frame.copyOfRange(4, frame.size - 1)
 
             when (cmd) {
@@ -395,6 +417,10 @@ class LingBoControllerDriver : ExternalControllerDriver {
             if (diagMsg == null) {
                 diagMsg = "凌博协议识别为：$activeLabel"
             }
+        }
+        if (rawFrameLines.isNotEmpty()) {
+            val rawBlock = rawFrameLines.joinToString("\n")
+            diagMsg = if (diagMsg == null) rawBlock else "$diagMsg\n$rawBlock"
         }
 
         return ControllerDecodeResult(

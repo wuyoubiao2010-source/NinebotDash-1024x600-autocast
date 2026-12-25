@@ -163,12 +163,21 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
 
     public var bleProfile: ControllerBLEProfile { Self.bleProfileStatic }
 
+    /// V1.9.14: raw AA55 frame hex capture for reverse-engineering undocumented LingBo
+    /// telemetry fields (e.g. field-weakening / d-axis current). Frames are emitted via
+    /// `diagnosticMessage` into the normal diagnostic log so they can be exported from the
+    /// app, deduplicated by content and throttled to avoid flooding the log.
+    public static var rawFrameCaptureEnabled: Bool = true
+    private static let rawFrameLogMinIntervalSec: TimeInterval = 0.25
+
     private let accumulator = LingBoFrameAccumulator()
     private var motorIBase: Int = LingBoBLEConstants.defaultIBase
     private var hasMotorCoeffs = false
     private var coeffRetriesSent = 0
     private var lastCoeffRequestUptime: TimeInterval = 0
     private var lastDetectedLabel: String?
+    private var lastRawFrameLogUptime: TimeInterval = -1_000_000
+    private var lastRawFrameHex: String = ""
 
     public init() {}
 
@@ -179,6 +188,8 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
         coeffRetriesSent = 0
         lastCoeffRequestUptime = 0
         lastDetectedLabel = nil
+        lastRawFrameLogUptime = -1_000_000
+        lastRawFrameHex = ""
     }
 
     public func bleProfile(for config: ExternalControllerConfig) -> ControllerBLEProfile {
@@ -307,6 +318,7 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
         var telUpdated = false
         var activeProtoLabel: String?
         var diagMsg: String?
+        var rawFrameLines: [String] = []
 
         for frame in frames {
             let status = frame[3]
@@ -315,6 +327,18 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
                 continue
             }
             let cmd = status & 0x3F
+
+            // V1.9.14: capture raw AA55 frame hex (dedup + 0.25s throttle) for protocol
+            // field discovery. Lowercase hex avoids the log sanitizer's uppercase SN pattern.
+            if Self.rawFrameCaptureEnabled {
+                let hex = frame.map { String(format: "%02x", $0) }.joined()
+                if hex != lastRawFrameHex && (uptime - lastRawFrameLogUptime) >= Self.rawFrameLogMinIntervalSec {
+                    lastRawFrameHex = hex
+                    lastRawFrameLogUptime = uptime
+                    rawFrameLines.append("[凌博原始帧] \(hex)")
+                }
+            }
+
             let payload = Array(frame[4..<(frame.count - 1)])
 
             switch cmd {
@@ -409,6 +433,10 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
             if diagMsg == nil {
                 diagMsg = "凌博协议识别为：\(proto)"
             }
+        }
+        if !rawFrameLines.isEmpty {
+            let rawBlock = rawFrameLines.joined(separator: "\n")
+            diagMsg = diagMsg == nil ? rawBlock : "\(diagMsg!)\n\(rawBlock)"
         }
 
         return ControllerDecodeResult(

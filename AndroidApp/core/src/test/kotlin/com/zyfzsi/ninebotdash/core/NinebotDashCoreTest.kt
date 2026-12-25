@@ -4452,6 +4452,47 @@ class NinebotDashCoreTest {
     }
 
     @Test
+    fun testLingBoRawFrameCaptureWithDedupAndThrottle() {
+        val cfg = ExternalControllerConfig(enabled = true, kind = ExternalControllerKind.LINGBO, deviceNameHint = "LingBo_72")
+        val driver = LingBoControllerDriver()
+        val prev = LingBoControllerDriver.RAW_FRAME_CAPTURE_ENABLED
+        LingBoControllerDriver.RAW_FRAME_CAPTURE_ENABLED = true
+        try {
+            val frame = MockLingBoFrameBuilder.realtimeReply(
+                rpm = 300, phaseCurrentSq = 4000L, voltageVolts = 66.1, busCurrentAmps = 12.0,
+                mosTempC = 40, motorTempC = 50, faultBits = 0L, gear = 2, longFrame = true
+            )
+            val expectedHex = frame.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+            val r1 = driver.ingestNotification(frame, ExternalControllerTelemetry(), cfg, 1000L, 10.0)
+            assertTrue(r1.diagnosticMessage?.contains("[凌博原始帧] $expectedHex") == true)
+
+            val r2 = driver.ingestNotification(frame, ExternalControllerTelemetry(), cfg, 1100L, 10.1)
+            assertFalse(r2.diagnosticMessage?.contains("[凌博原始帧]") == true)
+
+            val frame2 = MockLingBoFrameBuilder.realtimeReply(
+                rpm = 320, phaseCurrentSq = 4500L, voltageVolts = 66.2, busCurrentAmps = 13.0,
+                mosTempC = 40, motorTempC = 50, faultBits = 0L, gear = 2, longFrame = true
+            )
+            val r3 = driver.ingestNotification(frame2, ExternalControllerTelemetry(), cfg, 1200L, 10.2)
+            assertFalse(r3.diagnosticMessage?.contains("[凌博原始帧]") == true)
+
+            val r4 = driver.ingestNotification(frame2, ExternalControllerTelemetry(), cfg, 1500L, 10.5)
+            assertTrue(r4.diagnosticMessage?.contains("[凌博原始帧]") == true)
+
+            val r5 = driver.ingestNotification(frame2, ExternalControllerTelemetry(), cfg, 1800L, 10.8)
+            assertFalse(r5.diagnosticMessage?.contains("[凌博原始帧]") == true)
+
+            LingBoControllerDriver.RAW_FRAME_CAPTURE_ENABLED = false
+            driver.reset()
+            val r6 = driver.ingestNotification(frame, ExternalControllerTelemetry(), cfg, 20000L, 20.0)
+            assertFalse(r6.diagnosticMessage?.contains("[凌博原始帧]") == true)
+        } finally {
+            LingBoControllerDriver.RAW_FRAME_CAPTURE_ENABLED = prev
+        }
+    }
+
+    @Test
     fun testLingBoControllerProtocolBondingAdaptivePollAndReverseSpeed() {
         assertTrue(LingBoChecksum.isValidFrame(LingBoBLEConstants.READ_PARAM_SLOT_PACKET))
         assertTrue(LingBoChecksum.isValidFrame(LingBoBLEConstants.READ_MOTOR_COEFF_PACKET))

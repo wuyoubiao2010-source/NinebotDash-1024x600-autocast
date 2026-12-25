@@ -6959,6 +6959,50 @@ final class NinebotDashCoreTests: XCTestCase {
         XCTAssertLessThan(midR, 25)
     }
 
+    func testLingBoRawFrameCaptureWithDedupAndThrottle() {
+        let cfg = ExternalControllerConfig(enabled: true, kind: .lingbo, deviceNameHint: "LingBo_72")
+        let driver = LingBoControllerDriver()
+        let prev = LingBoControllerDriver.rawFrameCaptureEnabled
+        LingBoControllerDriver.rawFrameCaptureEnabled = true
+        defer { LingBoControllerDriver.rawFrameCaptureEnabled = prev }
+
+        let frame = MockLingBoFrameBuilder.realtimeReply(
+            rpm: 300, phaseCurrentSq: 4_000, voltageVolts: 66.1, busCurrentAmps: 12.0,
+            mosTempC: 40, motorTempC: 50, faultBits: 0, gear: 2, longFrame: true
+        )
+        let expectedHex = Array(frame).map { String(format: "%02x", $0) }.joined()
+
+        // First differing frame at t=10 is captured with full lowercase hex.
+        let r1 = driver.ingestNotification(frame, into: ExternalControllerTelemetry(), config: cfg, now: Date(), uptime: 10.0)
+        XCTAssertEqual(r1.diagnosticMessage?.contains("[凌博原始帧] \(expectedHex)"), true)
+
+        // Identical frame shortly after is deduplicated -> no raw block.
+        let r2 = driver.ingestNotification(frame, into: ExternalControllerTelemetry(), config: cfg, now: Date(), uptime: 10.1)
+        XCTAssertEqual(r2.diagnosticMessage?.contains("[凌博原始帧]"), false)
+
+        // A different frame within 0.25s of the last capture is throttled out.
+        let frame2 = MockLingBoFrameBuilder.realtimeReply(
+            rpm: 320, phaseCurrentSq: 4_500, voltageVolts: 66.2, busCurrentAmps: 13.0,
+            mosTempC: 40, motorTempC: 50, faultBits: 0, gear: 2, longFrame: true
+        )
+        let r3 = driver.ingestNotification(frame2, into: ExternalControllerTelemetry(), config: cfg, now: Date(), uptime: 10.2)
+        XCTAssertEqual(r3.diagnosticMessage?.contains("[凌博原始帧]"), false)
+
+        // Once >= 0.25s elapsed, the new frame is captured.
+        let r4 = driver.ingestNotification(frame2, into: ExternalControllerTelemetry(), config: cfg, now: Date(), uptime: 10.5)
+        XCTAssertEqual(r4.diagnosticMessage?.contains("[凌博原始帧]"), true)
+
+        // Identical frame again is still deduped (content-based).
+        let r5 = driver.ingestNotification(frame2, into: ExternalControllerTelemetry(), config: cfg, now: Date(), uptime: 10.8)
+        XCTAssertEqual(r5.diagnosticMessage?.contains("[凌博原始帧]"), false)
+
+        // Disabled flag suppresses capture entirely (after reset).
+        LingBoControllerDriver.rawFrameCaptureEnabled = false
+        driver.reset()
+        let r6 = driver.ingestNotification(frame, into: ExternalControllerTelemetry(), config: cfg, now: Date(), uptime: 20.0)
+        XCTAssertEqual(r6.diagnosticMessage?.contains("[凌博原始帧]"), false)
+    }
+
     func testLingBoControllerProtocolBondingAdaptivePollAndReverseSpeed() throws {
         // 1. Checksum & request frame byte-exact verification
         XCTAssertTrue(LingBoChecksum.isValidFrame(Array(LingBoBLEConstants.readParamSlotPacket)))
