@@ -6980,7 +6980,7 @@ final class NinebotDashCoreTests: XCTestCase {
 
         // Identical frame shortly after is deduplicated -> no raw block.
         let r2 = driver.ingestNotification(frame, into: &tel, config: cfg, now: Date(), uptime: 10.1)
-        XCTAssertEqual(r2.diagnosticMessage?.contains("[凌博原始帧]"), false)
+        XCTAssertEqual(r2.diagnosticMessage?.contains("[凌博原始帧]") ?? false, false)
 
         // A different frame within 0.25s of the last capture is throttled out.
         let frame2 = MockLingBoFrameBuilder.realtimeReply(
@@ -6988,7 +6988,7 @@ final class NinebotDashCoreTests: XCTestCase {
             mosTempC: 40, motorTempC: 50, faultBits: 0, gear: 2, longFrame: true
         )
         let r3 = driver.ingestNotification(frame2, into: &tel, config: cfg, now: Date(), uptime: 10.2)
-        XCTAssertEqual(r3.diagnosticMessage?.contains("[凌博原始帧]"), false)
+        XCTAssertEqual(r3.diagnosticMessage?.contains("[凌博原始帧]") ?? false, false)
 
         // Once >= 0.25s elapsed, the new frame is captured.
         let r4 = driver.ingestNotification(frame2, into: &tel, config: cfg, now: Date(), uptime: 10.5)
@@ -6996,13 +6996,13 @@ final class NinebotDashCoreTests: XCTestCase {
 
         // Identical frame again is still deduped (content-based).
         let r5 = driver.ingestNotification(frame2, into: &tel, config: cfg, now: Date(), uptime: 10.8)
-        XCTAssertEqual(r5.diagnosticMessage?.contains("[凌博原始帧]"), false)
+        XCTAssertEqual(r5.diagnosticMessage?.contains("[凌博原始帧]") ?? false, false)
 
         // Disabled flag suppresses capture entirely (after reset).
         LingBoControllerDriver.rawFrameCaptureEnabled = false
         driver.reset()
         let r6 = driver.ingestNotification(frame, into: &tel, config: cfg, now: Date(), uptime: 20.0)
-        XCTAssertEqual(r6.diagnosticMessage?.contains("[凌博原始帧]"), false)
+        XCTAssertEqual(r6.diagnosticMessage?.contains("[凌博原始帧]") ?? false, false)
     }
 
     func testLingBoControllerProtocolBondingAdaptivePollAndReverseSpeed() throws {
