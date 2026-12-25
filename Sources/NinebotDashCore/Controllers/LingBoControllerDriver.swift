@@ -167,8 +167,14 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
     /// telemetry fields (e.g. field-weakening / d-axis current). Frames are emitted via
     /// `diagnosticMessage` into the normal diagnostic log so they can be exported from the
     /// app, deduplicated by content and throttled to avoid flooding the log.
-    public static var rawFrameCaptureEnabled: Bool = true
+    /// V1.9.16: disabled by default now that payload[30..31] (d-axis current) is confirmed
+    /// against 40-55 km/h field-weakening logs; flip to `true` to re-enable capture.
+    public static var rawFrameCaptureEnabled: Bool = false
     private static let rawFrameLogMinIntervalSec: TimeInterval = 0.25
+    /// V1.9.16: EMA weight applied per LingBo 10 Hz sample. The controller's d-axis current
+    /// feedback (payload[30..31]) carries ~±5 A sample noise while field weakening holds a
+    /// steady clamp; smoothing keeps the card readable instead of flickering -33…-52 A.
+    private static let weakFieldSmoothingAlpha: Double = 0.2
 
     private let accumulator = LingBoFrameAccumulator()
     private var motorIBase: Int = LingBoBLEConstants.defaultIBase
@@ -178,6 +184,7 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
     private var lastDetectedLabel: String?
     private var lastRawFrameLogUptime: TimeInterval = -1_000_000
     private var lastRawFrameHex: String = ""
+    private var smoothedWeakFieldAmps: Double?
 
     public init() {}
 
@@ -190,6 +197,7 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
         lastDetectedLabel = nil
         lastRawFrameLogUptime = -1_000_000
         lastRawFrameHex = ""
+        smoothedWeakFieldAmps = nil
     }
 
     public func bleProfile(for config: ExternalControllerConfig) -> ControllerBLEProfile {
@@ -424,9 +432,18 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
                 // current at payload[30..31] as signed 0.1 A units (negative = field weakening),
                 // matching the APT driver's weakFieldCurrentAmps convention. Only present in
                 // 36-byte long frames; short frames leave it nil.
+                // V1.9.16: confirmed against 40-55 km/h logs (weak-field clamp ≈ -40 A). The
+                // raw sample jitters ±5 A, so apply an EMA before exposing it to the UI.
                 if payload.count >= 32 {
-                    telemetry.weakFieldCurrentAmps = Double(s16LE(payload, 30)) / 10.0
+                    let rawWeakField = Double(s16LE(payload, 30)) / 10.0
+                    if let previous = smoothedWeakFieldAmps {
+                        smoothedWeakFieldAmps = previous + Self.weakFieldSmoothingAlpha * (rawWeakField - previous)
+                    } else {
+                        smoothedWeakFieldAmps = rawWeakField
+                    }
+                    telemetry.weakFieldCurrentAmps = smoothedWeakFieldAmps
                 } else {
+                    smoothedWeakFieldAmps = nil
                     telemetry.weakFieldCurrentAmps = nil
                 }
 

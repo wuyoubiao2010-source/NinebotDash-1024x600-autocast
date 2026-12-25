@@ -147,8 +147,11 @@ class LingBoControllerDriver : ExternalControllerDriver {
     companion object {
         /** V1.9.14: raw AA55 frame hex capture (1:1 port of Swift rawFrameCaptureEnabled). */
         @Volatile
-        var RAW_FRAME_CAPTURE_ENABLED = true
+        var RAW_FRAME_CAPTURE_ENABLED = false
         const val RAW_FRAME_LOG_MIN_INTERVAL_SEC = 0.25
+
+        /** V1.9.16: EMA weight per LingBo 10 Hz sample to tame ±5 A d-axis current noise. */
+        const val WEAK_FIELD_SMOOTHING_ALPHA = 0.2
 
         val BLE_PROFILE = ControllerBLEProfile(
             preferredServiceUUIDs = listOf(LingBoBLEConstants.PRIMARY_SERVICE_UUID),
@@ -183,6 +186,7 @@ class LingBoControllerDriver : ExternalControllerDriver {
     private var lastDetectedLabel: String? = null
     private var lastRawFrameLogUptimeSec = -1_000_000.0
     private var lastRawFrameHex = ""
+    private var smoothedWeakFieldAmps: Double? = null
 
     override fun reset() {
         accumulator.reset()
@@ -193,6 +197,7 @@ class LingBoControllerDriver : ExternalControllerDriver {
         lastDetectedLabel = null
         lastRawFrameLogUptimeSec = -1_000_000.0
         lastRawFrameHex = ""
+        smoothedWeakFieldAmps = null
     }
 
     override fun bleProfile(config: ExternalControllerConfig): ControllerBLEProfile {
@@ -390,9 +395,20 @@ class LingBoControllerDriver : ExternalControllerDriver {
                     // V1.9.15: LingBo AA55 long frame exposes the FOC d-axis (field-weakening)
                     // current at payload[30..31] as signed 0.1 A units (negative = field weakening),
                     // matching the APT driver's weakFieldCurrentAmps convention.
+                    // V1.9.16: confirmed against 40-55 km/h logs (weak-field clamp ≈ -40 A). The
+                    // raw sample jitters ±5 A, so apply an EMA before exposing it to the UI.
                     val nextWeakField = if (payload.size >= 32) {
-                        s16LE(payload, 30) / 10.0
+                        val rawWeakField = s16LE(payload, 30) / 10.0
+                        val prev = smoothedWeakFieldAmps
+                        val filtered = if (prev == null) {
+                            rawWeakField
+                        } else {
+                            prev + WEAK_FIELD_SMOOTHING_ALPHA * (rawWeakField - prev)
+                        }
+                        smoothedWeakFieldAmps = filtered
+                        filtered
                     } else {
+                        smoothedWeakFieldAmps = null
                         null
                     }
 

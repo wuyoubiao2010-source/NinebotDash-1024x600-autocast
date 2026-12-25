@@ -2538,7 +2538,7 @@ private struct SettingsSheet: View {
                                 Toggle("相线", isOn: Binding(get: { controller.currentReadoutConfig.showPhase }, set: { controller.currentReadoutConfig.showPhase = $0 }))
                                 Toggle("弱磁", isOn: Binding(get: { controller.currentReadoutConfig.showWeakField }, set: { controller.currentReadoutConfig.showWeakField = $0 }))
                             }
-                            Text("弱磁电流仅 APT 控制器提供，其他协议显示 --；三项全部关闭则不显示卡片")
+                            Text("弱磁电流支持 APT、凌博等控制器（d 轴实际值，负值=弱磁），其他协议显示 --；三项全部关闭则不显示卡片")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             Picker("卡片位置", selection: Binding(get: { controller.currentReadoutConfig.corner }, set: { controller.currentReadoutConfig.corner = $0 })) {

@@ -4467,9 +4467,60 @@ class NinebotDashCoreTest {
         assertEquals(0.4, t1.weakFieldCurrentAmps ?: 0.0, 0.01)
 
         // High-speed drive frame: payload[30..31] = 0xffd1 (-47) -> -4.7 A (field weakening)
+        // Reset first so the EMA starts from this sample instead of blending with +0.4 A.
+        driver.reset()
         val drive = bytes("aa5526620201c4cd00004019b4050c00190000000000ab0000002042490300009403d1ffbd14bd14b4")
         val t2 = driver.ingestNotification(drive, t1, cfg, 10500L, 10.5).telemetry
         assertEquals(-4.7, t2.weakFieldCurrentAmps ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun testLingBoHighSpeedFieldWeakeningSmoothing() {
+        // Real 50-55 km/h frames from an LBMC controller: the controller clamps the d-axis
+        // current at about -40 A (payload[26..27] = smooth -40.0 A target), while the actual
+        // feedback at payload[30..31] jitters between -34.9 A and -46.4 A sample to sample.
+        val cfg = ExternalControllerConfig(enabled = true, kind = ExternalControllerKind.LINGBO, deviceNameHint = "LBMC")
+        val driver = LingBoControllerDriver()
+        fun bytes(hex: String) = ByteArray(hex.length / 2) { i ->
+            hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+
+        val hexFrames = listOf(
+            "aa5526627602ce090100ad17c60d1d00190000000000b20000002442630370fec90380fe55176115bc",
+            "aa5526627c023cb60000ba17560d1d00190000000000ad0000002142570370fe03037bfe151515150c",
+            "aa5526628202c8cd0000af17a60d1d00190000000000ad0000002142610370fe2e0383fe52155215b1",
+            "aa5526628e025dd80000bc17930d1d00190000000000ae0000002142400370fe320330feab1581146f",
+            "aa552662940216c00000be177d0d1d00190000000000ac0000002042730270fe000343fefe14780f56",
+            "aa552662a00259a20000ba17510d1d00190000000000a60000001d42f50270feba0259fea912a9127c",
+            "aa552662a60292bf0000d5175b0c1d00190000000000a40000001b42d40270fe210385fed911db11cb",
+            "aa552662b202786300000e18560a1d001900000000009a0000001542370270fee30160fefd0dfd0dc0",
+            "aa552662ac020a8500001a18d4091d001900000000009b00000016423d0270fe5a0258fe200e200eb7",
+            "aa552662b202408a00000618af0a1d001900000000009c0000001742540270fe57023bfeb80eb00ee1"
+        )
+
+        var tel = ExternalControllerTelemetry()
+        hexFrames.forEachIndexed { i, hex ->
+            tel = driver.ingestNotification(bytes(hex), tel, cfg, 20000L + i * 100L, 20.0 + i * 0.1).telemetry
+            if (i == 0) {
+                // First sample initializes the filter, so no startup lag.
+                assertEquals(-38.4, tel.weakFieldCurrentAmps ?: 0.0, 0.01)
+            } else {
+                // Smoothed reading stays inside the real feedback range, never amplified.
+                val value = tel.weakFieldCurrentAmps ?: 0.0
+                assertTrue(value > -46.4 && value < -34.9)
+            }
+        }
+        // EMA (alpha 0.2) over these real samples converges near the -40 A clamp.
+        assertEquals(-41.92, tel.weakFieldCurrentAmps ?: 0.0, 0.05)
+
+        // Short (18-byte payload) frame has no d-axis field: reports nil and clears the filter.
+        driver.reset()
+        val shortFrame = MockLingBoFrameBuilder.realtimeReply(
+            rpm = 300, phaseCurrentSq = 4000L, voltageVolts = 66.1, busCurrentAmps = 12.0,
+            mosTempC = 40, motorTempC = 50, faultBits = 0L, gear = 2, longFrame = false
+        )
+        val tShort = driver.ingestNotification(shortFrame, tel, cfg, 30000L, 30.0).telemetry
+        assertNull(tShort.weakFieldCurrentAmps)
     }
 
     @Test

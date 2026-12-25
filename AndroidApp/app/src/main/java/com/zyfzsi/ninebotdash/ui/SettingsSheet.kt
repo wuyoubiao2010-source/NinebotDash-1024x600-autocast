@@ -368,7 +368,7 @@ fun SettingsSheet(
                         )
                         SwitchRow(
                             title = "弱磁电流",
-                            subtitle = "仅 APT 控制器提供，其他显示 --",
+                            subtitle = "支持 APT、凌博等（d 轴实际值，负值=弱磁），其余协议显示 --",
                             checked = cfg.showWeakField,
                             onCheckedChange = { onCurrentReadoutConfigChange(cfg.copy(showWeakField = it)) },
                             accent = DashColors.Blue
