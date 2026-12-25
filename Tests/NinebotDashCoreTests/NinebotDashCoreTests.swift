@@ -6979,12 +6979,12 @@ final class NinebotDashCoreTests: XCTestCase {
         // Parked frame: payload[30..31] = 0x0004 -> +0.4 A
         let parked = bytes("aa552662000001000000c81aefff0c00190000000000580004000042f3ff0000ffff04000000b0ffbe")
         var tel = ExternalControllerTelemetry()
-        driver.ingestNotification(parked, into: &tel, config: cfg, now: Date(), uptime: 10.0)
+        _ = driver.ingestNotification(Data(parked), into: &tel, config: cfg, now: Date(), uptime: 10.0)
         XCTAssertEqual(tel.weakFieldCurrentAmps ?? 0, 0.4, accuracy: 0.01)
 
         // High-speed drive frame: payload[30..31] = 0xffd1 (-47) -> -4.7 A (field weakening)
         let drive = bytes("aa5526620201c4cd00004019b4050c00190000000000ab0000002042490300009403d1ffbd14bd14b4")
-        driver.ingestNotification(drive, into: &tel, config: cfg, now: Date(), uptime: 10.5)
+        _ = driver.ingestNotification(Data(drive), into: &tel, config: cfg, now: Date(), uptime: 10.5)
         XCTAssertEqual(tel.weakFieldCurrentAmps ?? 0, -4.7, accuracy: 0.01)
     }
 
