@@ -298,6 +298,13 @@ public final class ZeehoTCPSocket: @unchecked Sendable {
 
 /// Manages one ZEEHO PXC / MotoPlay reverse-TCP projection session (announcement + control + auxiliary + pull video).
 public final class ZeehoPXCConnection: @unchecked Sendable {
+    /// V1.9.17: raw PXC control/auxiliary frame capture for reverse-engineering undocumented
+    /// ZEEHO instrument telemetry (turn signals, headlight, handlebar switches). Frames are
+    /// emitted through `log` into the normal diagnostic log. Content changes are always logged
+    /// immediately; identical frames are rate-limited to avoid flooding the log.
+    public static var rawFrameCaptureEnabled: Bool = true
+    private static let rawFrameRepeatIntervalSec: TimeInterval = 2.0
+
     public struct NegotiatedSession: Equatable, Sendable {
         public let targetIP: String
         public let mediaSize: ZeehoFrameSize
@@ -327,6 +334,8 @@ public final class ZeehoPXCConnection: @unchecked Sendable {
     private var sentH264Prefix = false
     private var mediaStarted = false
     private var mediaSize: ZeehoFrameSize?
+    private var lastRawCaptureSignature: String = ""
+    private var lastRawCaptureUptime: TimeInterval = -1_000_000
 
     public init(
         localIP: String,
@@ -603,6 +612,20 @@ public final class ZeehoPXCConnection: @unchecked Sendable {
         }
     }
 
+    private func captureRawFrame(channel: String, command: UInt32, identifier: UInt32, payload: Data) {
+        guard Self.rawFrameCaptureEnabled else { return }
+        let hex = payload.map { String(format: "%02x", $0) }.joined()
+        let signature = "\(channel)|\(command)|\(identifier)|\(hex)"
+        let now = ProcessInfo.processInfo.systemUptime
+        if signature == lastRawCaptureSignature, now - lastRawCaptureUptime < Self.rawFrameRepeatIntervalSec {
+            return
+        }
+        lastRawCaptureSignature = signature
+        lastRawCaptureUptime = now
+        log(String(format: "[极核原始帧] %@ cmd=0x%08x id=%u len=%d %@",
+                   channel, command, identifier, payload.count, hex))
+    }
+
     private func handleControl(_ socket: ZeehoTCPSocket) throws {
         var reverseStarted = false
         var loggedUnsupported = false
@@ -613,6 +636,7 @@ public final class ZeehoPXCConnection: @unchecked Sendable {
                 defer { waitingFirstByte = false }
                 return try socket.readExactly(count, timeout: 10.0, waitForFirstByte: waitingFirstByte)
             }
+            captureRawFrame(channel: "ctrl", command: request.command, identifier: request.identifier, payload: request.payload)
             var replyPayload = Data()
             switch request.command {
             case 0x10000, 0x20000, 0x10740, 0x10040, 0x7000_0000, 0x10690, 0x10780, 0x103e0:
@@ -702,6 +726,7 @@ public final class ZeehoPXCConnection: @unchecked Sendable {
                 defer { waitingFirstByte = false }
                 return try socket.readExactly(count, timeout: 10.0, waitForFirstByte: waitingFirstByte)
             }
+            captureRawFrame(channel: "aux", command: UInt32(request.command), identifier: request.token, payload: request.payload)
             var payload = Data()
             let responseCmd: UInt16
             switch request.command {

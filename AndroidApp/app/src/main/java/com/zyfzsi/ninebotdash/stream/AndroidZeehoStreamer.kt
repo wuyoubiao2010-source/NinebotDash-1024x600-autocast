@@ -143,6 +143,11 @@ internal class AndroidZeehoPxcConnection(
     )
 
     companion object {
+        /** V1.9.17: raw PXC control/auxiliary frame capture (1:1 port of Swift rawFrameCaptureEnabled). */
+        @Volatile
+        var RAW_FRAME_CAPTURE_ENABLED = true
+        private const val RAW_FRAME_REPEAT_INTERVAL_SEC = 2.0
+
         private const val DISCOVERY_PREFS = "ninebotdash_prefs"
         private const val KEY_LAST_ZEEHO_IP = "nd_zeeho_last_discovered_ip"
     }
@@ -168,6 +173,8 @@ internal class AndroidZeehoPxcConnection(
     @Volatile private var negotiatedSize: ZeehoFrameSize? = null
     private var identity: ZeehoAndroidIdentity? = null
     private var videoPrefixSent = false
+    private var lastRawCaptureSignature = ""
+    private var lastRawCaptureUptimeSec = -1_000_000.0
 
     private fun <T : Closeable> track(closeable: T): T {
         resources.add(closeable)
@@ -464,12 +471,27 @@ internal class AndroidZeehoPxcConnection(
         }
     }
 
+    @Synchronized
+    private fun captureRawFrame(channel: String, command: Int, identifier: Int, payload: ByteArray) {
+        if (!RAW_FRAME_CAPTURE_ENABLED) return
+        val hex = payload.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val signature = "$channel|$command|$identifier|$hex"
+        val now = SystemClock.elapsedRealtimeNanos() / 1_000_000_000.0
+        if (signature == lastRawCaptureSignature && now - lastRawCaptureUptimeSec < RAW_FRAME_REPEAT_INTERVAL_SEC) {
+            return
+        }
+        lastRawCaptureSignature = signature
+        lastRawCaptureUptimeSec = now
+        onLog("[极核原始帧] %s cmd=0x%08x id=%d len=%d %s".format(channel, command, identifier, payload.size, hex))
+    }
+
     private fun handleControl(socket: Socket) {
         socket.soTimeout = 0
         val input = socket.getInputStream()
         var reverseStarted = false
         while (!closed) {
             val req = ZeehoPxcProtocol.readControl(input)
+            captureRawFrame("ctrl", req.command, req.identifier, req.payload)
             var responseJson: String? = null
             var shouldReply = true
             when (req.command) {
@@ -574,6 +596,7 @@ internal class AndroidZeehoPxcConnection(
         var configured = false
         while (!closed) {
             val req = ZeehoPxcProtocol.readAuxiliary(input)
+            captureRawFrame("aux", req.command, req.token, req.payload)
             when (req.command) {
                 0x10 -> {
                     if (req.payload.size < 32) {
