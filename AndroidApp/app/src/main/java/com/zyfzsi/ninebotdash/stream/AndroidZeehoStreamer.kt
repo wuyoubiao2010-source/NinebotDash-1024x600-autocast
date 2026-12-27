@@ -145,7 +145,7 @@ internal class AndroidZeehoPxcConnection(
     companion object {
         /** V1.9.17: raw PXC control/auxiliary frame capture (1:1 port of Swift rawFrameCaptureEnabled). */
         @Volatile
-        var RAW_FRAME_CAPTURE_ENABLED = true
+        var RAW_FRAME_CAPTURE_ENABLED = false
         private const val RAW_FRAME_REPEAT_INTERVAL_SEC = 2.0
 
         private const val DISCOVERY_PREFS = "ninebotdash_prefs"

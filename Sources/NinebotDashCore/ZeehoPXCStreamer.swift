@@ -302,7 +302,9 @@ public final class ZeehoPXCConnection: @unchecked Sendable {
     /// ZEEHO instrument telemetry (turn signals, headlight, handlebar switches). Frames are
     /// emitted through `log` into the normal diagnostic log. Content changes are always logged
     /// immediately; identical frames are rate-limited to avoid flooding the log.
-    public static var rawFrameCaptureEnabled: Bool = true
+    /// V1.9.18: AE5i real-car capture confirmed PXC frames carry only empty heartbeats (no
+    /// lighting / vehicle state), so this is disabled by default again.
+    public static var rawFrameCaptureEnabled: Bool = false
     private static let rawFrameRepeatIntervalSec: TimeInterval = 2.0
 
     public struct NegotiatedSession: Equatable, Sendable {

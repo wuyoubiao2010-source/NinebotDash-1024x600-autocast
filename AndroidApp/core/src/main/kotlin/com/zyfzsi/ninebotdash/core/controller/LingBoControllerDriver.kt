@@ -147,7 +147,7 @@ class LingBoControllerDriver : ExternalControllerDriver {
     companion object {
         /** V1.9.14: raw AA55 frame hex capture (1:1 port of Swift rawFrameCaptureEnabled). */
         @Volatile
-        var RAW_FRAME_CAPTURE_ENABLED = false
+        var RAW_FRAME_CAPTURE_ENABLED = true
         const val RAW_FRAME_LOG_MIN_INTERVAL_SEC = 0.25
 
         /** V1.9.16: EMA weight per LingBo 10 Hz sample to tame ±5 A d-axis current noise. */

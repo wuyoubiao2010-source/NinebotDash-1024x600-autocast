@@ -167,9 +167,9 @@ public final class LingBoControllerDriver: ExternalControllerDriver {
     /// telemetry fields (e.g. field-weakening / d-axis current). Frames are emitted via
     /// `diagnosticMessage` into the normal diagnostic log so they can be exported from the
     /// app, deduplicated by content and throttled to avoid flooding the log.
-    /// V1.9.16: disabled by default now that payload[30..31] (d-axis current) is confirmed
-    /// against 40-55 km/h field-weakening logs; flip to `true` to re-enable capture.
-    public static var rawFrameCaptureEnabled: Bool = false
+    /// V1.9.18: re-enabled for turn-signal / headlight / IO bit discovery on ZEEHO AE5i
+    /// (which uses a LingBo controller); set to `false` to disable raw frame capture.
+    public static var rawFrameCaptureEnabled: Bool = true
     private static let rawFrameLogMinIntervalSec: TimeInterval = 0.25
     /// V1.9.16: EMA weight applied per LingBo 10 Hz sample. The controller's d-axis current
     /// feedback (payload[30..31]) carries ~±5 A sample noise while field weakening holds a
