@@ -1,4 +1,4 @@
-# NinebotDash 完整定制备份（V1.9.20）
+# NinebotDash 完整定制备份（V1.9.21）
 
 本仓库是 `zyfzsi/NinebotDash` 项目的完整定制备份，包含全部源码修改历史与所有构建产物。
 
@@ -39,6 +39,7 @@
 - **V1.9.10**：机车主题速度带 10~20 之间的上升斜坡**拉直**——去掉两端圆角过渡（quadTo），改为一条笔直斜线，与下方色带边缘平行；iOS / Android 双端同步
 - **V1.9.11**：机车主题速度带 10~20 斜坡**两端拐角改回弧形（quadTo）过渡**，中间斜线保持笔直。续航计算重构为**动态续航 / 理论续航二选一**：动态续航按最近行驶 2 公里除以所消耗的百分比电量得出每 1% 电量续航系数，再乘以当前剩余电量得到剩余续航；理论续航沿用固定 2 km/% 或自定义系数。屏幕续航字段标签随所选模式显示「动态续航」或「理论续航」，覆盖机车及全部内置主题；iOS / Android 双端同步
 - **V1.9.12**：机车主题速度带 10~20 斜坡改用**切线连续的圆角过渡**——两段 quadTo 的控制点落在拐角尖点、终点沿斜坡方向取 20%，使圆角出口切线正好沿斜坡走向，中间段成为一条与色带边缘平行的**纯直线**，两端圆角与中间直线衔接处不再有折角；iOS / Android 双端同步
+- **V1.9.21**：**连接成功全屏视频（相册导入 + 开关控制）**——设置页新增「连接成功全屏视频」开关与相册导入入口：iOS `PhotosPicker(matching: .videos)` + `AVPlayer`/`AVPlayerLayer`，Android `PickVisualMedia.VideoOnly` + `MediaPlayer`/`TextureView`（零第三方依赖），导入的视频复制到 App 私有目录（iOS Application Support / Android filesDir）持久化，不上传网络、重启后仍可播放；车辆蓝牙 / 外接控制器 / 蓝牙 BMS / 投屏心跳任一「断开→已连接」上升沿触发全屏播放，6 秒去重避免多链路重复；黑底铺满、播完自动结束、点击画面或返回键跳过、播放期屏幕常亮，音频接入 `AudioSessionCoordinator.setVideoActive` / `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` 与导航语音和后台保活共存；支持设置页试播与删除；iOS / Android 双端同步
 - **V1.9.20**：**同步上游 v1.7.3（Build 36）**——合并上游新增的里德（Lide / e管家 `LDEMO*`）LSD 帧只读计量器驱动（iOS / Android 双端 + 单元测试 + 文档，适配极核 AE5 等车型）、Android 外接控制器 BLE MTU 协商（服务发现前先协商，`ControllerMtuNegotiation` + 测试）、BMS 驱动加固、What's New / 版本号升级至 `1.7.3 / Build 36`；定制的比亚迪两轮锂电 BYD 驱动与全部 V1.9.x 定制完整保留，BMS 类型/自动识别/设置页/文档均并列支持 BYD 与 LSD，工程文件保留 36 处 mp3 音效引用并纳入新增 `LSDMeterBMSDriver.swift`；iOS / Android 双端同步
 - **V1.9.19**：**关闭凌博原始帧采集**——AE5i 实车抓包（117 帧凌博 `AA55`）仅见电压、母线电流与缓变位，开关刹车/转向灯/大灯未出现成对灯光/IO 位，证实凌博通道不承载灯光状态；将 `rawFrameCaptureEnabled` / `RAW_FRAME_CAPTURE_ENABLED` 改回 `false`（极核 PXC 采集保持关闭），双端恢复安静日志输出；iOS / Android 双端同步
 - **V1.9.18**：**凌博采集重开 / 极核 PXC 采集关闭**——AE5i 实车抓包证实 PXC 通道只有空载荷心跳帧（`0x70000001`、`0x70000000`、`aux 0x40`），开关转向灯/大灯无任何变化，故重新关闭 PXC 采集（`rawFrameCaptureEnabled = false`）；同时重开凌博 `AA55` 原始帧采集（`rawFrameCaptureEnabled = true`），用于开关灯时比对帧内 IO/灯光位；双端同步

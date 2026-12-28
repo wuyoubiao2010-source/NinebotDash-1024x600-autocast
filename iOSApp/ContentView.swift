@@ -308,6 +308,15 @@ struct ContentView: View {
                 .transition(.opacity)
                 .zIndex(10)
             }
+
+            if controller.isConnectionVideoPlaying, let videoURL = controller.connectionVideoFileURL {
+                ConnectionVideoOverlay(url: videoURL) {
+                    controller.stopConnectionVideo()
+                }
+                .id(controller.connectionVideoTriggerId)
+                .transition(.opacity)
+                .zIndex(30)
+            }
         }
         .background(PanelWindowAppearance(style: panelAppearance.interfaceStyle).frame(width: 0, height: 0))
         .animation(.easeInOut(duration: 0.2), value: controller.showWelcomeNotice)
@@ -1930,7 +1939,7 @@ private struct WelcomeNoticeOverlay: View {
 // MARK: - Settings
 
 /// Native grouped `Form` with system-style colored icon tiles.
-private struct SettingsLabel: View {
+struct SettingsLabel: View {
     let title: String
     var subtitle: String? = nil
     let icon: String
@@ -1987,6 +1996,7 @@ private struct SettingsSheet: View {
         case bikeLaunchAutomation
         case externalController
         case customWallpaper
+        case connectionVideo
     }
 
     @Environment(\.openURL) private var openURL
@@ -2228,6 +2238,16 @@ private struct SettingsSheet: View {
                         tint: activeWallpaperCount > 0 ? DS.green : DS.accent
                     ) {
                         navigationPath.append(.customWallpaper)
+                    }
+                    SettingsNavRow(
+                        title: "连接成功全屏视频",
+                        subtitle: controller.connectionVideoEnabled
+                            ? (controller.connectionVideoAvailable ? "已开启 · \(controller.connectionVideoFileName ?? "已导入视频")" : "已开启 · 尚未从相册导入视频")
+                            : "关闭 · 从相册导入视频，每次连接成功时全屏播放一次",
+                        icon: "film",
+                        tint: controller.connectionVideoEnabled ? DS.green : DS.accent
+                    ) {
+                        navigationPath.append(.connectionVideo)
                     }
                     let nitroRGB = controller.nitroColorPreset.swatchRGB
                     let nitroTint = Color(red: nitroRGB.r / 255.0, green: nitroRGB.g / 255.0, blue: nitroRGB.b / 255.0)
@@ -2832,6 +2852,8 @@ private struct SettingsSheet: View {
                         allowThemeSwitching: true,
                         onDone: popSubpage
                     )
+                case .connectionVideo:
+                    ConnectionVideoSettingsView(controller: controller, onDone: popSubpage)
                 }
             }
         }

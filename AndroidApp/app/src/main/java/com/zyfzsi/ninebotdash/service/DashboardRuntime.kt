@@ -315,6 +315,13 @@ data class DashboardUiState(
     val redactDiagnosticLogs: Boolean = true,
     val showWelcomeNotice: Boolean = false,
     val showWhatsNew: Boolean = false,
+    // V1.9.21: connection-success full-screen video (toggle + album-imported local file)
+    val connectionVideoEnabled: Boolean = false,
+    val connectionVideoAvailable: Boolean = false,
+    val connectionVideoFileName: String? = null,
+    val connectionVideoFileSizeDescription: String = "",
+    val connectionVideoPlaying: Boolean = false,
+    val connectionVideoTrigger: Long = 0L,
     val hasFineLocationPermission: Boolean = false,
     val hasBackgroundLocationPermission: Boolean = false,
     val ignoringBatteryOptimizations: Boolean = false,
@@ -908,6 +915,10 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             navVoiceDensity = navVoiceDensity,
             showWelcomeNotice = showWelcome,
             showWhatsNew = showWhatsNew,
+            connectionVideoEnabled = prefs.getBoolean("nd_connection_video_enabled", false),
+            connectionVideoFileName = connectionVideoFile()?.name,
+            connectionVideoAvailable = connectionVideoFile() != null,
+            connectionVideoFileSizeDescription = connectionVideoSizeDescription(),
             hasFineLocationPermission = sensorProvider.hasLocationPermission(),
             hasBackgroundLocationPermission = sensorProvider.hasBackgroundLocationPermission(),
             ignoringBatteryOptimizations = isIgnoringBatteryOptimizations()
@@ -2210,6 +2221,110 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val clamped = scale.coerceIn(25.0, 160.0)
         prefs.edit().putFloat("nd_max_scale", clamped.toFloat()).apply()
         _uiState.update { it.copy(maxScaleKmh = clamped) }
+    }
+
+    // MARK: - V1.9.21 Connection-success full-screen video
+
+    private var lastConnectionVideoTriggerAtMs: Long = 0L
+    private val connectionVideoDedupIntervalMs: Long = 6000L
+    private val connectionVideoMaxBytes: Long = 200L * 1024L * 1024L
+
+    private fun connectionVideoFile(): java.io.File? {
+        val file = java.io.File(appContext.filesDir, "connection_video.mp4")
+        return file.takeIf { it.isFile && it.length() > 0 }
+    }
+
+    private fun connectionVideoSizeDescription(): String {
+        val bytes = connectionVideoFile()?.length() ?: 0L
+        return if (bytes > 0) String.format("%.1f MB · 已保存到本机", bytes / 1024.0 / 1024.0) else ""
+    }
+
+    private fun refreshConnectionVideoState() {
+        val file = connectionVideoFile()
+        _uiState.update {
+            it.copy(
+                connectionVideoFileName = file?.name,
+                connectionVideoAvailable = file != null,
+                connectionVideoFileSizeDescription = connectionVideoSizeDescription()
+            )
+        }
+    }
+
+    fun setConnectionVideoEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("nd_connection_video_enabled", enabled).apply()
+        _uiState.update { it.copy(connectionVideoEnabled = enabled) }
+        appendLog("连接成功全屏视频：${if (enabled) "已开启" else "已关闭"}", "SYS")
+    }
+
+    fun importConnectionVideoFromUri(uri: Uri) {
+        val srcSize = try {
+            appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+        } catch (_: Exception) {
+            null
+        }
+        if (srcSize != null && srcSize > connectionVideoMaxBytes) {
+            appendLog("导入连接视频失败：超过 200 MB 上限", "SYS")
+            return
+        }
+        val dest = java.io.File(appContext.filesDir, "connection_video.mp4")
+        val tmp = java.io.File(appContext.filesDir, "connection_video.tmp")
+        try {
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                var total = 0L
+                tmp.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read < 0) break
+                        total += read
+                        if (total > connectionVideoMaxBytes) {
+                            throw IllegalStateException("视频超过 200 MB 上限")
+                        }
+                        output.write(buf, 0, read)
+                    }
+                }
+            } ?: throw IllegalStateException("无法读取所选视频")
+            if (tmp.length() <= 0L) throw IllegalStateException("视频内容为空")
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) throw IllegalStateException("保存视频文件失败")
+            refreshConnectionVideoState()
+            appendLog("已从相册导入连接成功全屏视频（${connectionVideoSizeDescription()}）", "SYS")
+        } catch (e: Exception) {
+            tmp.delete()
+            appendLog("导入连接视频失败：${e.message ?: "未知错误"}", "SYS")
+        }
+    }
+
+    val connectionVideoPath: String?
+        get() = connectionVideoFile()?.absolutePath
+
+    /** Manual preview from settings; ignores the connection dedup timer and the toggle. */
+    fun playConnectionVideoNow() {
+        if (connectionVideoFile() == null) return
+        _uiState.update { it.copy(connectionVideoTrigger = it.connectionVideoTrigger + 1, connectionVideoPlaying = true) }
+        appendLog("手动试播连接成功全屏视频", "SYS")
+    }
+
+    fun removeConnectionVideo() {
+        stopConnectionVideo()
+        connectionVideoFile()?.delete()
+        refreshConnectionVideoState()
+        appendLog("已删除连接成功全屏视频", "SYS")
+    }
+
+    fun stopConnectionVideo() {
+        _uiState.update { it.copy(connectionVideoPlaying = false) }
+    }
+
+    /** Called on every "disconnected -> connected" edge; dedup avoids back-to-back replays. */
+    fun triggerConnectionVideoIfNeeded(source: String) {
+        val cur = _uiState.value
+        if (!cur.connectionVideoEnabled || !cur.connectionVideoAvailable || cur.connectionVideoPlaying) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastConnectionVideoTriggerAtMs > 0L && now - lastConnectionVideoTriggerAtMs < connectionVideoDedupIntervalMs) return
+        lastConnectionVideoTriggerAtMs = now
+        _uiState.update { it.copy(connectionVideoTrigger = it.connectionVideoTrigger + 1, connectionVideoPlaying = true) }
+        appendLog("连接成功（$source），播放全屏视频", "SYS")
     }
 
     fun setKeepAliveEnabled(enabled: Boolean) {
@@ -4456,6 +4571,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             wasStreamHeartbeatConnected = stats.isConnected
             _uiState.update { it.copy(streamStats = stats) }
             if (stats.isConnected && !wasConnected) {
+                triggerConnectionVideoIfNeeded("投屏心跳")
                 cancelStreamP2pRecovery(resetAttempt = true)
                 var reopenNote: String? = null
                 val confirmedPoweredOff = synchronized(autoWakeDelayLock) { vehicleBootGuard.isConfirmedPoweredOff }
@@ -4704,6 +4820,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             val wasConnected = _uiState.value.bleState.isConnected
             _uiState.update { it.copy(bleState = st) }
             if (st.isConnected && !wasConnected) {
+                triggerConnectionVideoIfNeeded("车辆蓝牙")
                 autoBleConnectInFlight = false
                 val connectedMac = bleTransport.connectedDeviceAddress
                 var stillValidAfterLock = false
@@ -4992,6 +5109,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             _uiState.update { it.copy(controllerState = st) }
             syncGearPollingModeToBleClient()
             if (st.isConnected && !wasConnected) {
+                triggerConnectionVideoIfNeeded("外接控制器")
                 if (disableDemoOnceControllerConnects) {
                     disableDemoOnceControllerConnects = false
                     if (_uiState.value.isDemoMode) {
@@ -5039,7 +5157,11 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             controllerDeviceScan.receive(dev)
         }
         smartBMSClient.onStateChanged = { st ->
+            val wasConnected = _uiState.value.bmsState.isConnected
             _uiState.update { it.copy(bmsState = st) }
+            if (st.isConnected && !wasConnected) {
+                triggerConnectionVideoIfNeeded("蓝牙 BMS")
+            }
         }
         smartBMSClient.onTelemetryUpdated = { tel ->
             _uiState.update { it.copy(bmsTelemetry = tel) }

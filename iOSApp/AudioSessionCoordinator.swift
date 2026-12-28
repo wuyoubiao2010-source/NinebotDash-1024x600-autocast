@@ -49,6 +49,7 @@ final class AudioSessionCoordinator {
     private var speechWanted = false
     private var motorWanted = false
     private var brakeWanted = false
+    private var videoWanted = false
     private var speechRestoreWork: DispatchWorkItem?
     private var appliedState: AppliedState?
 
@@ -162,12 +163,25 @@ final class AudioSessionCoordinator {
         }
     }
 
+    /// V1.9.21: called while the connection-success full-screen video is playing.
+    /// Shares the `.playback` + `.mixWithOthers` session so navigation speech and keep-alive
+    /// are never interrupted, and video end only releases its own claim on the session.
+    func setVideoActive(_ active: Bool) {
+        let changed: Bool = lock.withLock {
+            let wasWanted = videoWanted
+            videoWanted = active
+            return wasWanted != active
+        }
+        guard changed else { return }
+        apply(reason: active ? "连接视频开始" : "连接视频结束")
+    }
+
     private func applyNow(reason: String) {
-        let (speech, keepAlive, motor, brake, previous): (Bool, Bool, Bool, Bool, AppliedState?) = lock.withLock {
-            (speechWanted, keepAliveActive, motorWanted, brakeWanted, appliedState)
+        let (speech, keepAlive, motor, brake, video, previous): (Bool, Bool, Bool, Bool, Bool, AppliedState?) = lock.withLock {
+            (speechWanted, keepAliveActive, motorWanted, brakeWanted, videoWanted, appliedState)
         }
 
-        let target = AppliedState(active: speech || keepAlive || motor || brake, ducking: speech)
+        let target = AppliedState(active: speech || keepAlive || motor || brake || video, ducking: speech)
         if previous == target { return }
 
         let session = AVAudioSession.sharedInstance()

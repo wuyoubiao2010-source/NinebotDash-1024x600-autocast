@@ -2112,7 +2112,7 @@ final class DashboardController: ObservableObject {
         // 由后台静音保活音频维持投屏不断连，屏幕这块整机最大耗电项即可关闭。
         let phoneDashboardAwake = isPhoneDashboardActive
         let castAwake = isStreamingToNinebot && !castPowerSavingEnabled
-        UIApplication.shared.isIdleTimerDisabled = phoneDashboardAwake || castAwake
+        UIApplication.shared.isIdleTimerDisabled = phoneDashboardAwake || castAwake || isConnectionVideoPlaying
     }
 
     func setPhoneDashboardActive(_ active: Bool, profile: DashScreenProfile? = nil) {
@@ -2696,6 +2696,24 @@ final class DashboardController: ObservableObject {
     }
     @Published var showWelcomeNotice: Bool = false
     @Published var showWhatsNew: Bool = false
+
+    // V1.9.21: connection-success full-screen video (toggle + album-imported local file).
+    @Published var connectionVideoEnabled: Bool = false {
+        didSet {
+            guard oldValue != connectionVideoEnabled else { return }
+            UserDefaults.standard.set(connectionVideoEnabled, forKey: "nd_connection_video_enabled")
+            appendLog("连接成功全屏视频：\(connectionVideoEnabled ? "已开启" : "已关闭")", category: "UI")
+        }
+    }
+    @Published var connectionVideoFileName: String?
+    @Published var connectionVideoFileSizeDescription: String = ""
+    @Published var isConnectionVideoPlaying: Bool = false {
+        didSet { syncIdleTimerDisabled() }
+    }
+    @Published var connectionVideoTriggerId: Int = 0
+    private var lastConnectionVideoTriggerAt: Date?
+    private let connectionVideoDedupIntervalSec: TimeInterval = 6.0
+    private let connectionVideoMaxBytes = 200 * 1024 * 1024
     @Published var isCheckingForUpdates: Bool = false
     @Published var latestReleaseInfo: AppReleaseInfo?
     @Published var isUpdateAvailable: Bool = false
@@ -3036,6 +3054,8 @@ final class DashboardController: ObservableObject {
         if d.object(forKey: "nd_keep_alive") != nil {
             keepAliveEnabled = d.bool(forKey: "nd_keep_alive")
         }
+        connectionVideoEnabled = d.bool(forKey: "nd_connection_video_enabled")
+        refreshConnectionVideoFileInfo()
         if d.object(forKey: "nd_power_saving") != nil {
             powerSavingEnabled = d.bool(forKey: "nd_power_saving")
         }
@@ -3337,6 +3357,84 @@ final class DashboardController: ObservableObject {
 
     func dismissUpdateBanner() {
         updateBannerDismissed = true
+    }
+
+    // MARK: - V1.9.21 Connection-success full-screen video
+
+    private var connectionVideoDirectoryURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let dir = base.appendingPathComponent("NinebotDash", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    var connectionVideoFileURL: URL? {
+        let fm = FileManager.default
+        for ext in ["mp4", "mov", "m4v"] {
+            let candidate = connectionVideoDirectoryURL.appendingPathComponent("connection_video.\(ext)")
+            if fm.fileExists(atPath: candidate.path) { return candidate }
+        }
+        return nil
+    }
+
+    var connectionVideoAvailable: Bool { connectionVideoFileURL != nil }
+
+    func refreshConnectionVideoFileInfo() {
+        guard let url = connectionVideoFileURL else {
+            connectionVideoFileName = nil
+            connectionVideoFileSizeDescription = ""
+            return
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        connectionVideoFileName = url.lastPathComponent
+        connectionVideoFileSizeDescription = String(format: "%.1f MB · 已保存到本机", Double(size) / 1024.0 / 1024.0)
+    }
+
+    func importConnectionVideo(data: Data) throws {
+        guard !data.isEmpty else { throw NSError(domain: "ConnectionVideo", code: 1, userInfo: [NSLocalizedDescriptionKey: "视频内容为空"]) }
+        guard data.count <= connectionVideoMaxBytes else {
+            throw NSError(domain: "ConnectionVideo", code: 2, userInfo: [NSLocalizedDescriptionKey: "视频超过 200 MB 上限，请选择更短或更低码率的视频"])
+        }
+        let fm = FileManager.default
+        let dir = connectionVideoDirectoryURL
+        for ext in ["mp4", "mov", "m4v"] {
+            let old = dir.appendingPathComponent("connection_video.\(ext)")
+            if fm.fileExists(atPath: old.path) { try? fm.removeItem(at: old) }
+        }
+        let dest = dir.appendingPathComponent("connection_video.mp4")
+        try data.write(to: dest, options: .atomic)
+        refreshConnectionVideoFileInfo()
+        appendLog("已从相册导入连接成功全屏视频（\(connectionVideoFileSizeDescription)）", category: "UI")
+    }
+
+    func removeConnectionVideo() {
+        stopConnectionVideo()
+        guard let url = connectionVideoFileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+        refreshConnectionVideoFileInfo()
+        appendLog("已删除连接成功全屏视频", category: "UI")
+    }
+
+    func stopConnectionVideo() {
+        isConnectionVideoPlaying = false
+    }
+
+    /// Called on every "disconnected -> connected" edge. Dedup prevents multiple BLE /
+    /// heartbeat links from replaying the same video back-to-back on one connect session.
+    func triggerConnectionVideoIfNeeded(source: String) {
+        guard connectionVideoEnabled, connectionVideoFileURL != nil else { return }
+        guard !isConnectionVideoPlaying else { return }
+        if let last = lastConnectionVideoTriggerAt,
+           Date().timeIntervalSince(last) < connectionVideoDedupIntervalSec {
+            return
+        }
+        lastConnectionVideoTriggerAt = Date()
+        connectionVideoTriggerId += 1
+        isConnectionVideoPlaying = true
+        appendLog("连接成功（\(source)），播放全屏视频", category: "UI")
     }
 
     func checkForUpdates(manual: Bool = false) {
@@ -4738,8 +4836,10 @@ final class DashboardController: ObservableObject {
                 } else {
                     self.streamStats = stats
                 }
-                if stats.isConnected && !wasConnected,
-                   self.dashboardModel.brand == .ninebot,
+                if stats.isConnected && !wasConnected {
+                    self.triggerConnectionVideoIfNeeded(source: "投屏心跳")
+                }
+                if self.dashboardModel.brand == .ninebot,
                    self.isStreamingToNinebot,
                    self.hasEverConnectedBLE,
                    self.bleProjectionTriggerEnabled,
@@ -4818,6 +4918,7 @@ final class DashboardController: ObservableObject {
                 let wasConnected = self.bleState.isConnected
                 self.bleState = newState
                 if newState.isConnected && !wasConnected {
+                    self.triggerConnectionVideoIfNeeded(source: "车辆蓝牙")
                     let connectedSN: String = {
                         if case .connected(let sn, _) = newState { return sn.uppercased() }
                         return ""
@@ -5027,8 +5128,12 @@ final class DashboardController: ObservableObject {
         externalControllerClient.onStateChanged = { [weak self] newState in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let wasConnected = self.controllerState.isConnected
                 self.controllerState = newState
                 self.syncGearPollingModeToBLEClient()
+                if newState.isConnected && !wasConnected {
+                    self.triggerConnectionVideoIfNeeded(source: "外接控制器")
+                }
                 if newState.isConnected && self.disableDemoOnceControllerConnects {
                     self.disableDemoOnceControllerConnects = false
                     if self.isDemoMode {
@@ -5102,7 +5207,12 @@ final class DashboardController: ObservableObject {
         smartBMSClient.onStateChanged = { [weak self] newState in
             Task { @MainActor [weak self] in
                 // V1.8.7: 连接状态低频且设置页需显示 bmsState，保持实时；遥测数据延后发布。
-                self?.bmsState = newState
+                guard let self else { return }
+                let wasConnected = self.bmsState.isConnected
+                self.bmsState = newState
+                if newState.isConnected && !wasConnected {
+                    self.triggerConnectionVideoIfNeeded(source: "蓝牙 BMS")
+                }
             }
         }
         smartBMSClient.onTelemetryUpdated = { [weak self] data in

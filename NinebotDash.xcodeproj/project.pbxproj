@@ -146,6 +146,7 @@
 		AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */; };
 		121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */; };
 		F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */; };
+		CB2B70C95BF52FDED6548352 /* ConnectionVideoOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B24B3B6F902B675CBDAC7EF /* ConnectionVideoOverlay.swift */; };
 		107902592732E1CC5DC04AA4 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB583DC71C744CFF1BCDD0C /* ContentView.swift */; };
 		7700BF7AD9821E2EF80CBBAB /* CoreBluetoothTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AA45959B827CC7286577649 /* CoreBluetoothTransport.swift */; };
 		E03364841312587357CF2AB4 /* CustomWallpaperEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57BFCA57BC2C61120809B874 /* CustomWallpaperEditorView.swift */; };
@@ -418,6 +419,7 @@
 		767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BLESettingsView.swift"; path = "iOSApp/BLESettingsView.swift"; sourceTree = "<group>"; };
 		D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackgroundKeepAlive.swift"; path = "iOSApp/BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
 		CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BatterySettingsView.swift"; path = "iOSApp/BatterySettingsView.swift"; sourceTree = "<group>"; };
+		9B24B3B6F902B675CBDAC7EF /* ConnectionVideoOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ConnectionVideoOverlay.swift"; path = "iOSApp/ConnectionVideoOverlay.swift"; sourceTree = "<group>"; };
 		4CB583DC71C744CFF1BCDD0C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ContentView.swift"; path = "iOSApp/ContentView.swift"; sourceTree = "<group>"; };
 		6AA45959B827CC7286577649 /* CoreBluetoothTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CoreBluetoothTransport.swift"; path = "iOSApp/CoreBluetoothTransport.swift"; sourceTree = "<group>"; };
 		57BFCA57BC2C61120809B874 /* CustomWallpaperEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CustomWallpaperEditorView.swift"; path = "iOSApp/CustomWallpaperEditorView.swift"; sourceTree = "<group>"; };
@@ -831,6 +833,7 @@
 				767E2B707D2AAEE97C8C2E53 /* BLESettingsView.swift */,
 				D5D25D7CC78D03919015C035 /* BackgroundKeepAlive.swift */,
 				CC8D4A1C4E4E31D97DE5B197 /* BatterySettingsView.swift */,
+				9B24B3B6F902B675CBDAC7EF /* ConnectionVideoOverlay.swift */,
 				4CB583DC71C744CFF1BCDD0C /* ContentView.swift */,
 				6AA45959B827CC7286577649 /* CoreBluetoothTransport.swift */,
 				57BFCA57BC2C61120809B874 /* CustomWallpaperEditorView.swift */,
@@ -1179,6 +1182,7 @@
 				AB983DA949AEFDB71E10EDA4 /* BLESettingsView.swift in Sources */,
 				121BB59A3B8FE0E87202D3FD /* BackgroundKeepAlive.swift in Sources */,
 				F7512BCCE0158778A0EDB5BF /* BatterySettingsView.swift in Sources */,
+				CB2B70C95BF52FDED6548352 /* ConnectionVideoOverlay.swift in Sources */,
 				107902592732E1CC5DC04AA4 /* ContentView.swift in Sources */,
 				7700BF7AD9821E2EF80CBBAB /* CoreBluetoothTransport.swift in Sources */,
 				E03364841312587357CF2AB4 /* CustomWallpaperEditorView.swift in Sources */,

@@ -4,7 +4,11 @@
 
 package com.zyfzsi.ninebotdash.ui
 
+import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -72,6 +76,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -144,8 +149,17 @@ fun SettingsSheet(
     onCheckForUpdates: () -> Unit,
     onOpenReleasesPage: () -> Unit,
     onShowWhatsNew: () -> Unit,
-    onShowWelcomeNotice: () -> Unit
+    onShowWelcomeNotice: () -> Unit,
+    onConnectionVideoEnabledChange: (Boolean) -> Unit,
+    onImportConnectionVideo: (Uri) -> Unit,
+    onRemoveConnectionVideo: () -> Unit,
+    onPreviewConnectionVideo: () -> Unit
 ) {
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) onImportConnectionVideo(uri)
+    }
     var ipDraft by remember(state.manualTargetIp) { mutableStateOf(state.manualTargetIp) }
     var portDraft by remember(state.httpPort) { mutableStateOf(state.httpPort.toString()) }
     var showDashboardModelPicker by remember { mutableStateOf(false) }
@@ -583,6 +597,52 @@ fun SettingsSheet(
                     iconTint = if (activeWallpaperCount > 0) DashColors.Green else DashColors.Cyan,
                     onClick = onOpenWallpaperSettings
                 )
+                RowDivider(startInset = 16.dp)
+                SwitchRow(
+                    title = "连接成功全屏视频（V1.9.21）",
+                    subtitle = if (state.connectionVideoEnabled) {
+                        if (state.connectionVideoAvailable) "已开启 · ${state.connectionVideoFileName}" else "已开启 · 请先从相册导入视频"
+                    } else {
+                        "关闭 · 从相册导入视频，每次连接成功时全屏播放一次"
+                    },
+                    icon = Icons.Default.PlayCircle,
+                    iconTint = if (state.connectionVideoEnabled && state.connectionVideoAvailable) DashColors.Green else DashColors.Cyan,
+                    checked = state.connectionVideoEnabled,
+                    onCheckedChange = onConnectionVideoEnabledChange
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = {
+                        videoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                        )
+                    }) {
+                        Text(
+                            text = if (state.connectionVideoAvailable) "重新选择视频" else "从相册导入视频",
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (state.connectionVideoAvailable) {
+                        TextButton(onClick = onPreviewConnectionVideo) {
+                            Text("试播", fontSize = 12.sp)
+                        }
+                        TextButton(onClick = onRemoveConnectionVideo) {
+                            Text("删除", fontSize = 12.sp)
+                        }
+                    }
+                }
+                if (state.connectionVideoAvailable) {
+                    Text(
+                        text = "视频已保存到本机：${state.connectionVideoFileSizeDescription}，重启后仍可播放，不会上传网络",
+                        color = DashColors.TextSecondary,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp)
+                    )
+                }
                 RowDivider(startInset = 16.dp)
                 val nitroAccent = Color(state.nitroColorPreset.swatchArgb)
                 var nitroStrobeDelayDraft by remember(state.nitroStrobeDelaySec) {
