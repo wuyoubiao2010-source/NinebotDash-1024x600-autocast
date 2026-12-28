@@ -184,7 +184,7 @@ fun BatterySettingsSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("启用蓝牙 BMS / 计量模块直连", color = Color.White, fontSize = 14.sp)
-                        Text("极空 / 嘉佰达 / 蚂蚁 / 达锂 / 天邦达 / 彦阳 / 蓝宝 / 陆行 / 比亚迪两轮锂电", color = DashColors.TextSecondary, fontSize = 11.5.sp)
+                        Text("极空 / 嘉佰达 / 蚂蚁 / 达锂 / 天邦达 / 彦阳 / 蓝宝 / 陆行 / 比亚迪两轮锂电 / 里德", color = DashColors.TextSecondary, fontSize = 11.5.sp)
                     }
                     Switch(
                         checked = bmsCfg.enabled,
@@ -220,7 +220,8 @@ fun BatterySettingsSheet(
                         options = listOf(
                             BMSKind.YANYANG to "彦阳",
                             BMSKind.LANBAO to "蓝宝",
-                            BMSKind.LUXING to "陆行"
+                            BMSKind.LUXING to "陆行",
+                            BMSKind.LSD to "里德"
                         ),
                         selected = bmsCfg.kind,
                         onSelect = { onUpdateBmsConfig(bmsCfg.copy(kind = it)) }
@@ -460,13 +461,13 @@ fun BatterySettingsSheet(
                                 }
                                 val extra = buildList {
                                     t.temperaturesC.maxOrNull()?.let {
-                                        val label = if (t.detectedKind == BMSKind.LANBAO || t.detectedKind == BMSKind.LUXING) "温度" else "电芯"
+                                        val label = if (t.detectedKind == BMSKind.LANBAO || t.detectedKind == BMSKind.LUXING || t.detectedKind == BMSKind.LSD) "温度" else "电芯"
                                         add(String.format(Locale.US, "%s %.1f°C", label, it))
                                     }
                                     t.mosfetTempC?.let { add(String.format(Locale.US, "MOS %.1f°C", it)) }
                                     if (t.faultSummary != null) {
                                         add("告警：${t.faultSummary}")
-                                    } else if (t.detectedKind != BMSKind.LANBAO && t.detectedKind != BMSKind.LUXING) {
+                                    } else if (t.detectedKind != BMSKind.LANBAO && t.detectedKind != BMSKind.LUXING && t.detectedKind != BMSKind.LSD) {
                                         add("保护状态正常")
                                     }
                                 }

@@ -384,7 +384,7 @@ struct BatterySettingsView: View {
         } header: {
             Text("蓝牙 BMS / 计量模块（独立通道 · 仅只读）")
         } footer: {
-            Text("支持极空 (JK)、嘉佰达/小象 (JBD)、蚂蚁 (ANT 新旧双代)、达锂/百衡 (Daly 三代)、天邦达、彦阳 (YYBMS) 保护板，蓝宝 (Lanbao FA50) / 陆行 (LuXing EM02) 计量模块，以及比亚迪两轮车锂电（FD 开头 · 协议选「比亚迪两轮锂电」，无需小程序鉴权）；与九号车机及远驱控制器蓝牙完全独立可同时在线，锁屏后台可持续刷新真实电量。全程仅发送只读状态查询帧，绝不修改保护板或计量模块参数。")
+            Text("支持极空 (JK)、嘉佰达/小象 (JBD)、蚂蚁 (ANT 新旧双代)、达锂/百衡 (Daly 三代)、天邦达、彦阳 (YYBMS) 保护板，蓝宝 (Lanbao FA50) / 陆行 (LuXing EM02) / 里德 (e管家) 计量模块，以及比亚迪两轮车锂电（FD 开头 · 协议选「比亚迪两轮锂电」，无需小程序鉴权）；与九号车机及远驱控制器蓝牙完全独立可同时在线，锁屏后台可持续刷新真实电量。全程仅发送只读状态查询帧，绝不修改保护板或计量模块参数。")
         }
     }
 
@@ -449,7 +449,7 @@ struct BatterySettingsView: View {
         guard !t.temperaturesC.isEmpty || t.mosfetTempC != nil || t.faultSummary != nil else { return "" }
         var extra: [String] = []
         if let maxT = t.temperaturesC.max() {
-            let label = (t.detectedKind == .lanbao || t.detectedKind == .luxing) ? "温度" : "电芯"
+            let label = (t.detectedKind == .lanbao || t.detectedKind == .luxing || t.detectedKind == .lsd) ? "温度" : "电芯"
             extra.append(String(format: "%@ %.1f°C", label, maxT))
         }
         if let mos = t.mosfetTempC {
@@ -457,7 +457,7 @@ struct BatterySettingsView: View {
         }
         if let fault = t.faultSummary {
             extra.append("告警：\(fault)")
-        } else if t.detectedKind != .lanbao && t.detectedKind != .luxing {
+        } else if t.detectedKind != .lanbao && t.detectedKind != .luxing && t.detectedKind != .lsd {
             extra.append("保护状态正常")
         }
         return extra.joined(separator: " · ")

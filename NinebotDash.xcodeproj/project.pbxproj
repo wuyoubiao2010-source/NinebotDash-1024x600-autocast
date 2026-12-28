@@ -23,6 +23,7 @@
 		24059C13880983858E4C1119 /* DalyBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C697171F28DED3C5003C4207 /* DalyBMSDriver.swift */; };
 		3876DDF3ACEF883B4D11C907 /* JBDBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C0778CBD6145838E97C8D4 /* JBDBMSDriver.swift */; };
 		80F4E4D56E65CAAB8CB15CD9 /* JikongBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06CB0DA1CB9E5C0B8B65C78F /* JikongBMSDriver.swift */; };
+		9D5A7F4518A55313AE2380E7 /* LSDMeterBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F74BE3CB2EB8659CC0C730 /* LSDMeterBMSDriver.swift */; };
 		2574136D20DF45B0361961FA /* LanbaoBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7869AC547318A4C835D54DF /* LanbaoBMSDriver.swift */; };
 		672EDA571FF58C05C49CBB10 /* LuxingBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 847FED024F99B86E2ACD2CD8 /* LuxingBMSDriver.swift */; };
 		F2E3D4C5B6A70829304B5C6D /* BYDBMSDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1D2C3B4A5F60718293A4B5C /* BYDBMSDriver.swift */; };
@@ -294,6 +295,7 @@
 		C697171F28DED3C5003C4207 /* DalyBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DalyBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/DalyBMSDriver.swift"; sourceTree = "<group>"; };
 		72C0778CBD6145838E97C8D4 /* JBDBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "JBDBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/JBDBMSDriver.swift"; sourceTree = "<group>"; };
 		06CB0DA1CB9E5C0B8B65C78F /* JikongBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "JikongBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/JikongBMSDriver.swift"; sourceTree = "<group>"; };
+		A3F74BE3CB2EB8659CC0C730 /* LSDMeterBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LSDMeterBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/LSDMeterBMSDriver.swift"; sourceTree = "<group>"; };
 		D7869AC547318A4C835D54DF /* LanbaoBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LanbaoBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/LanbaoBMSDriver.swift"; sourceTree = "<group>"; };
 		847FED024F99B86E2ACD2CD8 /* LuxingBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LuxingBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/LuxingBMSDriver.swift"; sourceTree = "<group>"; };
 		E1D2C3B4A5F60718293A4B5C /* BYDBMSDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BYDBMSDriver.swift"; path = "Sources/NinebotDashCore/Battery/BMS/BYDBMSDriver.swift"; sourceTree = "<group>"; };
@@ -586,6 +588,7 @@
 				C697171F28DED3C5003C4207 /* DalyBMSDriver.swift */,
 				72C0778CBD6145838E97C8D4 /* JBDBMSDriver.swift */,
 				06CB0DA1CB9E5C0B8B65C78F /* JikongBMSDriver.swift */,
+				A3F74BE3CB2EB8659CC0C730 /* LSDMeterBMSDriver.swift */,
 				D7869AC547318A4C835D54DF /* LanbaoBMSDriver.swift */,
 				847FED024F99B86E2ACD2CD8 /* LuxingBMSDriver.swift */,
 				E1D2C3B4A5F60718293A4B5C /* BYDBMSDriver.swift */,
@@ -1062,6 +1065,7 @@
 				24059C13880983858E4C1119 /* DalyBMSDriver.swift in Sources */,
 				3876DDF3ACEF883B4D11C907 /* JBDBMSDriver.swift in Sources */,
 				80F4E4D56E65CAAB8CB15CD9 /* JikongBMSDriver.swift in Sources */,
+				9D5A7F4518A55313AE2380E7 /* LSDMeterBMSDriver.swift in Sources */,
 				2574136D20DF45B0361961FA /* LanbaoBMSDriver.swift in Sources */,
 				672EDA571FF58C05C49CBB10 /* LuxingBMSDriver.swift in Sources */,
 				F2E3D4C5B6A70829304B5C6D /* BYDBMSDriver.swift in Sources */,
@@ -1239,7 +1243,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 35;
+				CURRENT_PROJECT_VERSION = 36;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -1247,7 +1251,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zyfzsi.ninebotdash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1261,7 +1265,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 35;
+				CURRENT_PROJECT_VERSION = 36;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -1269,7 +1273,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zyfzsi.ninebotdash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

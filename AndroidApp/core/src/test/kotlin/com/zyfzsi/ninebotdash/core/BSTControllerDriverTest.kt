@@ -92,6 +92,29 @@ class BSTControllerDriverTest {
     }
 
     @Test
+    fun capturedMtu23TruncationCannotProduceTelemetryButACompleteFrameRecovers() {
+        val stream = javaClass.getResourceAsStream("/bst/mtu23-truncated-notifications.txt")!!
+        val chunks = stream.bufferedReader().use { it.readLines() }
+            .filter { it.isNotBlank() && !it.startsWith("#") }.map(::hex)
+        assertEquals(12, chunks.size)
+        val driver = BSTControllerDriver()
+        var telemetry = ExternalControllerTelemetry()
+        chunks.forEach { chunk ->
+            assertEquals(20, chunk.size)
+            val result = decode(driver, chunk, telemetry)
+            telemetry = result.telemetry
+            assertEquals(0, result.validFrames)
+            assertFalse(result.speedUpdated)
+            assertNull(telemetry.speedKmh)
+            assertNull(telemetry.lastSpeedUpdatedUptimeSec)
+        }
+        val recovered = decode(driver, golden, telemetry)
+        assertEquals(1, recovered.validFrames)
+        assertTrue(recovered.speedUpdated)
+        assertEquals(47.03394317626953, recovered.telemetry.speedKmh!!, 1e-6)
+    }
+
+    @Test
     fun arbitraryFragmentationCoalescingAndNonzeroPaddingDoNotChangeReadings() {
         val ack = reply(hex("a5 19 00"), family = 0x70, padding = 0xA7)
         assertTrue(BSTChecksum.isValidReply(ack))

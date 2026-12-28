@@ -25,7 +25,7 @@ enum class BMSKind(
         "auto",
         "自动识别（推荐）",
         "自动",
-        "建链后自动探测极空 / 嘉佰达 / 蚂蚁 / 达锂 / 天邦达 / 彦阳 / 蓝宝 / 陆行协议（改蓝牙名亦可识别）"
+        "建链后自动探测极空 / 嘉佰达 / 蚂蚁 / 达锂 / 天邦达 / 彦阳 / 蓝宝 / 陆行 / 比亚迪两轮锂电 / 里德计量器协议（改蓝牙名亦可识别）"
     ),
     JIKONG(
         "jikong",
@@ -80,10 +80,16 @@ enum class BMSKind(
         "比亚迪两轮锂电 (BYD)",
         "比亚迪",
         "支持比亚迪两轮车锂电（FD 开头 · Nordic UART · F403 只读寄存器，读取真实 SOC/电压/电流/单体/温度，无需小程序鉴权）"
+    ),
+    LSD(
+        "lsd",
+        "里德计量器 (e管家)",
+        "里德",
+        "支持里德（LDEMO / LM2xxx）LSD 帧蓝牙计量器，适配极核 AE5 等车型（e管家 FF00 只读协议，兼容实时电压 / 电流 / SOC / 容量 / 温度）"
     );
 
     companion object {
-        val concreteKinds: List<BMSKind> = listOf(JIKONG, JBD, ANT, DALY, TIANPOWER, YANYANG, LANBAO, LUXING, BYD)
+        val concreteKinds: List<BMSKind> = listOf(JIKONG, JBD, ANT, DALY, TIANPOWER, YANYANG, LANBAO, LUXING, BYD, LSD)
 
         fun fromRaw(raw: String?): BMSKind =
             entries.firstOrNull { it.rawValue == raw } ?: AUTO

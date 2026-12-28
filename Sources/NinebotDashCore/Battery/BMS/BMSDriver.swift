@@ -95,6 +95,7 @@ public enum BMSDriverRegistry {
         case .lanbao: return LanbaoBMSDriver(matchCode: lanbaoMatchCode)
         case .luxing: return LuxingBMSDriver()
         case .byd: return BYDBMSDriver()
+        case .lsd: return LSDMeterBMSDriver()
         }
     }
 
@@ -110,6 +111,7 @@ public enum BMSDriverRegistry {
         case .lanbao: return LanbaoBMSDriver.bleProfileStatic
         case .luxing: return LuxingBMSDriver.bleProfileStatic
         case .byd: return BYDBMSDriver.bleProfileStatic
+        case .lsd: return LSDMeterBMSDriver.bleProfileStatic
         }
     }
 
@@ -153,7 +155,7 @@ public final class AutoDetectBMSDriver: BMSDriver {
         fallbackServiceUUIDs: [],
         preferredNotifyUUIDs: ["FFE1", "FF01", "FFF1"],
         preferredWriteUUIDs: ["FFE1", "FF02", "FFF2", "FFE2"],
-        nameHintPrefixes: ["JK-", "JK_", "JKBMS", "JBD-", "ANT-BLE", "ANT_BLE", "ANTBMS", "ANT-", "ANT_", "蚂蚁", "DL-", "TP_", "YY-", "YY_", "YYBMS", "YANYANG", "彦阳", "NIU_", "BLUEBABE", "BLUE", "LB", "蓝宝", "EM2APP", "EM02"],
+        nameHintPrefixes: ["JK-", "JK_", "JKBMS", "JBD-", "ANT-BLE", "ANT_BLE", "ANTBMS", "ANT-", "ANT_", "蚂蚁", "DL-", "TP_", "YY-", "YY_", "YYBMS", "YANYANG", "彦阳", "NIU_", "BLUEBABE", "BLUE", "LB", "蓝宝", "EM2APP", "EM02", "LDEMO", "LM2", "BPT"],
         manufacturerIDs: [0x0B65, 0x4B4A, 0x0102, 0x0104, 0x0107, 0x0302, 0x0303, 0x0402],
         skipMtuRequest: true,
         allowAnyNotifyCharacteristicFallback: true,
@@ -168,6 +170,18 @@ public final class AutoDetectBMSDriver: BMSDriver {
         nameHintPrefixes: bleProfileStatic.nameHintPrefixes,
         manufacturerIDs: bleProfileStatic.manufacturerIDs,
         skipMtuRequest: true,
+        allowAnyNotifyCharacteristicFallback: true,
+        additionalChannels: ANTBMSDriver.additionalChannels
+    )
+
+    private static let bleProfilePreferFF00LSD = BMSBLEProfile(
+        preferredServiceUUIDs: ["FF00", "FFE0", "FFF0"],
+        fallbackServiceUUIDs: [],
+        preferredNotifyUUIDs: ["FF01", "FFE1", "FFF1"],
+        preferredWriteUUIDs: ["FF02", "FFE2", "FFF2", "FFE1"],
+        nameHintPrefixes: bleProfileStatic.nameHintPrefixes,
+        manufacturerIDs: bleProfileStatic.manufacturerIDs,
+        skipMtuRequest: false,
         allowAnyNotifyCharacteristicFallback: true,
         additionalChannels: ANTBMSDriver.additionalChannels
     )
@@ -188,6 +202,9 @@ public final class AutoDetectBMSDriver: BMSDriver {
 
     public func bleProfile(forDeviceNameHint nameHint: String) -> BMSBLEProfile {
         let rawName = nameHint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if LSDMeterBMSDriver.looksLikeLSDMeterDeviceName(rawName) {
+            return Self.bleProfilePreferFF00LSD
+        }
         let upperName = rawName.uppercased()
         let looksYanyang = upperName.hasPrefix("YY-") || upperName.hasPrefix("YY_")
             || upperName.contains("YYBMS") || upperName.contains("YANYANG")
@@ -213,7 +230,8 @@ public final class AutoDetectBMSDriver: BMSDriver {
             TianPowerBMSDriver(),
             YanyangBMSDriver(),
             LanbaoBMSDriver(matchCode: lanbaoMatchCode),
-            LuxingBMSDriver(requireActiveProbeBeforeLock: true)
+            LuxingBMSDriver(requireActiveProbeBeforeLock: true),
+            LSDMeterBMSDriver()
         ]
     }
 
@@ -292,7 +310,25 @@ public final class AutoDetectBMSDriver: BMSDriver {
         }
         let orderedKinds = excludeLuxing ? baseOrderedKinds.filter { $0 != .luxing } : baseOrderedKinds
 
-        candidates = orderedKinds.map { kind in
+        // 里德 (LSD-frame) meters share the `FF00` / `FFE0` UART bridge with other drivers, so they
+        // are appended as the last probe instead of being interleaved into every branch: name-matched
+        // devices get probed first, everything else only reaches this driver after the others fail.
+        // Dedicated single-driver branches (e.g. ANT on FFE2/FFE4) are left untouched so polling
+        // stays locked on that driver.
+        let probeOrder: [BMSKind]
+        if orderedKinds.count <= 1 {
+            probeOrder = orderedKinds
+        } else {
+            var base = orderedKinds.filter { $0 != .lsd }
+            if LSDMeterBMSDriver.looksLikeLSDMeterDeviceName(rawName) {
+                base.insert(.lsd, at: 0)
+            } else {
+                base.append(.lsd)
+            }
+            probeOrder = base
+        }
+
+        candidates = probeOrder.map { kind in
             let d: BMSDriver = (kind == .luxing)
                 ? LuxingBMSDriver(requireActiveProbeBeforeLock: true)
                 : BMSDriverRegistry.makeDriver(for: kind, lanbaoMatchCode: lanbaoMatchCode)
@@ -343,7 +379,7 @@ public final class AutoDetectBMSDriver: BMSDriver {
         // Advance candidate every 2.0s while probing if no valid frame has decoded yet.
         let probeReference = lastProbeSwitchUptime > 0 ? lastProbeSwitchUptime : connectedAtUptime
         if candidates.count > 1, (uptime - probeReference) >= 2.0 {
-            if candidates[probeIndex].kind == .luxing {
+            if candidates[probeIndex].kind == .luxing || candidates[probeIndex].kind == .lsd {
                 candidates[probeIndex].reset()
             }
             lastProbeSwitchUptime = uptime
