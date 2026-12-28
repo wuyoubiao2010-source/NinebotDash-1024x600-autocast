@@ -63,24 +63,35 @@ struct ConnectionVideoOverlay: View {
     }
 }
 
+private final class ConnectionVideoPlayerContainerView: UIView {
+    let playerLayer = AVPlayerLayer()
+
+    init(player: AVPlayer) {
+        super.init(frame: .zero)
+        backgroundColor = .black
+        playerLayer.player = player
+        playerLayer.videoGravity = .resizeAspectFill
+        layer.addSublayer(playerLayer)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        playerLayer.frame = bounds
+    }
+}
+
 private struct ConnectionVideoPlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
-        view.backgroundColor = .black
-        let layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspectFill
-        layer.frame = view.bounds
-        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        view.layer.addSublayer(layer)
-        return view
+    func makeUIView(context: Context) -> ConnectionVideoPlayerContainerView {
+        ConnectionVideoPlayerContainerView(player: player)
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
-        guard let layer = uiView.layer.sublayers?.compactMap({ $0 as? AVPlayerLayer }).first else { return }
-        layer.player = player
-        layer.frame = uiView.bounds
+    func updateUIView(_ uiView: ConnectionVideoPlayerContainerView, context: Context) {
+        uiView.playerLayer.player = player
+        uiView.playerLayer.frame = uiView.bounds
     }
 }
 
