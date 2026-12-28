@@ -7,7 +7,6 @@ package com.zyfzsi.ninebotdash.ui
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
@@ -38,8 +37,8 @@ import kotlin.math.max
 /**
  * V1.9.21: full-screen video overlay played on every connection-success edge.
  * Implemented with platform MediaPlayer + TextureView (no extra media3 dependency),
- * center-cropped to fill the screen, audio ducking so navigation speech is not cut off,
- * and a tap-to-skip gesture. Completion / error always calls [onFinish].
+ * center-cropped to fill the screen, USAGE_MEDIA audio attributes so it mixes with
+ * navigation speech, and a tap-to-skip gesture. Completion / error always calls [onFinish].
  */
 @Composable
 fun ConnectionVideoOverlay(
@@ -74,7 +73,6 @@ fun ConnectionVideoOverlay(
                                     .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                                     .build()
                             )
-                            setAudioFocusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                             setOnPreparedListener { prepared ->
                                 applyCenterCrop(textureView, prepared.videoWidth, prepared.videoHeight)
                                 prepared.start()
