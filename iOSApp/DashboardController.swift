@@ -4,7 +4,6 @@
 // Modified 2026-12-04 by chang797 for upstream review.
 
 #if os(iOS)
-import AVFoundation
 import CoreGraphics
 import Darwin
 import Foundation
@@ -817,9 +816,13 @@ private final class RenderPipeline {
                 lastBrakeTriggerUptime = now
             }
             let withinBrakeHold = now - lastBrakeTriggerUptime <= max(0, curBrakeCfg.holdSec)
-            let brakeGain: Float = (brakeEnabled && withinBrakeHold && snap.speedKmh >= curBrakeCfg.minSpeed)
-                ? Float(curBrakeCfg.volume) * Float(min(1.0, 0.55 + 0.45 * min(1.0, lastMeasuredDecel / max(1, curBrakeCfg.negAccel * 3))))
-                : 0
+            let brakeWindowActive = brakeEnabled && withinBrakeHold && snap.speedKmh >= curBrakeCfg.minSpeed
+            var brakeGain: Float = 0
+            if brakeWindowActive {
+                let decelRatio = min(1.0, lastMeasuredDecel / max(1, curBrakeCfg.negAccel * 3))
+                let envelope = min(1.0, 0.55 + 0.45 * decelRatio)
+                brakeGain = Float(curBrakeCfg.volume) * Float(envelope)
+            }
             if !brakeEnabled {
                 brakeBeep.setEnabled(false)
             } else {
@@ -3444,7 +3447,7 @@ final class DashboardController: ObservableObject {
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
         connectionVideoFileName = url.lastPathComponent
         connectionVideoFileSizeDescription = String(format: "%.1f MB · 已保存到本机", Double(size) / 1024.0 / 1024.0)
-        connectionVideoHasAudioTrack = !AVURLAsset(url: url).tracks(withMediaType: .audio).isEmpty
+        connectionVideoHasAudioTrack = ConnectionVideoFrameSource.hasAudioTrack(url: url)
     }
 
     func importConnectionVideo(data: Data) throws {

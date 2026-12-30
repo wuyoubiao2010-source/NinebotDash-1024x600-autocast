@@ -37,6 +37,11 @@ final class ConnectionVideoFrameSource {
         }
     }
 
+    /// Detects whether the imported video file actually carries an audio track.
+    static func hasAudioTrack(url: URL) -> Bool {
+        !AVURLAsset(url: url).tracks(withMediaType: .audio).isEmpty
+    }
+
     /// Returns the newest unconsumed frame once; `nil` when no new frame is available.
     func takeLatestFrame() -> CVPixelBuffer? {
         lock.lock()
@@ -164,8 +169,7 @@ final class ConnectionVideoFrameSource {
     private func startAudioIfNeeded(url: URL, gen: UInt64) {
         let shouldPlay = lock.withLock { playSound && generation == gen }
         guard shouldPlay else { return }
-        let asset = AVURLAsset(url: url)
-        guard !asset.tracks(withMediaType: .audio).isEmpty else {
+        guard Self.hasAudioTrack(url: url) else {
             log("投屏视频未检测到音轨，仅投画面（请换用有声视频）")
             return
         }
