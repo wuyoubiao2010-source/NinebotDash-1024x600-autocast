@@ -67,7 +67,7 @@ class ConnectionVideoFrameDecoder(
             extractor.setDataSource(path)
             val trackIndex = (0 until extractor.trackCount).firstOrNull { i ->
                 extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
-            }
+            } ?: -1
             if (trackIndex < 0 || stopped) {
                 finish()
                 return
@@ -196,9 +196,9 @@ class ConnectionVideoFrameDecoder(
         val yPix = yPlane.pixelStride
         val uPix = uPlane.pixelStride
         val vPix = vPlane.pixelStride
-        val yBase = yPlane.offset
-        val uBase = uPlane.offset
-        val vBase = vPlane.offset
+        val yBase = yBuf.position()
+        val uBase = uBuf.position()
+        val vBase = vBuf.position()
 
         val scale = max(targetWidth.toFloat() / srcW, targetHeight.toFloat() / srcH)
         val cropW = targetWidth / scale
