@@ -86,7 +86,7 @@ final class ConnectionVideoFrameSource {
             guard let sample = output.copyNextSampleBuffer() else { break }
             buffers += 1
             guard let data = CMSampleBufferGetDataBuffer(sample) else { continue }
-            var pointer: UnsafeMutablePointer<UInt8>?
+            var pointer: UnsafeMutablePointer<CChar>?
             var length = 0
             guard CMBlockBufferGetDataPointer(
                 data, atOffset: 0, lengthAtOffsetOut: nil,
