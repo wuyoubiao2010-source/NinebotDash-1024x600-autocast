@@ -22,7 +22,7 @@ final class ConnectionVideoFrameSource {
     private let colorSpace = CGColorSpaceCreateDeviceRGB()
     private var pool: CVPixelBufferPool?
     private var poolSize: (Int, Int) = (0, 0)
-    private var audioPlayer: AVAudioPlayer?
+    private var audioEngine: ConnectionVideoAudioEngine?
     private var playSound = false
     private var onLog: ((String) -> Void)?
     private func log(_ message: String) {
@@ -130,12 +130,22 @@ final class ConnectionVideoFrameSource {
         self.playSound = playSound
         self.onLog = onLog
         lock.unlock()
-        if playSound {
-            AudioSessionCoordinator.shared.setVideoActive(true)
-        }
 
         decodeQueue.async { [weak self] in
             guard let self else { return }
+            // V1.9.26: separate the audio track into decoded PCM and drive it through the
+            // same AVAudioEngine path as the braking beep, synchronized with the first frame.
+            if playSound {
+                let separated = ConnectionVideoAudioEngine.decode(url: url)
+                let accepted = self.lock.withLock { () -> Bool in
+                    guard self.generation == gen && self.playSound else { return false }
+                    self.audioEngine = separated
+                    return true
+                }
+                if accepted && separated == nil {
+                    self.log("投屏视频未分离出可用音轨，仅投画面")
+                }
+            }
             let asset = AVURLAsset(url: url)
             guard let track = asset.tracks(withMediaType: .video).first,
                   let reader = try? AVAssetReader(asset: asset) else {
@@ -188,7 +198,7 @@ final class ConnectionVideoFrameSource {
                 if firstPTS == nil {
                     firstPTS = pts
                     startHost = CMClockGetTime(hostClock)
-                    self.startAudioIfNeeded(url: url, gen: gen)
+                    self.startAudioIfNeeded(gen: gen)
                 }
                 if let first = firstPTS, let start = startHost {
                     let targetHost = CMTimeAdd(start, CMTimeSubtract(pts, first))
@@ -226,49 +236,23 @@ final class ConnectionVideoFrameSource {
         stopAudio()
     }
 
-    /// V1.9.24: plays the original audio track on the phone in sync with the first cast frame.
-    /// AVAudioPlayer must be created and started on the main thread; output is forced to the
-    /// phone speaker so a Bluetooth audio route to a silent head unit cannot swallow the sound.
-    private func startAudioIfNeeded(url: URL, gen: UInt64) {
-        let shouldPlay = lock.withLock { playSound && generation == gen }
-        guard shouldPlay else { return }
-        guard Self.hasAudioTrack(url: url) else {
-            log("投屏视频无音轨或音轨为静音，仅投画面（请换用有声视频）")
-            return
+    /// V1.9.26: starts the separated PCM audio engine together with the first cast frame.
+    private func startAudioIfNeeded(gen: UInt64) {
+        let engine = lock.withLock { () -> ConnectionVideoAudioEngine? in
+            guard playSound && generation == gen else { return nil }
+            return audioEngine
         }
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            guard self.lock.withLock({ self.playSound && self.generation == gen }) else { return }
-            do {
-                let player = try AVAudioPlayer(contentsOf: url)
-                let accepted = self.lock.withLock { () -> Bool in
-                    guard self.generation == gen && self.playSound else { return false }
-                    self.audioPlayer = player
-                    return true
-                }
-                guard accepted else { return }
-                let prepared = player.prepareToPlay()
-                let started = player.play()
-                try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
-                self.log("投屏视频声音已启动（prepare=\(prepared), play=\(started)，手机扬声器外放）")
-            } catch {
-                self.log("投屏视频声音启动失败：\(error.localizedDescription)")
-            }
-        }
+        engine?.start(onLog: log)
     }
 
     private func stopAudio() {
-        let player = lock.withLock { () -> AVAudioPlayer? in
-            let current = audioPlayer
-            audioPlayer = nil
+        let engine = lock.withLock { () -> ConnectionVideoAudioEngine? in
+            let current = audioEngine
+            audioEngine = nil
             playSound = false
             return current
         }
-        player?.stop()
-        AudioSessionCoordinator.shared.setVideoActive(false)
-        if player != nil {
-            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
-        }
+        engine?.stop()
     }
 
     /// Center-crops the decoded frame and draws it into a pooled 32BGRA pixel buffer of the

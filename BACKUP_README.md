@@ -1,4 +1,4 @@
-# NinebotDash 完整定制备份（V1.9.25）
+# NinebotDash 完整定制备份（V1.9.26）
 
 本仓库是 `zyfzsi/NinebotDash` 项目的完整定制备份，包含全部源码修改历史与所有构建产物。
 
@@ -15,6 +15,8 @@
 | `.github/workflows/` | iOS IPA / Android APK 自动构建流水线 |
 
 ## 版本演进（定制版）
+
+- **V1.9.26**：**音轨分离并用刹车音同款音频引擎播放**——iOS 用 `AVAssetReader` 分离解码视频音轨为 Float32 PCM，改由 `AVAudioEngine + AVAudioSourceNode`（与 `BrakeBeepEngine` 刹车嘟嘟声完全同一渲染路径）播放并在引擎启动后强制 `.speaker` 输出，绕开 `AVAudioPlayer` 在蓝牙/车机音频路由下静默的问题；Android 同步改为 `MediaExtractor + MediaCodec` 解码后直写 `AudioTrack`；两端首帧同步启动、不请求音频焦点，日志输出采样率/声道/时长/路由；iOS / Android 双端同步
 
 - **V1.9.25**：**修复「无音轨却提示已检测到音轨」误报**——双端音轨检测从「存在 audio 轨道」升级为「解码采样验证存在非静音 PCM 数据」（缓存到文件路径/大小/修改时间，后台异步检测不卡 UI），空音轨/全静音音轨明确提示「当前视频无音轨或音轨为静音，导入有声视频后才会有声音」并写入诊断日志；iOS / Android 双端同步
 
