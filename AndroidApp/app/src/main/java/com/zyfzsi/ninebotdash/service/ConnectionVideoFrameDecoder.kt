@@ -33,6 +33,7 @@ class ConnectionVideoFrameDecoder(
     private val targetWidth: Int,
     private val targetHeight: Int,
     private val playSound: Boolean = true,
+    private val onLog: ((String) -> Unit)? = null,
     private val onFinish: () -> Unit
 ) {
     @Volatile private var stopped = false
@@ -60,6 +61,10 @@ class ConnectionVideoFrameDecoder(
 
     /** Prepares the audio-only playback of the imported file; failures (video without audio)
      *  simply leave the cast silent. No surface is attached, so only the audio track is heard. */
+    private fun log(message: String) {
+        mainHandler.post { onLog?.invoke(message) }
+    }
+
     private fun prepareAudio() {
         if (stopped) return
         var mp: MediaPlayer? = null
@@ -75,16 +80,25 @@ class ConnectionVideoFrameDecoder(
                     synchronized(audioLock) {
                         audioPrepared = true
                         if (audioStartRequested && !stopped) {
-                            try { prepared.start() } catch (_: Exception) {}
+                            try {
+                                prepared.start()
+                                log("投屏视频声音已启动（手机扬声器外放）")
+                            } catch (e: Exception) {
+                                log("投屏视频声音播放失败：${e.message ?: "未知错误"}")
+                            }
                         }
                     }
                 }
-                setOnErrorListener { _, _, _ -> true }
+                setOnErrorListener { _, what, extra ->
+                    log("投屏视频音轨播放错误（what=$what, extra=$extra）")
+                    true
+                }
                 setDataSource(path)
                 prepareAsync()
             }
             synchronized(audioLock) { audioPlayer = mp }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            log("投屏视频音轨初始化失败：${e.message ?: "未知错误"}")
             try { mp?.release() } catch (_: Exception) {}
         }
     }
@@ -94,7 +108,12 @@ class ConnectionVideoFrameDecoder(
         synchronized(audioLock) {
             audioStartRequested = true
             if (audioPrepared && !stopped) {
-                try { audioPlayer?.start() } catch (_: Exception) {}
+                try {
+                    audioPlayer?.start()
+                    log("投屏视频声音已启动（手机扬声器外放）")
+                } catch (e: Exception) {
+                    log("投屏视频声音播放失败：${e.message ?: "未知错误"}")
+                }
             }
         }
     }
@@ -129,6 +148,12 @@ class ConnectionVideoFrameDecoder(
         var codec: MediaCodec? = null
         try {
             extractor.setDataSource(path)
+            if (playSound) {
+                val hasAudio = (0 until extractor.trackCount).any { i ->
+                    extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                }
+                if (!hasAudio) log("投屏视频未检测到音轨，仅投画面（请换用有声视频）")
+            }
             val trackIndex = (0 until extractor.trackCount).firstOrNull { i ->
                 extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
             } ?: -1

@@ -24,6 +24,18 @@ final class ConnectionVideoFrameSource {
     private var poolSize: (Int, Int) = (0, 0)
     private var audioPlayer: AVAudioPlayer?
     private var playSound = false
+    private var onLog: ((String) -> Void)?
+    private func log(_ message: String) {
+        lock.lock()
+        let sink = onLog
+        lock.unlock()
+        guard let sink else { return }
+        if Thread.isMainThread {
+            sink(message)
+        } else {
+            DispatchQueue.main.async { sink(message) }
+        }
+    }
 
     /// Returns the newest unconsumed frame once; `nil` when no new frame is available.
     func takeLatestFrame() -> CVPixelBuffer? {
@@ -40,13 +52,15 @@ final class ConnectionVideoFrameSource {
         return latestFrame != nil
     }
 
-    func start(url: URL, width: Int, height: Int, playSound: Bool, onFinish: @escaping () -> Void) {
+    func start(url: URL, width: Int, height: Int, playSound: Bool,
+               onLog: ((String) -> Void)? = nil, onFinish: @escaping () -> Void) {
         stop()
         let gen: UInt64
         lock.lock()
         generation += 1
         gen = generation
         self.playSound = playSound
+        self.onLog = onLog
         lock.unlock()
         if playSound {
             AudioSessionCoordinator.shared.setVideoActive(true)
@@ -144,21 +158,36 @@ final class ConnectionVideoFrameSource {
         stopAudio()
     }
 
-    /// V1.9.23: plays the original audio track on the phone in sync with the first cast frame.
-    /// The vehicle screen only receives image frames; if the phone is connected to the
-    /// scooter's Bluetooth audio, the sound comes out of the dashboard speaker.
+    /// V1.9.24: plays the original audio track on the phone in sync with the first cast frame.
+    /// AVAudioPlayer must be created and started on the main thread; output is forced to the
+    /// phone speaker so a Bluetooth audio route to a silent head unit cannot swallow the sound.
     private func startAudioIfNeeded(url: URL, gen: UInt64) {
         let shouldPlay = lock.withLock { playSound && generation == gen }
         guard shouldPlay else { return }
-        guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
-        let accepted = lock.withLock { () -> Bool in
-            guard generation == gen && playSound else { return false }
-            audioPlayer = player
-            return true
+        let asset = AVURLAsset(url: url)
+        guard !asset.tracks(withMediaType: .audio).isEmpty else {
+            log("投屏视频未检测到音轨，仅投画面（请换用有声视频）")
+            return
         }
-        guard accepted else { return }
-        player.prepareToPlay()
-        player.play()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            guard self.lock.withLock({ self.playSound && self.generation == gen }) else { return }
+            do {
+                let player = try AVAudioPlayer(contentsOf: url)
+                let accepted = self.lock.withLock { () -> Bool in
+                    guard self.generation == gen && self.playSound else { return false }
+                    self.audioPlayer = player
+                    return true
+                }
+                guard accepted else { return }
+                let prepared = player.prepareToPlay()
+                let started = player.play()
+                try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
+                self.log("投屏视频声音已启动（prepare=\(prepared), play=\(started)，手机扬声器外放）")
+            } catch {
+                self.log("投屏视频声音启动失败：\(error.localizedDescription)")
+            }
+        }
     }
 
     private func stopAudio() {
@@ -170,6 +199,9 @@ final class ConnectionVideoFrameSource {
         }
         player?.stop()
         AudioSessionCoordinator.shared.setVideoActive(false)
+        if player != nil {
+            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
+        }
     }
 
     /// Center-crops the decoded frame and draws it into a pooled 32BGRA pixel buffer of the

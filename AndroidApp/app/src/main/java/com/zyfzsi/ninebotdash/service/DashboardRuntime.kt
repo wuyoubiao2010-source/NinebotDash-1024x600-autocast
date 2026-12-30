@@ -318,6 +318,7 @@ data class DashboardUiState(
     // V1.9.21: connection-success full-screen video (toggle + album-imported local file)
     val connectionVideoEnabled: Boolean = false,
     val connectionVideoSoundEnabled: Boolean = true,
+    val connectionVideoHasAudioTrack: Boolean = false,
     val connectionVideoAvailable: Boolean = false,
     val connectionVideoFileName: String? = null,
     val connectionVideoFileSizeDescription: String = "",
@@ -920,6 +921,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             connectionVideoSoundEnabled = prefs.getBoolean("nd_connection_video_sound_enabled", true),
             connectionVideoFileName = connectionVideoFile()?.name,
             connectionVideoAvailable = connectionVideoFile() != null,
+            connectionVideoHasAudioTrack = connectionVideoHasAudioTrack(),
             connectionVideoFileSizeDescription = connectionVideoSizeDescription(),
             hasFineLocationPermission = sensorProvider.hasLocationPermission(),
             hasBackgroundLocationPermission = sensorProvider.hasBackgroundLocationPermission(),
@@ -2244,12 +2246,30 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         return if (bytes > 0) String.format("%.1f MB · 已保存到本机", bytes / 1024.0 / 1024.0) else ""
     }
 
+    /** V1.9.24: detect whether the imported video actually carries an audio track. */
+    private fun connectionVideoHasAudioTrack(): Boolean {
+        val path = connectionVideoFile()?.absolutePath ?: return false
+        val extractor = android.media.MediaExtractor()
+        return try {
+            extractor.setDataSource(path)
+            (0 until extractor.trackCount).any { i ->
+                extractor.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME)
+                    ?.startsWith("audio/") == true
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { extractor.release() } catch (_: Exception) {}
+        }
+    }
+
     private fun refreshConnectionVideoState() {
         val file = connectionVideoFile()
         _uiState.update {
             it.copy(
                 connectionVideoFileName = file?.name,
                 connectionVideoAvailable = file != null,
+                connectionVideoHasAudioTrack = connectionVideoHasAudioTrack(),
                 connectionVideoFileSizeDescription = connectionVideoSizeDescription()
             )
         }
@@ -2322,7 +2342,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             path = filePath,
             targetWidth = w,
             targetHeight = h,
-            playSound = playSound
+            playSound = playSound,
+            onLog = { appendLog(it, "SYS") }
         ) {
             if (gen == connectionVideoCastGeneration) stopConnectionVideo()
         }

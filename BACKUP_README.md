@@ -1,4 +1,4 @@
-# NinebotDash 完整定制备份（V1.9.23）
+# NinebotDash 完整定制备份（V1.9.24）
 
 本仓库是 `zyfzsi/NinebotDash` 项目的完整定制备份，包含全部源码修改历史与所有构建产物。
 
@@ -15,6 +15,8 @@
 | `.github/workflows/` | iOS IPA / Android APK 自动构建流水线 |
 
 ## 版本演进（定制版）
+
+- **V1.9.24**：**修复投屏视频无声 + 音轨诊断**——iOS 端 `AVAudioPlayer` 改在主线程创建/启动并 `overrideOutputAudioPort(.speaker)` 强制手机扬声器外放（防止蓝牙音频路由静默吞声），结束时恢复输出路由；两端设置页实时检测并显示当前视频是否含音轨，无音轨视频明确提示；音轨检测、音频启动结果与错误写入诊断日志；iOS / Android 双端同步
 
 - **V1.9.23**：**投屏视频同步播放声音**——设置页新增「同步播放视频声音」开关（默认开启、持久化），画面投到车机的同时由手机同步外放视频原声（手机连车机蓝牙音频时经车机喇叭出声）；iOS 用 `AVAudioPlayer` + `AudioSessionCoordinator.setVideoActive` 混音，Android 用无 Surface 的 `MediaPlayer` 不请求音频焦点、不打断导航语音；音轨在第一帧投出时启动，播完/失败/断连立即释放，无音轨或静音时仅投画面；iOS / Android 双端同步
 

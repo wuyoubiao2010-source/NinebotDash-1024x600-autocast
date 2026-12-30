@@ -4,6 +4,7 @@
 // Modified 2026-12-04 by chang797 for upstream review.
 
 #if os(iOS)
+import AVFoundation
 import CoreGraphics
 import Darwin
 import Foundation
@@ -331,13 +332,15 @@ private final class RenderPipeline {
     }
 
     /// V1.9.22: start decoding the connection video into the casting frame pipeline.
-    func startConnectionVideo(url: URL, width: Int, height: Int, playSound: Bool, onFinish: @escaping () -> Void) {
+    func startConnectionVideo(url: URL, width: Int, height: Int, playSound: Bool,
+                              onLog: ((String) -> Void)?, onFinish: @escaping () -> Void) {
         queue.async { [weak self] in
             guard let self else { return }
             self.connectionVideoActive = true
             self.frameGate.reset()
             self.streamer.notifyExternalWakeTrigger()
-            self.connectionVideoSource.start(url: url, width: width, height: height, playSound: playSound, onFinish: onFinish)
+            self.connectionVideoSource.start(url: url, width: width, height: height,
+                                             playSound: playSound, onLog: onLog, onFinish: onFinish)
         }
     }
 
@@ -2752,6 +2755,7 @@ final class DashboardController: ObservableObject {
     }
     @Published var connectionVideoFileName: String?
     @Published var connectionVideoFileSizeDescription: String = ""
+    @Published var connectionVideoHasAudioTrack: Bool = false
     @Published var isConnectionVideoPlaying: Bool = false {
         didSet { syncIdleTimerDisabled() }
     }
@@ -3434,11 +3438,13 @@ final class DashboardController: ObservableObject {
         guard let url = connectionVideoFileURL else {
             connectionVideoFileName = nil
             connectionVideoFileSizeDescription = ""
+            connectionVideoHasAudioTrack = false
             return
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
         connectionVideoFileName = url.lastPathComponent
         connectionVideoFileSizeDescription = String(format: "%.1f MB · 已保存到本机", Double(size) / 1024.0 / 1024.0)
+        connectionVideoHasAudioTrack = !AVURLAsset(url: url).tracks(withMediaType: .audio).isEmpty
     }
 
     func importConnectionVideo(data: Data) throws {
@@ -3492,7 +3498,8 @@ final class DashboardController: ObservableObject {
             url: url,
             width: profile.backingPixelWidth,
             height: profile.backingPixelHeight,
-            playSound: connectionVideoSoundEnabled
+            playSound: connectionVideoSoundEnabled,
+            onLog: { [weak self] in self?.appendLog($0, category: "UI") }
         ) { [weak self] in
             self?.stopConnectionVideo()
         }
@@ -3518,7 +3525,8 @@ final class DashboardController: ObservableObject {
             url: url,
             width: profile.backingPixelWidth,
             height: profile.backingPixelHeight,
-            playSound: connectionVideoSoundEnabled
+            playSound: connectionVideoSoundEnabled,
+            onLog: { [weak self] in self?.appendLog($0, category: "UI") }
         ) { [weak self] in
             self?.stopConnectionVideo()
         }
