@@ -61,9 +61,10 @@ final class ConnectionVideoAudioEngine {
     private static func decodePCM(url: URL, maxSeconds: Double) -> DecodedPCM? {
         let asset = AVURLAsset(url: url)
         guard let track = asset.tracks(withMediaType: .audio).first,
-              let desc = track.formatDescriptions.first as? CMFormatDescription,
-              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee,
+              let firstDesc = track.formatDescriptions.first,
               let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let desc = firstDesc as! CMFormatDescription
+        guard let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee else { return nil }
         let sampleRate = asbd.mSampleRate > 0 ? asbd.mSampleRate : 44100
         let channels = Int(max(1, asbd.mChannelsPerFrame))
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
