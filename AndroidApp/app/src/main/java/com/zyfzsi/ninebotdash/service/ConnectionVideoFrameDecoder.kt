@@ -5,11 +5,13 @@
 package com.zyfzsi.ninebotdash.service
 
 import android.graphics.Bitmap
+import android.media.AudioAttributes
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -17,9 +19,11 @@ import kotlin.math.max
 
 /**
  * V1.9.22: decodes the album-imported connection video into dashboard-sized ARGB_8888 frames
- * using MediaExtractor + MediaCodec with no UI, no Surface and no audio playback. Frames are
- * center-cropped to the vehicle screen profile and paced by the video's own presentation
- * timestamps, then handed to `AndroidNinebotStreamer.submitFrame` by DashboardRuntime.
+ * using MediaExtractor + MediaCodec with no UI and no Surface. Frames are center-cropped to
+ * the vehicle screen profile and paced by the video's own presentation timestamps, then handed
+ * to `AndroidNinebotStreamer.submitFrame` by DashboardRuntime.
+ * V1.9.23: optionally plays the original audio track on the phone (no audio focus request, so
+ * navigation speech is never interrupted) in sync with the first cast frame.
  *
  * Triple-buffered so the render thread can safely consume a frame while the decoder writes
  * the next ones without allocating a new 1024x600 bitmap on every frame.
@@ -28,6 +32,7 @@ class ConnectionVideoFrameDecoder(
     private val path: String,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val playSound: Boolean = true,
     private val onFinish: () -> Unit
 ) {
     @Volatile private var stopped = false
@@ -37,14 +42,73 @@ class ConnectionVideoFrameDecoder(
     private val pixelBuffers = arrayOfNulls<IntArray>(3)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Thread({ decodeLoop() }, "NinebotDash-connectionVideo")
+    private val audioLock = Any()
+    @Volatile private var audioPlayer: MediaPlayer? = null
+    @Volatile private var audioPrepared = false
+    @Volatile private var audioStartRequested = false
 
     fun start() {
+        if (playSound) prepareAudio()
         worker.start()
     }
 
     fun stop() {
         stopped = true
+        releaseAudio()
         worker.interrupt()
+    }
+
+    /** Prepares the audio-only playback of the imported file; failures (video without audio)
+     *  simply leave the cast silent. No surface is attached, so only the audio track is heard. */
+    private fun prepareAudio() {
+        if (stopped) return
+        var mp: MediaPlayer? = null
+        try {
+            mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build()
+                )
+                setOnPreparedListener { prepared ->
+                    synchronized(audioLock) {
+                        audioPrepared = true
+                        if (audioStartRequested && !stopped) {
+                            try { prepared.start() } catch (_: Exception) {}
+                        }
+                    }
+                }
+                setOnErrorListener { _, _, _ -> true }
+                setDataSource(path)
+                prepareAsync()
+            }
+            synchronized(audioLock) { audioPlayer = mp }
+        } catch (_: Exception) {
+            try { mp?.release() } catch (_: Exception) {}
+        }
+    }
+
+    /** Called when the first video frame is emitted so audio and cast frames start together. */
+    private fun requestAudioStart() {
+        synchronized(audioLock) {
+            audioStartRequested = true
+            if (audioPrepared && !stopped) {
+                try { audioPlayer?.start() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun releaseAudio() {
+        val mp = synchronized(audioLock) {
+            audioStartRequested = false
+            audioPrepared = false
+            val current = audioPlayer
+            audioPlayer = null
+            current
+        }
+        try { mp?.stop() } catch (_: Exception) {}
+        try { mp?.release() } catch (_: Exception) {}
     }
 
     /** Returns the newest unconsumed frame once; `null` when no new frame is ready. */
@@ -124,6 +188,7 @@ class ConnectionVideoFrameDecoder(
                                     if (firstPtsUs < 0L) {
                                         firstPtsUs = info.presentationTimeUs
                                         startWallMs = SystemClock.elapsedRealtime()
+                                        requestAudioStart()
                                     }
                                     val targetWallMs =
                                         startWallMs + (info.presentationTimeUs - firstPtsUs) / 1000L
@@ -158,11 +223,13 @@ class ConnectionVideoFrameDecoder(
                 extractor.release()
             } catch (_: Exception) {
             }
+            releaseAudio()
             finish()
         }
     }
 
     private fun finish() {
+        releaseAudio()
         if (!stopped) {
             stopped = true
             mainHandler.post(onFinish)

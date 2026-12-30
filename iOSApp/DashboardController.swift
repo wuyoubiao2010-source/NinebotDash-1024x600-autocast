@@ -331,13 +331,13 @@ private final class RenderPipeline {
     }
 
     /// V1.9.22: start decoding the connection video into the casting frame pipeline.
-    func startConnectionVideo(url: URL, width: Int, height: Int, onFinish: @escaping () -> Void) {
+    func startConnectionVideo(url: URL, width: Int, height: Int, playSound: Bool, onFinish: @escaping () -> Void) {
         queue.async { [weak self] in
             guard let self else { return }
             self.connectionVideoActive = true
             self.frameGate.reset()
             self.streamer.notifyExternalWakeTrigger()
-            self.connectionVideoSource.start(url: url, width: width, height: height, onFinish: onFinish)
+            self.connectionVideoSource.start(url: url, width: width, height: height, playSound: playSound, onFinish: onFinish)
         }
     }
 
@@ -2742,6 +2742,14 @@ final class DashboardController: ObservableObject {
             appendLog("连接成功投屏视频：\(connectionVideoEnabled ? "已开启" : "已关闭")", category: "UI")
         }
     }
+    /// V1.9.23: play the video's original audio track on the phone while casting its frames.
+    @Published var connectionVideoSoundEnabled: Bool = true {
+        didSet {
+            guard oldValue != connectionVideoSoundEnabled else { return }
+            UserDefaults.standard.set(connectionVideoSoundEnabled, forKey: "nd_connection_video_sound_enabled")
+            appendLog("投屏视频声音：\(connectionVideoSoundEnabled ? "已开启" : "已静音")", category: "UI")
+        }
+    }
     @Published var connectionVideoFileName: String?
     @Published var connectionVideoFileSizeDescription: String = ""
     @Published var isConnectionVideoPlaying: Bool = false {
@@ -3092,6 +3100,9 @@ final class DashboardController: ObservableObject {
             keepAliveEnabled = d.bool(forKey: "nd_keep_alive")
         }
         connectionVideoEnabled = d.bool(forKey: "nd_connection_video_enabled")
+        if d.object(forKey: "nd_connection_video_sound_enabled") != nil {
+            connectionVideoSoundEnabled = d.bool(forKey: "nd_connection_video_sound_enabled")
+        }
         refreshConnectionVideoFileInfo()
         if d.object(forKey: "nd_power_saving") != nil {
             powerSavingEnabled = d.bool(forKey: "nd_power_saving")
@@ -3480,7 +3491,8 @@ final class DashboardController: ObservableObject {
         pipeline.startConnectionVideo(
             url: url,
             width: profile.backingPixelWidth,
-            height: profile.backingPixelHeight
+            height: profile.backingPixelHeight,
+            playSound: connectionVideoSoundEnabled
         ) { [weak self] in
             self?.stopConnectionVideo()
         }
@@ -3505,7 +3517,8 @@ final class DashboardController: ObservableObject {
         pipeline.startConnectionVideo(
             url: url,
             width: profile.backingPixelWidth,
-            height: profile.backingPixelHeight
+            height: profile.backingPixelHeight,
+            playSound: connectionVideoSoundEnabled
         ) { [weak self] in
             self?.stopConnectionVideo()
         }

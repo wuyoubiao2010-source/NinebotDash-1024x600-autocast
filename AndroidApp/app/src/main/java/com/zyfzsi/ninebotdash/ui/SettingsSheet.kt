@@ -151,6 +151,7 @@ fun SettingsSheet(
     onShowWhatsNew: () -> Unit,
     onShowWelcomeNotice: () -> Unit,
     onConnectionVideoEnabledChange: (Boolean) -> Unit,
+    onConnectionVideoSoundEnabledChange: (Boolean) -> Unit,
     onImportConnectionVideo: (Uri) -> Unit,
     onRemoveConnectionVideo: () -> Unit,
     onPreviewConnectionVideo: () -> Unit
@@ -599,7 +600,7 @@ fun SettingsSheet(
                 )
                 RowDivider(startInset = 16.dp)
                 SwitchRow(
-                    title = "连接成功投屏视频（V1.9.22）",
+                    title = "连接成功投屏视频",
                     subtitle = if (state.connectionVideoEnabled) {
                         if (state.connectionVideoAvailable) "已开启 · ${state.connectionVideoFileName}" else "已开启 · 请先从相册导入视频"
                     } else {
@@ -609,6 +610,18 @@ fun SettingsSheet(
                     iconTint = if (state.connectionVideoEnabled && state.connectionVideoAvailable) DashColors.Green else DashColors.Cyan,
                     checked = state.connectionVideoEnabled,
                     onCheckedChange = onConnectionVideoEnabledChange
+                )
+                SwitchRow(
+                    title = "同步播放视频声音",
+                    subtitle = if (state.connectionVideoSoundEnabled) {
+                        "已开启 · 画面投车机，原声由手机同步外放（连车机蓝牙音频则从车机喇叭出声）"
+                    } else {
+                        "已静音 · 仅投画面，手机不发声"
+                    },
+                    icon = Icons.Default.VolumeUp,
+                    iconTint = if (state.connectionVideoSoundEnabled) DashColors.Green else DashColors.TextSecondary,
+                    checked = state.connectionVideoSoundEnabled,
+                    onCheckedChange = onConnectionVideoSoundEnabledChange
                 )
                 Row(
                     modifier = Modifier
@@ -637,7 +650,7 @@ fun SettingsSheet(
                 }
                 if (state.connectionVideoAvailable) {
                     Text(
-                        text = "视频已保存到本机：${state.connectionVideoFileSizeDescription}，重启后仍可投屏，不会上传网络；仅投车机画面，手机不弹窗、不输出声音",
+                        text = "视频已保存到本机：${state.connectionVideoFileSizeDescription}，重启后仍可投屏，不会上传网络；画面投车机，手机不弹窗，声音按上方开关同步外放",
                         color = DashColors.TextSecondary,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp)

@@ -21,8 +21,18 @@ struct ConnectionVideoSettingsView: View {
                 Toggle(isOn: $controller.connectionVideoEnabled) {
                     SettingsLabel(
                         title: "连接成功时投屏视频",
-                        subtitle: "每次车机投屏连接成功（或投屏在线时车辆蓝牙 / 控制器 / BMS 连上），把相册视频全屏投到车机画面播放一次，播完自动切回仪表；手机不弹窗、不播放",
+                        subtitle: "每次车机投屏连接成功（或投屏在线时车辆蓝牙 / 控制器 / BMS 连上），把相册视频全屏投到车机画面播放一次，播完自动切回仪表；手机不弹窗",
                         icon: "film",
+                        tint: DS.accent
+                    )
+                }
+                .toggleStyle(.switch)
+
+                Toggle(isOn: $controller.connectionVideoSoundEnabled) {
+                    SettingsLabel(
+                        title: "同步播放视频声音",
+                        subtitle: "画面投到车机，视频原声由手机扬声器同步外放（若手机已连接车机蓝牙音频，声音从车机喇叭出来）；关闭则静音投屏",
+                        icon: "speaker.wave.2",
                         tint: DS.accent
                     )
                 }
@@ -37,7 +47,7 @@ struct ConnectionVideoSettingsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(controller.connectionVideoAvailable ? "重新从相册选择视频" : "从相册导入视频")
                                 .font(.subheadline.weight(.semibold))
-                            Text("视频会复制到 App 私有目录持久保存，重启后仍可投屏，不会上传网络；仅投画面，不输出声音")
+                            Text("视频会复制到 App 私有目录持久保存，重启后仍可投屏，不会上传网络；画面投车机，声音按上方开关由手机同步外放")
                                 .font(.caption)
                                 .foregroundStyle(DS.textSecondary)
                         }

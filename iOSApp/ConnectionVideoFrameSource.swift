@@ -22,6 +22,8 @@ final class ConnectionVideoFrameSource {
     private let colorSpace = CGColorSpaceCreateDeviceRGB()
     private var pool: CVPixelBufferPool?
     private var poolSize: (Int, Int) = (0, 0)
+    private var audioPlayer: AVAudioPlayer?
+    private var playSound = false
 
     /// Returns the newest unconsumed frame once; `nil` when no new frame is available.
     func takeLatestFrame() -> CVPixelBuffer? {
@@ -38,13 +40,17 @@ final class ConnectionVideoFrameSource {
         return latestFrame != nil
     }
 
-    func start(url: URL, width: Int, height: Int, onFinish: @escaping () -> Void) {
+    func start(url: URL, width: Int, height: Int, playSound: Bool, onFinish: @escaping () -> Void) {
         stop()
         let gen: UInt64
         lock.lock()
         generation += 1
         gen = generation
+        self.playSound = playSound
         lock.unlock()
+        if playSound {
+            AudioSessionCoordinator.shared.setVideoActive(true)
+        }
 
         decodeQueue.async { [weak self] in
             guard let self else { return }
@@ -80,11 +86,13 @@ final class ConnectionVideoFrameSource {
             defer {
                 reader.cancelReading()
                 self.lock.lock()
-                if self.generation == gen {
+                let isCurrent = self.generation == gen
+                if isCurrent {
                     self.reader = nil
                     self.latestFrame = nil
                 }
                 self.lock.unlock()
+                if isCurrent { self.stopAudio() }
                 DispatchQueue.main.async {
                     guard self.lock.withLock({ self.generation == gen }) else { return }
                     onFinish()
@@ -98,6 +106,7 @@ final class ConnectionVideoFrameSource {
                 if firstPTS == nil {
                     firstPTS = pts
                     startHost = CMClockGetTime(hostClock)
+                    self.startAudioIfNeeded(url: url, gen: gen)
                 }
                 if let first = firstPTS, let start = startHost {
                     let targetHost = CMTimeAdd(start, CMTimeSubtract(pts, first))
@@ -132,6 +141,35 @@ final class ConnectionVideoFrameSource {
         latestFrame = nil
         lock.unlock()
         current?.cancelReading()
+        stopAudio()
+    }
+
+    /// V1.9.23: plays the original audio track on the phone in sync with the first cast frame.
+    /// The vehicle screen only receives image frames; if the phone is connected to the
+    /// scooter's Bluetooth audio, the sound comes out of the dashboard speaker.
+    private func startAudioIfNeeded(url: URL, gen: UInt64) {
+        let shouldPlay = lock.withLock { playSound && generation == gen }
+        guard shouldPlay else { return }
+        guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        let accepted = lock.withLock { () -> Bool in
+            guard generation == gen && playSound else { return false }
+            audioPlayer = player
+            return true
+        }
+        guard accepted else { return }
+        player.prepareToPlay()
+        player.play()
+    }
+
+    private func stopAudio() {
+        let player = lock.withLock { () -> AVAudioPlayer? in
+            let current = audioPlayer
+            audioPlayer = nil
+            playSound = false
+            return current
+        }
+        player?.stop()
+        AudioSessionCoordinator.shared.setVideoActive(false)
     }
 
     /// Center-crops the decoded frame and draws it into a pooled 32BGRA pixel buffer of the

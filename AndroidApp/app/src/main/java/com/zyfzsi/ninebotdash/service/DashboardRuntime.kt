@@ -317,6 +317,7 @@ data class DashboardUiState(
     val showWhatsNew: Boolean = false,
     // V1.9.21: connection-success full-screen video (toggle + album-imported local file)
     val connectionVideoEnabled: Boolean = false,
+    val connectionVideoSoundEnabled: Boolean = true,
     val connectionVideoAvailable: Boolean = false,
     val connectionVideoFileName: String? = null,
     val connectionVideoFileSizeDescription: String = "",
@@ -916,6 +917,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             showWelcomeNotice = showWelcome,
             showWhatsNew = showWhatsNew,
             connectionVideoEnabled = prefs.getBoolean("nd_connection_video_enabled", false),
+            connectionVideoSoundEnabled = prefs.getBoolean("nd_connection_video_sound_enabled", true),
             connectionVideoFileName = connectionVideoFile()?.name,
             connectionVideoAvailable = connectionVideoFile() != null,
             connectionVideoFileSizeDescription = connectionVideoSizeDescription(),
@@ -2260,6 +2262,13 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         appendLog("连接成功投屏视频：${if (enabled) "已开启" else "已关闭"}", "SYS")
     }
 
+    /** V1.9.23: toggle phone-side audio playback of the cast video. */
+    fun setConnectionVideoSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("nd_connection_video_sound_enabled", enabled).apply()
+        _uiState.update { it.copy(connectionVideoSoundEnabled = enabled) }
+        appendLog("投屏视频声音：${if (enabled) "已开启" else "已静音"}", "SYS")
+    }
+
     fun importConnectionVideoFromUri(uri: Uri) {
         val srcSize = try {
             appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
@@ -2308,12 +2317,18 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         val h = profile.backingPixelHeight
         frameGate.reset()
         streamer.notifyExternalWakeTrigger()
-        val decoder = ConnectionVideoFrameDecoder(filePath, w, h) {
+        val playSound = _uiState.value.connectionVideoSoundEnabled
+        val decoder = ConnectionVideoFrameDecoder(
+            path = filePath,
+            targetWidth = w,
+            targetHeight = h,
+            playSound = playSound
+        ) {
             if (gen == connectionVideoCastGeneration) stopConnectionVideo()
         }
         connectionVideoDecoder = decoder
         decoder.start()
-        appendLog("连接成功投屏视频启动（$w×$h，仅投车机画面）", "SYS")
+        appendLog("连接成功投屏视频启动（$w×$h，声音${if (playSound) "手机同步外放" else "静音"}）", "SYS")
     }
 
     /** Manual cast preview from settings; ignores the dedup timer and the toggle. */

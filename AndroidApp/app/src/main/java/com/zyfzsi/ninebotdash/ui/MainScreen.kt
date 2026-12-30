@@ -627,6 +627,7 @@ fun MainScreen(
                 runtime.reopenWelcomeNotice()
             },
             onConnectionVideoEnabledChange = { runtime.setConnectionVideoEnabled(it) },
+            onConnectionVideoSoundEnabledChange = { runtime.setConnectionVideoSoundEnabled(it) },
             onImportConnectionVideo = { runtime.importConnectionVideoFromUri(it) },
             onRemoveConnectionVideo = { runtime.removeConnectionVideo() },
             onPreviewConnectionVideo = { runtime.playConnectionVideoNow() }

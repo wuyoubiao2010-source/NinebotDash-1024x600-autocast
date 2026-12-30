@@ -72,8 +72,8 @@ final class AudioSessionCoordinator {
                 appliedState = AppliedState(active: true, ducking: speechWanted)
                 return false
             }
-            if speechWanted || motorWanted || brakeWanted {
-                // Voice guidance / motor whine / brake beep is active; keep session alive.
+            if speechWanted || motorWanted || brakeWanted || videoWanted {
+                // Voice guidance / motor whine / brake beep / connection video audio is active; keep session alive.
                 return false
             }
             appliedState = AppliedState(active: false, ducking: false)
