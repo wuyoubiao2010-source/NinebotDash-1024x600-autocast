@@ -618,7 +618,7 @@ fun SettingsSheet(
                     } else {
                         "已静音 · 仅投画面，手机不发声"
                     },
-                    icon = Icons.Default.VolumeUp,
+                    icon = Icons.Default.PlayArrow,
                     iconTint = if (state.connectionVideoSoundEnabled) DashColors.Green else DashColors.TextSecondary,
                     checked = state.connectionVideoSoundEnabled,
                     onCheckedChange = onConnectionVideoSoundEnabledChange
