@@ -616,9 +616,9 @@ fun SettingsSheet(
                     title = "同步播放视频声音",
                     subtitle = when {
                         state.connectionVideoAvailable && !state.connectionVideoHasAudioTrack ->
-                            "当前视频未检测到音轨，导入有声视频后才会有声音"
+                            "当前视频无音轨或音轨为静音，导入有声视频后才会有声音"
                         state.connectionVideoSoundEnabled ->
-                            "已开启 · 画面投车机，原声强制由手机扬声器同步外放"
+                            "已检测到有效声音 · 画面投车机，原声强制由手机扬声器同步外放"
                         else -> "已静音 · 仅投画面，手机不发声"
                     },
                     icon = Icons.Default.VolumeUp,

@@ -3447,7 +3447,17 @@ final class DashboardController: ObservableObject {
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
         connectionVideoFileName = url.lastPathComponent
         connectionVideoFileSizeDescription = String(format: "%.1f MB · 已保存到本机", Double(size) / 1024.0 / 1024.0)
-        connectionVideoHasAudioTrack = ConnectionVideoFrameSource.hasAudioTrack(url: url)
+        // V1.9.25: probe audible audio off the main thread; silent/empty audio tracks are
+        // reported as no sound so the settings subtitle never falsely claims audio exists.
+        connectionVideoHasAudioTrack = false
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let hasAudio = ConnectionVideoFrameSource.hasAudioTrack(url: url)
+            DispatchQueue.main.async {
+                guard let self, self.connectionVideoFileURL == url else { return }
+                self.connectionVideoHasAudioTrack = hasAudio
+                self.appendLog("投屏视频音轨检测：\(hasAudio ? "检测到有效声音" : "无音轨或音轨为静音，仅投画面")", category: "UI")
+            }
+        }
     }
 
     func importConnectionVideo(data: Data) throws {

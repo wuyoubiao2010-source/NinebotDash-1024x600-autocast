@@ -745,6 +745,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         syncBackgroundPowerState()
         checkForUpdates(manual = false)
         checkHotThemeUpdates(manual = false)
+        refreshConnectionVideoState()
     }
 
     private fun loadStoredGitAccelerationConfig(): GitAccelerationConfig {
@@ -921,7 +922,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             connectionVideoSoundEnabled = prefs.getBoolean("nd_connection_video_sound_enabled", true),
             connectionVideoFileName = connectionVideoFile()?.name,
             connectionVideoAvailable = connectionVideoFile() != null,
-            connectionVideoHasAudioTrack = connectionVideoHasAudioTrack(),
+            connectionVideoHasAudioTrack = false, // V1.9.25: probed asynchronously in init
             connectionVideoFileSizeDescription = connectionVideoSizeDescription(),
             hasFineLocationPermission = sensorProvider.hasLocationPermission(),
             hasBackgroundLocationPermission = sensorProvider.hasBackgroundLocationPermission(),
@@ -2246,20 +2247,13 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         return if (bytes > 0) String.format("%.1f MB · 已保存到本机", bytes / 1024.0 / 1024.0) else ""
     }
 
-    /** V1.9.24: detect whether the imported video actually carries an audio track. */
+    /** V1.9.25: detect whether the imported video actually carries audible (non-silent) audio. */
     private fun connectionVideoHasAudioTrack(): Boolean {
         val path = connectionVideoFile()?.absolutePath ?: return false
-        val extractor = android.media.MediaExtractor()
         return try {
-            extractor.setDataSource(path)
-            (0 until extractor.trackCount).any { i ->
-                extractor.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME)
-                    ?.startsWith("audio/") == true
-            }
+            ConnectionVideoAudioProbe.hasAudibleAudio(path)
         } catch (_: Exception) {
             false
-        } finally {
-            try { extractor.release() } catch (_: Exception) {}
         }
     }
 
@@ -2269,9 +2263,22 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             it.copy(
                 connectionVideoFileName = file?.name,
                 connectionVideoAvailable = file != null,
-                connectionVideoHasAudioTrack = connectionVideoHasAudioTrack(),
+                connectionVideoHasAudioTrack = false,
                 connectionVideoFileSizeDescription = connectionVideoSizeDescription()
             )
+        }
+        val path = file?.absolutePath
+        if (path != null) {
+            Thread {
+                val hasAudio = connectionVideoHasAudioTrack()
+                if (connectionVideoFile()?.absolutePath == path) {
+                    _uiState.update { it.copy(connectionVideoHasAudioTrack = hasAudio) }
+                    appendLog(
+                        "投屏视频音轨检测：${if (hasAudio) "检测到有效声音" else "无音轨或音轨为静音，仅投画面"}",
+                        "UI"
+                    )
+                }
+            }.start()
         }
     }
 

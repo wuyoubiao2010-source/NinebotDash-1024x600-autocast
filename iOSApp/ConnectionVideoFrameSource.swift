@@ -37,9 +37,72 @@ final class ConnectionVideoFrameSource {
         }
     }
 
-    /// Detects whether the imported video file actually carries an audio track.
+    /// V1.9.25: detects whether the imported video file actually carries *audible* audio.
+    /// Some exported/silent MP4s contain an empty or all-zero audio track; checking only the
+    /// track count falsely reports "已检测到音轨", so decode a short sample window and require
+    /// at least one non-silent PCM sample. Result is cached per file path/size/mtime.
+    private static let audioProbeLock = NSLock()
+    private static var audioProbeCache: [String: Bool] = [:]
+
     static func hasAudioTrack(url: URL) -> Bool {
-        !AVURLAsset(url: url).tracks(withMediaType: .audio).isEmpty
+        let attrs = (try? FileManager.default.attributesOfItem(atPath: url.path)) as? [FileAttributeKey: Any]
+        let size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
+        let mtime = Int((attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
+        let key = "\(url.path)|\(size)|\(mtime)"
+        audioProbeLock.lock()
+        if let cached = audioProbeCache[key] {
+            audioProbeLock.unlock()
+            return cached
+        }
+        audioProbeLock.unlock()
+        let result = probeAudibleAudio(url: url)
+        audioProbeLock.lock()
+        if audioProbeCache.count > 32 { audioProbeCache.removeAll() }
+        audioProbeCache[key] = result
+        audioProbeLock.unlock()
+        return result
+    }
+
+    private static func probeAudibleAudio(url: URL) -> Bool {
+        let asset = AVURLAsset(url: url)
+        let audioTracks = asset.tracks(withMediaType: .audio)
+        guard !audioTracks.isEmpty else { return false }
+        guard let track = audioTracks.first, let reader = try? AVAssetReader(asset: asset) else {
+            return true // 无法建立读取器时保守视为有音轨，避免误报
+        }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey as String: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey as String: 16,
+            AVLinearPCMIsBigEndianKey as String: false,
+            AVLinearPCMIsFloatKey as String: false,
+            AVLinearPCMIsNonInterleaved as String: false
+        ])
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else { return true }
+        let deadline = Date().addingTimeInterval(2.0)
+        var buffers = 0
+        while reader.status == .reading, buffers < 2000, Date() < deadline {
+            guard let sample = output.copyNextSampleBuffer() else { break }
+            buffers += 1
+            guard let data = CMSampleBufferGetDataBuffer(sample) else { continue }
+            var pointer: UnsafeMutablePointer<UInt8>?
+            var length = 0
+            guard CMBlockBufferGetDataPointer(
+                data, atOffset: 0, lengthAtOffsetOut: nil,
+                totalLengthOut: &length, dataPointerOut: &pointer
+            ) == kCVReturnSuccess, let base = pointer, length >= 2 else { continue }
+            let count = length / 2
+            let samples = UnsafeRawPointer(base).bindMemory(to: Int16.self, capacity: count)
+            for i in 0..<count {
+                if abs(Int(samples[i])) > 64 { // 约 -48 dBFS，过滤静音轨的编码底噪
+                    reader.cancelReading()
+                    return true
+                }
+            }
+        }
+        reader.cancelReading()
+        return false
     }
 
     /// Returns the newest unconsumed frame once; `nil` when no new frame is available.
@@ -170,7 +233,7 @@ final class ConnectionVideoFrameSource {
         let shouldPlay = lock.withLock { playSound && generation == gen }
         guard shouldPlay else { return }
         guard Self.hasAudioTrack(url: url) else {
-            log("投屏视频未检测到音轨，仅投画面（请换用有声视频）")
+            log("投屏视频无音轨或音轨为静音，仅投画面（请换用有声视频）")
             return
         }
         DispatchQueue.main.async { [weak self] in

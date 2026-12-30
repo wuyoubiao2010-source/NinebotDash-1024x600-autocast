@@ -148,11 +148,8 @@ class ConnectionVideoFrameDecoder(
         var codec: MediaCodec? = null
         try {
             extractor.setDataSource(path)
-            if (playSound) {
-                val hasAudio = (0 until extractor.trackCount).any { i ->
-                    extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-                }
-                if (!hasAudio) log("投屏视频未检测到音轨，仅投画面（请换用有声视频）")
+            if (playSound && !ConnectionVideoAudioProbe.hasAudibleAudio(path)) {
+                log("投屏视频无音轨或音轨为静音，仅投画面（请换用有声视频）")
             }
             val trackIndex = (0 until extractor.trackCount).firstOrNull { i ->
                 extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true

@@ -34,8 +34,8 @@ struct ConnectionVideoSettingsView: View {
                         subtitle: !controller.connectionVideoAvailable
                             ? "画面投到车机，视频原声由手机扬声器同步外放"
                             : (controller.connectionVideoHasAudioTrack
-                                ? "已检测到音轨 · 画面投车机，声音强制由手机扬声器同步外放"
-                                : "当前视频未检测到音轨，导入有声视频后才会有声音"),
+                                ? "已检测到有效声音 · 画面投车机，声音强制由手机扬声器同步外放"
+                                : "当前视频无音轨或音轨为静音，导入有声视频后才会有声音"),
                         icon: "speaker.wave.2",
                         tint: controller.connectionVideoHasAudioTrack ? DS.green : DS.accent
                     )
