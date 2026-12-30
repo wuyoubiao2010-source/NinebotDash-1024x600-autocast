@@ -309,14 +309,6 @@ struct ContentView: View {
                 .zIndex(10)
             }
 
-            if controller.isConnectionVideoPlaying, let videoURL = controller.connectionVideoFileURL {
-                ConnectionVideoOverlay(url: videoURL) {
-                    controller.stopConnectionVideo()
-                }
-                .id(controller.connectionVideoTriggerId)
-                .transition(.opacity)
-                .zIndex(30)
-            }
         }
         .background(PanelWindowAppearance(style: panelAppearance.interfaceStyle).frame(width: 0, height: 0))
         .animation(.easeInOut(duration: 0.2), value: controller.showWelcomeNotice)
@@ -2240,10 +2232,10 @@ private struct SettingsSheet: View {
                         navigationPath.append(.customWallpaper)
                     }
                     SettingsNavRow(
-                        title: "连接成功全屏视频",
+                        title: "连接成功投屏视频",
                         subtitle: controller.connectionVideoEnabled
                             ? (controller.connectionVideoAvailable ? "已开启 · \(controller.connectionVideoFileName ?? "已导入视频")" : "已开启 · 尚未从相册导入视频")
-                            : "关闭 · 从相册导入视频，每次连接成功时全屏播放一次",
+                            : "关闭 · 从相册导入视频，每次连接成功时投到车机画面播放一次",
                         icon: "film",
                         tint: controller.connectionVideoEnabled ? DS.green : DS.accent
                     ) {

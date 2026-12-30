@@ -116,8 +116,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.zyfzsi.ninebotdash.BuildConfig
 import com.zyfzsi.ninebotdash.ble.AndroidBleTransport
 import com.zyfzsi.ninebotdash.core.battery.BatterySourceKind
@@ -183,10 +181,6 @@ fun MainScreen(
 
     BackHandler(enabled = primaryTab == MainPrimaryTab.THEMES) {
         primaryTab = MainPrimaryTab.DASHBOARD
-    }
-
-    if (state.connectionVideoPlaying) {
-        BackHandler(enabled = true) { runtime.stopConnectionVideo() }
     }
 
     LaunchedEffect(isZeeho) {
@@ -637,27 +631,6 @@ fun MainScreen(
             onRemoveConnectionVideo = { runtime.removeConnectionVideo() },
             onPreviewConnectionVideo = { runtime.playConnectionVideoNow() }
         )
-    }
-
-    if (state.connectionVideoPlaying) {
-        val videoPath = runtime.connectionVideoPath
-        if (videoPath != null) {
-            Dialog(
-                onDismissRequest = { runtime.stopConnectionVideo() },
-                properties = DialogProperties(
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false,
-                    usePlatformDefaultWidth = false
-                )
-            ) {
-                ConnectionVideoOverlay(
-                    videoPath = videoPath,
-                    onFinish = { runtime.stopConnectionVideo() }
-                )
-            }
-        } else {
-            LaunchedEffect(Unit) { runtime.stopConnectionVideo() }
-        }
     }
 
     if (state.showWelcomeNotice) {

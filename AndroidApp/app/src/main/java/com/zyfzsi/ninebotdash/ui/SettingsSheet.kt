@@ -599,11 +599,11 @@ fun SettingsSheet(
                 )
                 RowDivider(startInset = 16.dp)
                 SwitchRow(
-                    title = "连接成功全屏视频（V1.9.21）",
+                    title = "连接成功投屏视频（V1.9.22）",
                     subtitle = if (state.connectionVideoEnabled) {
                         if (state.connectionVideoAvailable) "已开启 · ${state.connectionVideoFileName}" else "已开启 · 请先从相册导入视频"
                     } else {
-                        "关闭 · 从相册导入视频，每次连接成功时全屏播放一次"
+                        "关闭 · 从相册导入视频，每次连接成功时投到车机画面播放一次"
                     },
                     icon = Icons.Default.PlayCircle,
                     iconTint = if (state.connectionVideoEnabled && state.connectionVideoAvailable) DashColors.Green else DashColors.Cyan,
@@ -628,7 +628,7 @@ fun SettingsSheet(
                     }
                     if (state.connectionVideoAvailable) {
                         TextButton(onClick = onPreviewConnectionVideo) {
-                            Text("试播", fontSize = 12.sp)
+                            Text("投屏试播", fontSize = 12.sp)
                         }
                         TextButton(onClick = onRemoveConnectionVideo) {
                             Text("删除", fontSize = 12.sp)
@@ -637,7 +637,7 @@ fun SettingsSheet(
                 }
                 if (state.connectionVideoAvailable) {
                     Text(
-                        text = "视频已保存到本机：${state.connectionVideoFileSizeDescription}，重启后仍可播放，不会上传网络",
+                        text = "视频已保存到本机：${state.connectionVideoFileSizeDescription}，重启后仍可投屏，不会上传网络；仅投车机画面，手机不弹窗、不输出声音",
                         color = DashColors.TextSecondary,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp)

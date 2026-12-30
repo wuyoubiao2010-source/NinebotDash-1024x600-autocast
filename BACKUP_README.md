@@ -1,4 +1,4 @@
-# NinebotDash 完整定制备份（V1.9.21）
+# NinebotDash 完整定制备份（V1.9.22）
 
 本仓库是 `zyfzsi/NinebotDash` 项目的完整定制备份，包含全部源码修改历史与所有构建产物。
 
@@ -15,6 +15,8 @@
 | `.github/workflows/` | iOS IPA / Android APK 自动构建流水线 |
 
 ## 版本演进（定制版）
+
+- **V1.9.22**：**连接成功视频改为投屏到车机画面（手机不再全屏播放）**——沿用 V1.9.21 的相册导入、持久化与开关控制，移除手机本地 `AVPlayerLayer` / `MediaPlayer + TextureView` 全屏覆盖层；iOS `ConnectionVideoFrameSource` 用 `AVAssetReader` 解码 32BGRA 帧并中心裁切到车机目标分辨率，Android `ConnectionVideoFrameDecoder` 用 `MediaExtractor + MediaCodec` 解码 YUV420 并直接转换为目标尺寸 `ARGB_8888` Bitmap（无 UI / 无 Surface / 三缓冲复用），按 PTS 限速后注入 `NinebotStreamer.submitFrame` / `AndroidNinebotStreamer.submitFrame`；仅在车机投屏在线时于连接成功上升沿触发，6 秒去重，视频期间绕过停车 2 FPS 帧门，播完/失败/断连自动恢复仪表画面并强制关键帧；手机仅保留设置页与正常仪表预览，不弹窗、不播声音；iOS / Android 双端同步
 
 - **V1.6.7~V1.6.8**：极核 6.2 寸 1024×600 真正铺满、信任 WiFi 无感投屏可关、本机 GPS 总开关隐藏灵动岛蓝箭头
 - **V1.7.0~V1.7.3**：电机加速声、hold 缓冲、刹车嘟嘟声与频率调节、刹车闪烁灯带、正/负加速度触发

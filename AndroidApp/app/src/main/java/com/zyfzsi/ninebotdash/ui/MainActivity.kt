@@ -122,8 +122,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             NinebotDashTheme {
                 val state by runtime.uiState.collectAsState()
-                LaunchedEffect(state.isStreamingToNinebot, state.isPhoneDashboardActive, state.connectionVideoPlaying) {
-                    if (state.isStreamingToNinebot || state.isPhoneDashboardActive || state.connectionVideoPlaying) {
+                LaunchedEffect(state.isStreamingToNinebot, state.isPhoneDashboardActive) {
+                    if (state.isStreamingToNinebot || state.isPhoneDashboardActive) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

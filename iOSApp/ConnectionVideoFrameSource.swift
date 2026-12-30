@@ -1,0 +1,203 @@
+// Copyright (c) 2026 Fancy (zyfzsi) <https://github.com/zyfzsi/NinebotDash>
+// SPDX-License-Identifier: GPL-3.0-only
+// Licensed under the GNU General Public License v3.0 with additional terms under Section 7 (see NOTICE).
+
+import AVFoundation
+import CoreGraphics
+import CoreMedia
+import CoreVideo
+import Foundation
+
+/// V1.9.22: decodes the album-imported connection video into 32BGRA `CVPixelBuffer`s
+/// sized for the vehicle dashboard (e.g. 1024x600) so frames can be injected directly
+/// into `NinebotStreamer.submitFrame`. Nothing is rendered on the phone screen.
+final class ConnectionVideoFrameSource {
+    private let decodeQueue = DispatchQueue(label: "NinebotDash.connectionVideo.decode", qos: .userInitiated)
+    private let lock = NSLock()
+    private var reader: AVAssetReader?
+    private var generation: UInt64 = 0
+    private var latestSeq: UInt64 = 0
+    private var latestFrame: CVPixelBuffer?
+    private let maxFps: Double = 24.0
+    private let colorSpace = CGColorSpaceCreateDeviceRGB()
+    private var pool: CVPixelBufferPool?
+    private var poolSize: (Int, Int) = (0, 0)
+
+    /// Returns the newest unconsumed frame once; `nil` when no new frame is available.
+    func takeLatestFrame() -> CVPixelBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        let frame = latestFrame
+        latestFrame = nil
+        return frame
+    }
+
+    var hasPendingFrame: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return latestFrame != nil
+    }
+
+    func start(url: URL, width: Int, height: Int, onFinish: @escaping () -> Void) {
+        stop()
+        let gen: UInt64
+        lock.lock()
+        generation += 1
+        gen = generation
+        lock.unlock()
+
+        decodeQueue.async { [weak self] in
+            guard let self else { return }
+            let asset = AVURLAsset(url: url)
+            guard let track = asset.tracks(withMediaType: .video).first,
+                  let reader = try? AVAssetReader(asset: asset) else {
+                DispatchQueue.main.async { onFinish() }
+                return
+            }
+            let output = AVAssetReaderTrackOutput(
+                track: track,
+                outputSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+                ]
+            )
+            output.alwaysCopiesSampleData = false
+            reader.add(output)
+            guard reader.startReading() else {
+                DispatchQueue.main.async { onFinish() }
+                return
+            }
+
+            self.lock.lock()
+            self.reader = reader
+            self.lock.unlock()
+
+            let hostClock = CMClockGetHostTimeClock()
+            var firstPTS: CMTime?
+            var startHost: CMTime?
+            var lastSubmitUptime: Double = -.infinity
+            let minInterval = 1.0 / self.maxFps
+
+            defer {
+                reader.cancelReading()
+                self.lock.lock()
+                if self.generation == gen {
+                    self.reader = nil
+                    self.latestFrame = nil
+                }
+                self.lock.unlock()
+                DispatchQueue.main.async {
+                    guard self.lock.withLock({ self.generation == gen }) else { return }
+                    onFinish()
+                }
+            }
+
+            while reader.status == .reading {
+                if self.lock.withLock({ self.generation != gen }) { return }
+                guard let sample = output.copyNextSampleBuffer() else { break }
+                let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+                if firstPTS == nil {
+                    firstPTS = pts
+                    startHost = CMClockGetTime(hostClock)
+                }
+                if let first = firstPTS, let start = startHost {
+                    let targetHost = CMTimeAdd(start, CMTimeSubtract(pts, first))
+                    let wait = CMTimeGetSeconds(CMTimeSubtract(targetHost, CMClockGetTime(hostClock)))
+                    if wait > 0 {
+                        Thread.sleep(forTimeInterval: min(wait, 0.25))
+                    }
+                }
+                if self.lock.withLock({ self.generation != gen }) { return }
+                guard let source = CMSampleBufferGetImageBuffer(sample),
+                      let frame = self.cropFill(source, width: width, height: height) else { continue }
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastSubmitUptime < minInterval - 0.004 { continue }
+                lastSubmitUptime = now
+                self.lock.lock()
+                guard self.generation == gen else {
+                    self.lock.unlock()
+                    return
+                }
+                self.latestSeq += 1
+                self.latestFrame = frame
+                self.lock.unlock()
+            }
+        }
+    }
+
+    func stop() {
+        lock.lock()
+        generation += 1
+        let current = reader
+        reader = nil
+        latestFrame = nil
+        lock.unlock()
+        current?.cancelReading()
+    }
+
+    /// Center-crops the decoded frame and draws it into a pooled 32BGRA pixel buffer of the
+    /// dashboard's native resolution (zero-copy later in NinebotFrameScaler).
+    private func cropFill(_ source: CVPixelBuffer, width: Int, height: Int) -> CVPixelBuffer? {
+        CVPixelBufferLockBaseAddress(source, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(source, .readOnly) }
+        guard let srcBase = CVPixelBufferGetBaseAddress(source) else { return nil }
+        let srcW = CVPixelBufferGetWidth(source)
+        let srcH = CVPixelBufferGetHeight(source)
+        let srcBpr = CVPixelBufferGetBytesPerRow(source)
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let srcCtx = CGContext(
+            data: srcBase,
+            width: srcW,
+            height: srcH,
+            bitsPerComponent: 8,
+            bytesPerRow: srcBpr,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ), let srcImage = srcCtx.makeImage() else { return nil }
+
+        if poolSize != (width, height) {
+            let attrs: [CFString: Any] = [
+                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey: width,
+                kCVPixelBufferHeightKey: height,
+                kCVPixelBufferBytesPerRowAlignmentKey: 64,
+                kCVPixelBufferIOSurfacePropertiesKey: [:]
+            ]
+            var newPool: CVPixelBufferPool?
+            guard CVPixelBufferPoolCreate(nil, nil, attrs as CFDictionary, &newPool) == kCVReturnSuccess,
+                  let newPool else { return nil }
+            pool = newPool
+            poolSize = (width, height)
+        }
+        guard let pool else { return nil }
+        var destination: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &destination) == kCVReturnSuccess,
+              let dst = destination else { return nil }
+        CVPixelBufferLockBaseAddress(dst, [])
+        defer { CVPixelBufferUnlockBaseAddress(dst, []) }
+        guard let dstBase = CVPixelBufferGetBaseAddress(dst) else { return nil }
+        let dstBpr = CVPixelBufferGetBytesPerRow(dst)
+        guard let dstCtx = CGContext(
+            data: dstBase,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: dstBpr,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else { return nil }
+        dstCtx.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+        dstCtx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let scale = max(Double(width) / Double(srcW), Double(height) / Double(srcH))
+        let drawW = Double(srcW) * scale
+        let drawH = Double(srcH) * scale
+        let drawRect = CGRect(
+            x: (Double(width) - drawW) / 2.0,
+            y: (Double(height) - drawH) / 2.0,
+            width: drawW,
+            height: drawH
+        )
+        dstCtx.interpolationQuality = .medium
+        dstCtx.draw(srcImage, in: drawRect)
+        return dst
+    }
+}

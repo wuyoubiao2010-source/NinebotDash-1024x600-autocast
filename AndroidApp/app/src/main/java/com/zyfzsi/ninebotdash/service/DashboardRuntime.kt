@@ -2228,6 +2228,9 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     private var lastConnectionVideoTriggerAtMs: Long = 0L
     private val connectionVideoDedupIntervalMs: Long = 6000L
     private val connectionVideoMaxBytes: Long = 200L * 1024L * 1024L
+    /// V1.9.22: UI-less decoder feeding video frames into the vehicle casting pipeline.
+    private var connectionVideoDecoder: ConnectionVideoFrameDecoder? = null
+    private var connectionVideoCastGeneration: Long = 0L
 
     private fun connectionVideoFile(): java.io.File? {
         val file = java.io.File(appContext.filesDir, "connection_video.mp4")
@@ -2253,7 +2256,8 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     fun setConnectionVideoEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("nd_connection_video_enabled", enabled).apply()
         _uiState.update { it.copy(connectionVideoEnabled = enabled) }
-        appendLog("连接成功全屏视频：${if (enabled) "已开启" else "已关闭"}", "SYS")
+        if (!enabled) stopConnectionVideo()
+        appendLog("连接成功投屏视频：${if (enabled) "已开启" else "已关闭"}", "SYS")
     }
 
     fun importConnectionVideoFromUri(uri: Uri) {
@@ -2288,43 +2292,77 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) throw IllegalStateException("保存视频文件失败")
             refreshConnectionVideoState()
-            appendLog("已从相册导入连接成功全屏视频（${connectionVideoSizeDescription()}）", "SYS")
+            appendLog("已从相册导入连接成功投屏视频（${connectionVideoSizeDescription()}）", "SYS")
         } catch (e: Exception) {
             tmp.delete()
             appendLog("导入连接视频失败：${e.message ?: "未知错误"}", "SYS")
         }
     }
 
-    val connectionVideoPath: String?
-        get() = connectionVideoFile()?.absolutePath
+    private fun startConnectionVideoCast(filePath: String) {
+        connectionVideoDecoder?.stop()
+        connectionVideoDecoder = null
+        val gen = ++connectionVideoCastGeneration
+        val profile = _uiState.value.dashboardModel.screenProfile
+        val w = profile.backingPixelWidth
+        val h = profile.backingPixelHeight
+        frameGate.reset()
+        streamer.notifyExternalWakeTrigger()
+        val decoder = ConnectionVideoFrameDecoder(filePath, w, h) {
+            if (gen == connectionVideoCastGeneration) stopConnectionVideo()
+        }
+        connectionVideoDecoder = decoder
+        decoder.start()
+        appendLog("连接成功投屏视频启动（$w×$h，仅投车机画面）", "SYS")
+    }
 
-    /** Manual preview from settings; ignores the connection dedup timer and the toggle. */
+    /** Manual cast preview from settings; ignores the dedup timer and the toggle. */
     fun playConnectionVideoNow() {
-        if (connectionVideoFile() == null) return
+        val file = connectionVideoFile()
+        if (file == null) {
+            appendLog("投屏试播失败：尚未导入视频", "SYS")
+            return
+        }
+        if (!wasStreamHeartbeatConnected) {
+            appendLog("投屏试播失败：车机投屏尚未连上，请先连接车机画面", "SYS")
+            return
+        }
+        stopConnectionVideo()
         _uiState.update { it.copy(connectionVideoTrigger = it.connectionVideoTrigger + 1, connectionVideoPlaying = true) }
-        appendLog("手动试播连接成功全屏视频", "SYS")
+        startConnectionVideoCast(file.absolutePath)
     }
 
     fun removeConnectionVideo() {
         stopConnectionVideo()
         connectionVideoFile()?.delete()
         refreshConnectionVideoState()
-        appendLog("已删除连接成功全屏视频", "SYS")
+        appendLog("已删除连接成功投屏视频", "SYS")
     }
 
     fun stopConnectionVideo() {
+        connectionVideoCastGeneration++
+        connectionVideoDecoder?.stop()
+        connectionVideoDecoder = null
+        if (!_uiState.value.connectionVideoPlaying) return
         _uiState.update { it.copy(connectionVideoPlaying = false) }
+        frameGate.reset()
+        streamer.notifyExternalWakeTrigger()
+        appendLog("连接成功投屏视频结束，车机已切回仪表画面", "SYS")
     }
 
-    /** Called on every "disconnected -> connected" edge; dedup avoids back-to-back replays. */
+    /** Called on every "disconnected -> connected" edge; dedup avoids back-to-back replays.
+     *  Only fires when the vehicle casting link is online so the video truly reaches the screen. */
     fun triggerConnectionVideoIfNeeded(source: String) {
         val cur = _uiState.value
         if (!cur.connectionVideoEnabled || !cur.connectionVideoAvailable || cur.connectionVideoPlaying) return
+        if (!wasStreamHeartbeatConnected) return
+        val file = connectionVideoFile() ?: return
         val now = SystemClock.elapsedRealtime()
         if (lastConnectionVideoTriggerAtMs > 0L && now - lastConnectionVideoTriggerAtMs < connectionVideoDedupIntervalMs) return
         lastConnectionVideoTriggerAtMs = now
         _uiState.update { it.copy(connectionVideoTrigger = it.connectionVideoTrigger + 1, connectionVideoPlaying = true) }
-        appendLog("连接成功（$source），播放全屏视频", "SYS")
+        startConnectionVideoCast(file.absolutePath)
+        appendLog("连接成功（$source），向车机投屏视频", "SYS")
     }
 
     fun setKeepAliveEnabled(enabled: Boolean) {
@@ -4264,14 +4302,17 @@ class DashboardRuntime private constructor(private val appContext: Context) {
 
         val needHttpJpeg = hasHttpStream && (now - lastHttpPreviewEncodeUptime) >= 0.065
         val needHttpStatus = hasHttpStream && (now - lastHttpStatusUpdateUptime) >= 0.25
-        val shouldSendNinebot = streamerReady && frameGate.shouldSend(
+        // V1.9.22: while casting the connection video, bypass the parked 2 FPS idle gate
+        // so the video reaches the dashboard at full smoothness.
+        val videoCasting = _uiState.value.connectionVideoPlaying && connectionVideoDecoder != null
+        val shouldSendNinebot = streamerReady && (videoCasting || frameGate.shouldSend(
             snapshot = snap,
             themeId = state.activeThemeDescriptor.id,
             capabilities = state.activeThemeDescriptor.capabilities,
             uptime = now,
             antiPreempt = state.antiPreemptKeepalive || stats.portConflictDetected,
             antiPreemptInterval = if (state.dashboardModel.codec == NinebotTransportCodec.JPEG_UDP) 0.30 else 0.20
-        )
+        ))
 
         if ((needHttpJpeg || needHttpStatus) && (now - lastLocalIpRefreshUptime >= 5.0)) {
             lastLocalIpRefreshUptime = now
@@ -4293,10 +4334,16 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     drawKeepouts
                 )
                 if (shouldSendNinebot) {
-                    // Feed the engine's own per-frame CPU cost into the stream stats so the periodic
-                    // summary reports render p50/p95 alongside frame-byte p50/p95.
-                    streamer.noteRenderMs(renderer.lastRenderMs)
-                    streamer.submitFrame(bmp)
+                    if (videoCasting) {
+                        // Only send decoded video frames; hold the previous dashboard frame until
+                        // the first decoded frame is ready, then switch back automatically on finish.
+                        connectionVideoDecoder?.takeLatestFrame()?.let { streamer.submitFrame(it) }
+                    } else {
+                        // Feed the engine's own per-frame CPU cost into the stream stats so the periodic
+                        // summary reports render p50/p95 alongside frame-byte p50/p95.
+                        streamer.noteRenderMs(renderer.lastRenderMs)
+                        streamer.submitFrame(bmp)
+                    }
                 }
                 if (appForeground) {
                     _previewBitmap.value = bmp.copy(Bitmap.Config.ARGB_8888, false)
@@ -4570,6 +4617,9 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             val wasConnected = wasStreamHeartbeatConnected
             wasStreamHeartbeatConnected = stats.isConnected
             _uiState.update { it.copy(streamStats = stats) }
+            if (!stats.isConnected && _uiState.value.connectionVideoPlaying) {
+                stopConnectionVideo()
+            }
             if (stats.isConnected && !wasConnected) {
                 triggerConnectionVideoIfNeeded("投屏心跳")
                 cancelStreamP2pRecovery(resetAttempt = true)

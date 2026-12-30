@@ -1,101 +1,12 @@
-import AVFoundation
+// Copyright (c) 2026 Fancy (zyfzsi) <https://github.com/zyfzsi/NinebotDash>
+// SPDX-License-Identifier: GPL-3.0-only
+// Licensed under the GNU General Public License v3.0 with additional terms under Section 7 (see NOTICE).
+
 import PhotosUI
 import SwiftUI
 
-/// V1.9.21: full-screen video playback triggered on a connection success edge.
-/// Uses AVPlayerLayer directly (no AVKit sheet) so it can cover the whole device screen,
-/// respect the app's shared AVAudioSession, and be dismissed by tap or on playback end.
-struct ConnectionVideoOverlay: View {
-    let url: URL
-    let onFinish: () -> Void
-
-    @State private var player: AVPlayer?
-    @Environment(\.scenePhase) private var scenePhase
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if let player {
-                ConnectionVideoPlayerLayerView(player: player)
-                    .ignoresSafeArea()
-            }
-            VStack {
-                Spacer()
-                HStack(spacing: 6) {
-                    Image(systemName: "hand.tap")
-                    Text("点击任意位置跳过")
-                }
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.82))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Color.black.opacity(0.45), in: Capsule())
-                .padding(.bottom, 28)
-            }
-            .allowsHitTesting(false)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onFinish() }
-        .onAppear {
-            let item = AVPlayerItem(url: url)
-            let newPlayer = AVPlayer(playerItem: item)
-            newPlayer.appliesMediaSelectionCriteriaAutomatically = true
-            player = newPlayer
-            AudioSessionCoordinator.shared.setVideoActive(true)
-            NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime,
-                object: item,
-                queue: .main
-            ) { _ in
-                onFinish()
-            }
-            newPlayer.play()
-        }
-        .onDisappear {
-            NotificationCenter.default.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
-            player?.pause()
-            player = nil
-            AudioSessionCoordinator.shared.setVideoActive(false)
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase == .active { player?.play() }
-        }
-    }
-}
-
-private final class ConnectionVideoPlayerContainerView: UIView {
-    let playerLayer = AVPlayerLayer()
-
-    init(player: AVPlayer) {
-        super.init(frame: .zero)
-        backgroundColor = .black
-        playerLayer.player = player
-        playerLayer.videoGravity = .resizeAspectFill
-        layer.addSublayer(playerLayer)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        playerLayer.frame = bounds
-    }
-}
-
-private struct ConnectionVideoPlayerLayerView: UIViewRepresentable {
-    let player: AVPlayer
-
-    func makeUIView(context: Context) -> ConnectionVideoPlayerContainerView {
-        ConnectionVideoPlayerContainerView(player: player)
-    }
-
-    func updateUIView(_ uiView: ConnectionVideoPlayerContainerView, context: Context) {
-        uiView.playerLayer.player = player
-        uiView.playerLayer.frame = uiView.bounds
-    }
-}
-
-/// V1.9.21: settings subpage for the connection-success video feature.
+/// V1.9.22: settings subpage for connection-success video cast to the vehicle dashboard.
+/// The video is decoded frame-by-frame into the casting pipeline; nothing plays on the phone screen.
 struct ConnectionVideoSettingsView: View {
     @ObservedObject var controller: DashboardController
     let onDone: () -> Void
@@ -103,15 +14,14 @@ struct ConnectionVideoSettingsView: View {
     @State private var pickedItem: PhotosPickerItem?
     @State private var isImporting = false
     @State private var errorMessage: String?
-    @State private var showPreview = false
 
     var body: some View {
         Form {
-            Section("连接成功全屏视频") {
+            Section("连接成功投屏视频") {
                 Toggle(isOn: $controller.connectionVideoEnabled) {
                     SettingsLabel(
-                        title: "连接成功时播放视频",
-                        subtitle: "每次车辆蓝牙 / 控制器 / BMS / 投屏心跳连上时，全屏播放一次已导入的相册视频；多次连接自动去重，点击画面可跳过",
+                        title: "连接成功时投屏视频",
+                        subtitle: "每次车机投屏连接成功（或投屏在线时车辆蓝牙 / 控制器 / BMS 连上），把相册视频全屏投到车机画面播放一次，播完自动切回仪表；手机不弹窗、不播放",
                         icon: "film",
                         tint: DS.accent
                     )
@@ -127,7 +37,7 @@ struct ConnectionVideoSettingsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(controller.connectionVideoAvailable ? "重新从相册选择视频" : "从相册导入视频")
                                 .font(.subheadline.weight(.semibold))
-                            Text("视频会复制到 App 私有目录持久保存，重启后仍可播放，不会上传网络")
+                            Text("视频会复制到 App 私有目录持久保存，重启后仍可投屏，不会上传网络；仅投画面，不输出声音")
                                 .font(.caption)
                                 .foregroundStyle(DS.textSecondary)
                         }
@@ -149,7 +59,7 @@ struct ConnectionVideoSettingsView: View {
                                 .font(.caption).foregroundStyle(DS.textSecondary)
                         }
                         Spacer()
-                        Button("试播") { showPreview = true }
+                        Button("投屏试播") { controller.playConnectionVideoNow() }
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(DS.accent)
                     }
@@ -158,7 +68,7 @@ struct ConnectionVideoSettingsView: View {
                     }
                     .font(.footnote)
                 } else {
-                    Text("尚未导入视频；开启开关后需先选择一段视频才会播放")
+                    Text("尚未导入视频；开启开关后需先选择一段视频才会投屏")
                         .font(.caption)
                         .foregroundStyle(DS.textSecondary)
                 }
@@ -170,7 +80,7 @@ struct ConnectionVideoSettingsView: View {
                 }
             }
         }
-        .navigationTitle("连接成功视频")
+        .navigationTitle("连接成功投屏视频")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -180,11 +90,6 @@ struct ConnectionVideoSettingsView: View {
         .onChange(of: pickedItem) { newItem in
             guard let newItem else { return }
             Task { await handlePickedVideo(newItem) }
-        }
-        .fullScreenCover(isPresented: $showPreview) {
-            if let url = controller.connectionVideoFileURL {
-                ConnectionVideoOverlay(url: url) { showPreview = false }
-            }
         }
     }
 

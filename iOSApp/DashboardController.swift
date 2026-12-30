@@ -102,6 +102,10 @@ private final class RenderPipeline {
     /// Mirrors DashboardController.currentReadoutConfig for frame generation.
     private var currentReadoutConfig: ControllerCurrentReadoutConfig = .default
     private let frameGate = DashboardFrameGate(idleKeepaliveInterval: 0.5)
+    /// V1.9.22: decodes the imported connection video into dashboard-sized 32BGRA frames
+    /// and feeds them into `streamer.submitFrame` (vehicle screen only, never the phone UI).
+    private let connectionVideoSource = ConnectionVideoFrameSource()
+    private var connectionVideoActive = false
     private let batteryResolver = BatteryTelemetryResolver()
     private let streamer: NinebotStreamer
     private let previewServer: HTTPPreviewServer
@@ -323,6 +327,28 @@ private final class RenderPipeline {
     func resetFrameGate() {
         queue.async { [weak self] in
             self?.frameGate.reset()
+        }
+    }
+
+    /// V1.9.22: start decoding the connection video into the casting frame pipeline.
+    func startConnectionVideo(url: URL, width: Int, height: Int, onFinish: @escaping () -> Void) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.connectionVideoActive = true
+            self.frameGate.reset()
+            self.streamer.notifyExternalWakeTrigger()
+            self.connectionVideoSource.start(url: url, width: width, height: height, onFinish: onFinish)
+        }
+    }
+
+    /// V1.9.22: stop decoding and immediately restore the normal dashboard cast.
+    func stopConnectionVideo() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.connectionVideoActive = false
+            self.connectionVideoSource.stop()
+            self.frameGate.reset()
+            self.streamer.notifyExternalWakeTrigger()
         }
     }
 
@@ -1002,14 +1028,16 @@ private final class RenderPipeline {
 
         let needHTTPJPEG = hasHTTPStream && (now - lastHTTPPreviewEncodeUptime) >= 0.065
         let needHTTPStatus = hasHTTPStream && (now - lastHTTPStatusUpdateUptime) >= 0.25
-        let shouldSendNinebot = streamerReady && frameGate.shouldSend(
+        // V1.9.22: while casting the connection video, bypass the parked 2 FPS idle gate
+        // so the video reaches the dashboard at full smoothness.
+        let shouldSendNinebot = streamerReady && (connectionVideoActive || frameGate.shouldSend(
             snapshot: snap,
             themeId: curThemeDesc.id,
             capabilities: curThemeDesc.capabilities,
             uptime: now,
             antiPreempt: curAntiPreempt || stats.portConflictDetected,
             antiPreemptInterval: curModel.codec == .jpegUDP ? 0.30 : 0.20
-        )
+        ))
 
         if (needHTTPJPEG || needHTTPStatus) && (now - lastLocalIPRefreshUptime >= 5.0) {
             lastLocalIPRefreshUptime = now
@@ -1044,7 +1072,15 @@ private final class RenderPipeline {
                 // Feed the engine's own per-frame CPU cost into the stream stats so the periodic
                 // summary reports render p50/p95 alongside frame-byte p50/p95.
                 streamer.noteRenderMs(renderer.lastRenderMs)
-                streamer.submitFrame(pb)
+                if connectionVideoActive {
+                    // Only send decoded video frames; hold the previous dashboard frame until
+                    // the first decoded frame is ready, then switch back automatically on finish.
+                    if let videoFrame = connectionVideoSource.takeLatestFrame() {
+                        streamer.submitFrame(videoFrame)
+                    }
+                } else {
+                    streamer.submitFrame(pb)
+                }
             }
             if curForeground || needHTTPJPEG {
                 cgImage = renderer.makeCGImage(from: pb)
@@ -2112,7 +2148,7 @@ final class DashboardController: ObservableObject {
         // 由后台静音保活音频维持投屏不断连，屏幕这块整机最大耗电项即可关闭。
         let phoneDashboardAwake = isPhoneDashboardActive
         let castAwake = isStreamingToNinebot && !castPowerSavingEnabled
-        UIApplication.shared.isIdleTimerDisabled = phoneDashboardAwake || castAwake || isConnectionVideoPlaying
+        UIApplication.shared.isIdleTimerDisabled = phoneDashboardAwake || castAwake
     }
 
     func setPhoneDashboardActive(_ active: Bool, profile: DashScreenProfile? = nil) {
@@ -2697,12 +2733,13 @@ final class DashboardController: ObservableObject {
     @Published var showWelcomeNotice: Bool = false
     @Published var showWhatsNew: Bool = false
 
-    // V1.9.21: connection-success full-screen video (toggle + album-imported local file).
+    // V1.9.22: connection-success video cast to the vehicle dashboard (toggle + album-imported local file).
     @Published var connectionVideoEnabled: Bool = false {
         didSet {
             guard oldValue != connectionVideoEnabled else { return }
             UserDefaults.standard.set(connectionVideoEnabled, forKey: "nd_connection_video_enabled")
-            appendLog("连接成功全屏视频：\(connectionVideoEnabled ? "已开启" : "已关闭")", category: "UI")
+            if !connectionVideoEnabled { stopConnectionVideo() }
+            appendLog("连接成功投屏视频：\(connectionVideoEnabled ? "已开启" : "已关闭")", category: "UI")
         }
     }
     @Published var connectionVideoFileName: String?
@@ -3407,7 +3444,7 @@ final class DashboardController: ObservableObject {
         let dest = dir.appendingPathComponent("connection_video.mp4")
         try data.write(to: dest, options: .atomic)
         refreshConnectionVideoFileInfo()
-        appendLog("已从相册导入连接成功全屏视频（\(connectionVideoFileSizeDescription)）", category: "UI")
+        appendLog("已从相册导入连接成功投屏视频（\(connectionVideoFileSizeDescription)）", category: "UI")
     }
 
     func removeConnectionVideo() {
@@ -3415,18 +3452,48 @@ final class DashboardController: ObservableObject {
         guard let url = connectionVideoFileURL else { return }
         try? FileManager.default.removeItem(at: url)
         refreshConnectionVideoFileInfo()
-        appendLog("已删除连接成功全屏视频", category: "UI")
+        appendLog("已删除连接成功投屏视频", category: "UI")
     }
 
     func stopConnectionVideo() {
+        guard isConnectionVideoPlaying else { return }
         isConnectionVideoPlaying = false
+        pipeline.stopConnectionVideo()
+        appendLog("连接成功投屏视频结束，车机已切回仪表画面", category: "UI")
+    }
+
+    /// Manual cast preview from settings; ignores the dedup timer and the toggle,
+    /// but still requires the vehicle dashboard casting link to be connected.
+    func playConnectionVideoNow() {
+        guard let url = connectionVideoFileURL else {
+            appendLog("投屏试播失败：尚未导入视频", category: "UI")
+            return
+        }
+        guard wasStreamHeartbeatConnected else {
+            appendLog("投屏试播失败：车机投屏尚未连上，请先连接车机画面", category: "UI")
+            return
+        }
+        if isConnectionVideoPlaying { stopConnectionVideo() }
+        let profile = dashboardModel.screenProfile
+        connectionVideoTriggerId += 1
+        isConnectionVideoPlaying = true
+        pipeline.startConnectionVideo(
+            url: url,
+            width: profile.backingPixelWidth,
+            height: profile.backingPixelHeight
+        ) { [weak self] in
+            self?.stopConnectionVideo()
+        }
+        appendLog("手动投屏试播连接成功视频（\(profile.backingPixelWidth)×\(profile.backingPixelHeight)）", category: "UI")
     }
 
     /// Called on every "disconnected -> connected" edge. Dedup prevents multiple BLE /
     /// heartbeat links from replaying the same video back-to-back on one connect session.
+    /// Only fires when the vehicle casting link is connected so the video truly reaches the screen.
     func triggerConnectionVideoIfNeeded(source: String) {
-        guard connectionVideoEnabled, connectionVideoFileURL != nil else { return }
+        guard connectionVideoEnabled, let url = connectionVideoFileURL else { return }
         guard !isConnectionVideoPlaying else { return }
+        guard wasStreamHeartbeatConnected else { return }
         if let last = lastConnectionVideoTriggerAt,
            Date().timeIntervalSince(last) < connectionVideoDedupIntervalSec {
             return
@@ -3434,7 +3501,15 @@ final class DashboardController: ObservableObject {
         lastConnectionVideoTriggerAt = Date()
         connectionVideoTriggerId += 1
         isConnectionVideoPlaying = true
-        appendLog("连接成功（\(source)），播放全屏视频", category: "UI")
+        let profile = dashboardModel.screenProfile
+        pipeline.startConnectionVideo(
+            url: url,
+            width: profile.backingPixelWidth,
+            height: profile.backingPixelHeight
+        ) { [weak self] in
+            self?.stopConnectionVideo()
+        }
+        appendLog("连接成功（\(source)），向车机投屏视频（\(profile.backingPixelWidth)×\(profile.backingPixelHeight)）", category: "UI")
     }
 
     func checkForUpdates(manual: Bool = false) {
@@ -4838,6 +4913,8 @@ final class DashboardController: ObservableObject {
                 }
                 if stats.isConnected && !wasConnected {
                     self.triggerConnectionVideoIfNeeded(source: "投屏心跳")
+                } else if !stats.isConnected && self.isConnectionVideoPlaying {
+                    self.stopConnectionVideo()
                 }
                 if self.dashboardModel.brand == .ninebot,
                    self.isStreamingToNinebot,
