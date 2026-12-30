@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -618,7 +619,7 @@ fun SettingsSheet(
                     } else {
                         "已静音 · 仅投画面，手机不发声"
                     },
-                    icon = Icons.Default.PlayArrow,
+                    icon = Icons.Default.VolumeUp,
                     iconTint = if (state.connectionVideoSoundEnabled) DashColors.Green else DashColors.TextSecondary,
                     checked = state.connectionVideoSoundEnabled,
                     onCheckedChange = onConnectionVideoSoundEnabledChange
